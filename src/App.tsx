@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Folder, Search, X } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
@@ -7,7 +8,6 @@ import { FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
 import { BrandIcon } from './components/BrandMark';
 import {
-  DockExploreIcon,
   DockHomeIcon,
   DockProfileIcon,
   DockWriteIcon,
@@ -18,6 +18,8 @@ import { FeedView } from './components/FeedView';
 import { ArticleReaderView } from './components/ArticleReaderView';
 import { ArticleEditorView } from './components/ArticleEditorView';
 import { SearchSavedView } from './components/SearchSavedView';
+import { SpotlightSearchOverlay } from './components/SpotlightSearchOverlay';
+import { MorningBriefingModal } from './components/MorningBriefingModal';
 import { AuthModal } from './components/AuthModal';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
 import { PreferencesModal } from './components/PreferencesModal';
@@ -26,6 +28,11 @@ import { EditProfileModal } from './components/EditProfileModal';
 import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
+interface SharedDossierPayload {
+  name: string;
+  articleIds: string[];
+}
+
 export default function App() {
   const {
     articles,
@@ -33,10 +40,18 @@ export default function App() {
     savedIds,
     sourceVotes,
     votedNoteIds,
+    pollVotes,
+    dossiers,
+    readHistory,
     storageWarning,
+    recordArticleRead,
     toggleUseful,
     toggleSaved,
+    createDossier,
+    deleteDossier,
+    toggleArticleInDossier,
     voteSourceVerification,
+    voteCivicPoll,
     addLiveUpdate,
     addContextNote,
     toggleNoteHelpful,
@@ -57,20 +72,28 @@ export default function App() {
     logout,
     resetAuthDemo,
   } = useAuthStore();
+
   const {
     preferences,
     setHomeLocation,
     toggleLocation,
     toggleTopic,
     toggleFollowAuthor,
+    toggleAuthorEmailAlert,
+    toggleLocationEmailAlert,
     resetPreferences,
   } = usePreferencesStore();
+
   const { isDark, toggleTheme } = useTheme();
 
   const [activeTab, setActiveTab] = useState<NavTab>('prima-pagina');
   const [feedSort, setFeedSort] = useState<FeedSort>('per-te');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string>('TUTTI');
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [morningBriefingOpen, setMorningBriefingOpen] = useState(false);
+  const [sharedDossier, setSharedDossier] = useState<SharedDossierPayload | null>(null);
 
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
@@ -87,7 +110,19 @@ export default function App() {
   const [chromeHidden, setChromeHidden] = useState(false);
   const lastScrollYRef = useRef(0);
 
-  // Support deep links like #articolo-<id>
+  // Global Cmd/Ctrl+K shortcut for Spotlight Search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Support deep links like #articolo-<id> and #dossier-<name>|<id1,id2>
   useEffect(() => {
     const syncFromHash = () => {
       const hash = window.location.hash;
@@ -95,7 +130,17 @@ export default function App() {
         const id = hash.replace('#articolo-', '');
         if (articles.some((a) => a.id === id)) {
           setSelectedArticleId(id);
+          setSharedDossier(null);
         }
+      } else if (hash.startsWith('#dossier-')) {
+        const raw = hash.replace('#dossier-', '');
+        const [encodedName, idsPart] = raw.split('|');
+        const name = decodeURIComponent(encodedName || 'Dossier condiviso');
+        const ids = (idsPart || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        setSharedDossier({ name, articleIds: ids });
       }
     };
     syncFromHash();
@@ -107,6 +152,46 @@ export default function App() {
     () => articles.find((a) => a.id === selectedArticleId) ?? null,
     [articles, selectedArticleId]
   );
+
+  // Personalized 5-story "Edizione del Mattino" briefing
+  const { morningBriefingStories, morningBriefingLabel } = useMemo(() => {
+    const scored = articles.map((article) => {
+      let score = 0;
+      if (preferences.homeLocation && article.localTags.includes(preferences.homeLocation)) {
+        score += 110;
+      }
+      if (article.localTags.some((l) => l !== 'Italia' && preferences.followedLocations.includes(l))) {
+        score += 55;
+      }
+      if (article.tags.some((t) => preferences.followedTopics.includes(t))) {
+        score += 40;
+      }
+      if (preferences.followedAuthorIds.includes(article.authorId)) {
+        score += 35;
+      }
+      if (article.isLive) score += 25;
+      const ageHours = (Date.now() - article.publishedAt) / 3_600_000;
+      score += Math.max(0, 30 - ageHours * 1.1);
+      return { article, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score || b.article.publishedAt - a.article.publishedAt);
+    const label = preferences.homeLocation
+      ? `Personalizzata per #${preferences.homeLocation}`
+      : preferences.followedTopics.length > 0
+      ? `Selezione #${preferences.followedTopics[0]}`
+      : 'Le 5 notizie essenziali di oggi';
+
+    return {
+      morningBriefingStories: scored.slice(0, 5).map((item) => item.article),
+      morningBriefingLabel: label,
+    };
+  }, [articles, preferences]);
+
+  const sharedDossierArticles = useMemo(() => {
+    if (!sharedDossier) return [];
+    return articles.filter((a) => sharedDossier.articleIds.includes(a.id));
+  }, [articles, sharedDossier]);
 
   // Reading Progress Bar + Distraction-Free Auto-Hiding Header & Bottom Dock
   useEffect(() => {
@@ -170,7 +255,12 @@ export default function App() {
   };
 
   const openArticle = (articleId: string) => {
+    const found = articles.find((a) => a.id === articleId);
+    if (found) {
+      recordArticleRead(found);
+    }
     setSelectedArticleId(articleId);
+    setSharedDossier(null);
     setChromeHidden(false);
     window.history.replaceState(null, '', `#articolo-${articleId}`);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -213,6 +303,10 @@ export default function App() {
     resetAuthDemo();
     resetPreferences();
   };
+
+  const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
+  const isWriteActive = activeTab === 'scrivi' && !selectedArticle;
+  const isProfileActive = activeTab === 'profilo' && !selectedArticle;
 
   return (
     <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
@@ -261,8 +355,18 @@ export default function App() {
           {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark */}
           <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
 
-          {/* Right: Compact Icon-Only Squircle Theme Toggle */}
-          <div className="flex items-center shrink-0">
+          {/* Right: Compact Squircle Spotlight Search + Light/Dark Theme Toggle */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Cerca su Fonte Aperta"
+              title="Cerca notizie, città o autori (⌘K)"
+              className="w-[34px] h-[34px] rounded-[10px] bg-black/6 dark:bg-white/10 border border-black/8 dark:border-white/14 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/16 active:scale-[0.94] transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
+            >
+              <Search className="w-[16px] h-[16px]" strokeWidth={2.35} />
+            </button>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -292,6 +396,7 @@ export default function App() {
             isAuthorFollowed={preferences.followedAuthorIds.includes(selectedArticle.authorId)}
             sourceVote={sourceVotes[selectedArticle.id]}
             votedNoteIds={votedNoteIds}
+            pollVoteOptionId={pollVotes[selectedArticle.id]}
             onBack={() => {
               setSelectedArticleId(null);
               setChromeHidden(false);
@@ -303,6 +408,7 @@ export default function App() {
             onToggleUseful={toggleUseful}
             onToggleSaved={toggleSaved}
             onVoteSource={voteSourceVerification}
+            onVotePoll={voteCivicPoll}
             onAddLiveUpdate={addLiveUpdate}
             onAddContextNote={addContextNote}
             onToggleNoteHelpful={toggleNoteHelpful}
@@ -317,6 +423,8 @@ export default function App() {
             onSelectTag={setActiveTag}
             preferences={preferences}
             onOpenPreferences={() => setPrefsModalOpen(true)}
+            onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
+            onToggleLocationAlert={toggleLocationEmailAlert}
             onOpenAuthor={setSelectedAuthorId}
             onOpenArticle={openArticle}
             upvotedIds={upvotedIds}
@@ -325,51 +433,30 @@ export default function App() {
             onToggleSaved={toggleSaved}
             onRequestWrite={() => navigateToTab('scrivi')}
           />
-        ) : activeTab === 'esplora' ? (
-          <SearchSavedView
-            mode="esplora"
-            articles={articles}
-            savedIds={savedIds}
-            currentUser={currentUser}
-            preferences={preferences}
-            onOpenArticle={openArticle}
-            onOpenAuthor={setSelectedAuthorId}
-            onOpenPreferences={() => setPrefsModalOpen(true)}
-            onOpenEditProfile={() => setEditProfileOpen(true)}
-            onToggleSaved={toggleSaved}
-            onSelectTagInFeed={handleSelectTagAndHome}
-            onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
-            onLoginDemo={() => {
-              loginDemo();
-              completeOnboarding();
-            }}
-            onLoginWithGoogle={() => {
-              loginWithGoogle();
-              completeOnboarding();
-            }}
-            onLogout={logout}
-            onRequestWrite={() => navigateToTab('scrivi')}
-            onResetDemo={handleResetDemo}
-            onGoHome={() => navigateToTab('prima-pagina')}
-          />
         ) : activeTab === 'scrivi' && currentUser ? (
           <ArticleEditorView
             currentUser={currentUser}
+            registeredUsers={users}
             onPublish={handlePublish}
             onCancel={() => navigateToTab('prima-pagina')}
           />
         ) : (
           <SearchSavedView
-            mode="profilo"
             articles={articles}
             savedIds={savedIds}
+            dossiers={dossiers}
+            readHistory={readHistory}
+            sourceVotesCount={Object.keys(sourceVotes).length}
+            votedNotesCount={votedNoteIds.length}
             currentUser={currentUser}
             preferences={preferences}
             onOpenArticle={openArticle}
-            onOpenAuthor={setSelectedAuthorId}
             onOpenPreferences={() => setPrefsModalOpen(true)}
             onOpenEditProfile={() => setEditProfileOpen(true)}
             onToggleSaved={toggleSaved}
+            onCreateDossier={createDossier}
+            onDeleteDossier={deleteDossier}
+            onToggleArticleInDossier={toggleArticleInDossier}
             onSelectTagInFeed={handleSelectTagAndHome}
             onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
             onLoginDemo={() => {
@@ -414,106 +501,176 @@ export default function App() {
         </div>
       </footer>
 
-      {/* High-Legibility Floating Pill Bottom Dock with Bold Rounded-Squircle Iconography */}
+      {/* Ultra-Minimal 3-Tab Icon-Only Floating Pill Dock (54px height, centered) */}
       <div
-        className={`fixed bottom-3 left-3 right-3 z-40 pb-safe pointer-events-none transition-all duration-300 ease-out ${
+        className={`fixed bottom-3.5 left-0 right-0 z-40 pb-safe flex justify-center pointer-events-none transition-all duration-300 ease-out ${
           chromeHidden ? 'translate-y-28 opacity-0' : 'translate-y-0 opacity-100'
         }`}
       >
         <nav
           aria-label="Navigazione principale"
-          className="max-w-md mx-auto liquid-glass-dock bg-white/92 dark:bg-[#141414]/92 backdrop-blur-2xl rounded-[26px] p-1.5 pointer-events-auto border border-black/10 dark:border-white/15"
+          className="h-[54px] px-2 py-1.5 rounded-full liquid-glass-dock bg-white/92 dark:bg-[#141414]/92 backdrop-blur-2xl border border-black/10 dark:border-white/15 pointer-events-auto inline-flex items-center gap-1.5"
         >
-          <div className="grid grid-cols-4 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => navigateToTab('prima-pagina')}
-              aria-current={activeTab === 'prima-pagina' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
-                activeTab === 'prima-pagina' && !selectedArticle
-                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
-                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-              }`}
-            >
-              <DockHomeIcon
-                className="w-[20px] h-[20px]"
-                active={activeTab === 'prima-pagina' && !selectedArticle}
-              />
-              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
-                Prima Pagina
-              </span>
-            </button>
+          <button
+            type="button"
+            onClick={() => navigateToTab('prima-pagina')}
+            aria-label="Prima Pagina"
+            title="Prima Pagina"
+            aria-current={isHomeActive ? 'page' : undefined}
+            className={`w-[50px] h-[42px] rounded-full flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
+              isHomeActive
+                ? 'bg-[#BEF264] text-[#111111] [--dock-cutout:#BEF264] shadow-sm'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+            }`}
+          >
+            <DockHomeIcon className="w-[21px] h-[21px]" active={isHomeActive} />
+          </button>
 
-            <button
-              type="button"
-              onClick={() => navigateToTab('esplora')}
-              aria-current={activeTab === 'esplora' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
-                activeTab === 'esplora' && !selectedArticle
-                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
-                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-              }`}
-            >
-              <DockExploreIcon
-                className="w-[20px] h-[20px]"
-                active={activeTab === 'esplora' && !selectedArticle}
-              />
-              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
-                Esplora
-              </span>
-            </button>
+          <button
+            type="button"
+            onClick={() => navigateToTab('scrivi')}
+            aria-label="Scrivi un articolo"
+            title="Scrivi"
+            aria-current={isWriteActive ? 'page' : undefined}
+            className={`w-[50px] h-[42px] rounded-full flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
+              isWriteActive
+                ? 'bg-[#BEF264] text-[#111111] [--dock-cutout:#BEF264] shadow-sm'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+            }`}
+          >
+            <DockWriteIcon className="w-[21px] h-[21px]" active={isWriteActive} />
+          </button>
 
-            <button
-              type="button"
-              onClick={() => navigateToTab('scrivi')}
-              aria-current={activeTab === 'scrivi' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
-                activeTab === 'scrivi' && !selectedArticle
-                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
-                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-              }`}
-            >
-              <DockWriteIcon
-                className="w-[20px] h-[20px]"
-                active={activeTab === 'scrivi' && !selectedArticle}
+          <button
+            type="button"
+            onClick={() => navigateToTab('profilo')}
+            aria-label="Profilo e Salvati"
+            title="Profilo"
+            aria-current={isProfileActive ? 'page' : undefined}
+            className={`w-[50px] h-[42px] rounded-full flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
+              isProfileActive
+                ? 'bg-[#BEF264] text-[#111111] [--dock-cutout:#BEF264] shadow-sm'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+            }`}
+          >
+            {currentUser ? (
+              <UserAvatar
+                name={currentUser.name}
+                avatarUrl={currentUser.avatarUrl}
+                avatarGradient={currentUser.avatarGradient}
+                sizeClassName={`w-[24px] h-[24px] ${
+                  isProfileActive ? 'ring-2 ring-[#111111]' : ''
+                }`}
+                textClassName="text-[10px]"
+                roundedClassName="rounded-full"
               />
-              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
-                Scrivi
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateToTab('profilo')}
-              aria-current={activeTab === 'profilo' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
-                activeTab === 'profilo' && !selectedArticle
-                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
-                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-              }`}
-            >
-              {currentUser ? (
-                <UserAvatar
-                  name={currentUser.name}
-                  avatarUrl={currentUser.avatarUrl}
-                  avatarGradient={currentUser.avatarGradient}
-                  sizeClassName="w-[20px] h-[20px]"
-                  textClassName="text-[9px]"
-                  roundedClassName="rounded-[6px]"
-                />
-              ) : (
-                <DockProfileIcon
-                  className="w-[20px] h-[20px]"
-                  active={activeTab === 'profilo' && !selectedArticle}
-                />
-              )}
-              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
-                Profilo
-              </span>
-            </button>
-          </div>
+            ) : (
+              <DockProfileIcon className="w-[21px] h-[21px]" active={isProfileActive} />
+            )}
+          </button>
         </nav>
       </div>
+
+      {/* Liquid Glass Spotlight Quick Search Overlay */}
+      <SpotlightSearchOverlay
+        open={searchOpen}
+        articles={articles}
+        preferences={preferences}
+        onToggleLocationAlert={toggleLocationEmailAlert}
+        onOpenArticle={openArticle}
+        onOpenAuthor={setSelectedAuthorId}
+        onSelectTagInFeed={handleSelectTagAndHome}
+        onClose={() => setSearchOpen(false)}
+      />
+
+      {/* Full-Screen 60-Second "Edizione del Mattino" Story Carousel */}
+      <MorningBriefingModal
+        open={morningBriefingOpen}
+        stories={morningBriefingStories}
+        personalizedLabel={morningBriefingLabel}
+        onOpenArticle={openArticle}
+        onClose={() => setMorningBriefingOpen(false)}
+      />
+
+      {/* Shared Dossier Viewer Modal (when opened via #dossier-... link) */}
+      {sharedDossier && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shared-dossier-title"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSharedDossier(null);
+              window.history.replaceState(null, '', window.location.pathname);
+            }
+          }}
+        >
+          <div className="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe">
+            <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+              <span aria-hidden="true" className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25" />
+            </div>
+
+            <div className="px-5 pt-2 pb-4 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-2xl bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
+                  <Folder className="w-5 h-5" strokeWidth={2.25} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#4D7C0F] dark:text-[#A3E635]">
+                    Dossier condiviso
+                  </p>
+                  <h2
+                    id="shared-dossier-title"
+                    className="text-lg font-bold text-[#111111] dark:text-[#F5F5F5] truncate"
+                  >
+                    {sharedDossier.name}
+                  </h2>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSharedDossier(null);
+                  window.history.replaceState(null, '', window.location.pathname);
+                }}
+                aria-label="Chiudi dossier condiviso"
+                className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-5 space-y-2.5">
+              {sharedDossierArticles.length === 0 ? (
+                <p className="text-sm text-[#666666] dark:text-[#9A9A9A] text-center py-6">
+                  Nessun articolo disponibile in questo dossier condiviso.
+                </p>
+              ) : (
+                sharedDossierArticles.map((art) => (
+                  <button
+                    key={art.id}
+                    type="button"
+                    onClick={() => openArticle(art.id)}
+                    className="w-full text-left p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] line-clamp-2 leading-snug">
+                        {art.title}
+                      </p>
+                      <p className="text-xs text-[#666666] dark:text-[#9A9A9A] mt-0.5 truncate">
+                        {art.authorName} · {art.tags.map((t) => `#${t}`).join(' ')}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#84CC16] dark:text-[#BEF264] shrink-0" />
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Native iOS Bottom Sheet: Public Author Profile */}
       <AuthorProfileModal
@@ -521,7 +678,9 @@ export default function App() {
         articles={articles}
         users={users}
         followedAuthorIds={preferences.followedAuthorIds}
+        emailAlertAuthorIds={preferences.emailAlertAuthorIds}
         onToggleFollow={toggleFollowAuthor}
+        onToggleEmailAlert={toggleAuthorEmailAlert}
         onOpenArticle={openArticle}
         onClose={() => setSelectedAuthorId(null)}
       />
@@ -534,6 +693,7 @@ export default function App() {
         users={users}
         onSetHomeLocation={setHomeLocation}
         onToggleLocation={toggleLocation}
+        onToggleLocationEmailAlert={toggleLocationEmailAlert}
         onToggleTopic={toggleTopic}
         onToggleFollowAuthor={toggleFollowAuthor}
         onClose={() => setPrefsModalOpen(false)}

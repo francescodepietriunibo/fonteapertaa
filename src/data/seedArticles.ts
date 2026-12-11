@@ -84,14 +84,21 @@ export const SEED_ARTICLES: Article[] = [
     authorHandle: '@e_marchetti',
     authorRole: 'Giornalista scientifica',
     authorVerified: true,
+    coAuthor: {
+      id: 'author-sofia-rinaldi',
+      name: 'Sofia Rinaldi',
+      handle: '@s_rinaldi',
+      role: 'Reporter ambientale',
+      verified: true,
+    },
     publishedAt: NOW - 2 * HOUR - 15 * MIN,
     readMinutes: 7,
     upvotes: 142,
     facts: [
-      { id: 'f-q1', key: 'Estensione rete', value: '1.840 km di fibra ottica dedicata' },
-      { id: 'f-q2', key: 'Nodi principali', value: 'Torino, Milano, Bologna, Firenze, Trieste' },
-      { id: 'f-q3', key: 'Tecnologia', value: 'QKD (Quantum Key Distribution) su fibra standard' },
-      { id: 'f-q4', key: 'Orizzonte operativo', value: 'Integrazione EuroQCI prevista entro il 2027' },
+      { id: 'f-q1', key: 'Estensione rete', value: '1.840 km fibra dedicata' },
+      { id: 'f-q2', key: 'Riduzione costi', value: '-40% in 3 anni su chip' },
+      { id: 'f-q3', key: 'Nodi principali', value: 'Torino · Milano · Trieste' },
+      { id: 'f-q4', key: 'Integrazione EuroQCI', value: 'Attiva entro il 2027' },
     ],
     sources: [
       {
@@ -107,6 +114,14 @@ export const SEED_ARTICLES: Article[] = [
     ],
     sourceTrustCount: 48,
     sourceFlagCount: 1,
+    poll: {
+      question: 'Quale settore pubblico dovrebbe avere priorità sulla nuova rete quantistica?',
+      options: [
+        { id: 'opt-q1', label: 'Sanità e fascicoli clinici ospedalieri', votes: 84 },
+        { id: 'opt-q2', label: 'Infrastrutture energetiche e trasporti', votes: 52 },
+        { id: 'opt-q3', label: 'Ricerca universitaria e pubblica amministrazione', votes: 31 },
+      ],
+    },
     sections: [
       {
         id: 'sec-q1',
@@ -173,12 +188,20 @@ export const SEED_ARTICLES: Article[] = [
     authorHandle: '@g_ferretti',
     authorRole: 'Giornalista indipendente',
     authorVerified: true,
+    coAuthor: {
+      id: 'author-chiara-lombardi',
+      name: 'Chiara Lombardi',
+      handle: '@c_lombardi',
+      role: 'Analista economica',
+      verified: true,
+    },
     publishedAt: NOW - 8 * MIN,
     upvotes: 64,
     facts: [
-      { id: 'f-m1', key: 'Tratta interessata', value: 'Milano Porta Garibaldi — Repubblica' },
-      { id: 'f-m2', key: 'Stato attuale', value: 'Circolazione ripresa, rallentamenti residui (15–20 min)' },
+      { id: 'f-m1', key: 'Tratta interessata', value: 'Porta Garibaldi — Repubblica' },
+      { id: 'f-m2', key: 'Stato attuale', value: 'Riaperta · ritardi 15–20 min' },
       { id: 'f-m3', key: 'Linee coinvolte', value: 'S1, S2, S5, S6, S13' },
+      { id: 'f-m4', key: 'Deroga ATM', value: 'Valida su M2 e M3 fino alle 11:30' },
     ],
     sources: [
       {
@@ -194,6 +217,14 @@ export const SEED_ARTICLES: Article[] = [
     ],
     sourceTrustCount: 31,
     sourceFlagCount: 0,
+    poll: {
+      question: 'Come valuti la gestione delle informazioni ai pendolari durante i guasti sul passante?',
+      options: [
+        { id: 'opt-m1', label: 'Tempestiva e chiara sui canali digitali', votes: 19 },
+        { id: 'opt-m2', label: 'Parziale, mancano indicazioni sulle alternative ATM', votes: 92 },
+        { id: 'opt-m3', label: 'Insufficiente nelle stazioni sotterranee', votes: 67 },
+      ],
+    },
     liveUpdates: [
       {
         id: 'lu-m3',
@@ -342,6 +373,14 @@ export const SEED_ARTICLES: Article[] = [
     ],
     sourceTrustCount: 27,
     sourceFlagCount: 1,
+    poll: {
+      question: 'Dove acquisti più spesso i tuoi libri negli ultimi 12 mesi?',
+      options: [
+        { id: 'opt-l1', label: 'Libreria indipendente di quartiere', votes: 73 },
+        { id: 'opt-l2', label: 'Catene librarie o store online', votes: 41 },
+        { id: 'opt-l3', label: 'Biblioteca civica o prestito digitale', votes: 38 },
+      ],
+    },
     sections: [
       {
         id: 'sec-l1',

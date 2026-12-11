@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
+  BarChart3,
   Bookmark,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   ExternalLink,
   FileText,
@@ -29,6 +31,7 @@ import {
   getInitials,
 } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
+import { PressCardShareModal } from './PressCardShareModal';
 
 interface ArticleReaderViewProps {
   article: Article;
@@ -38,6 +41,7 @@ interface ArticleReaderViewProps {
   isAuthorFollowed: boolean;
   sourceVote?: SourceVote;
   votedNoteIds: string[];
+  pollVoteOptionId?: string;
   onBack: () => void;
   onSelectTag: (tag: string) => void;
   onOpenAuthor: (authorId: string) => void;
@@ -45,6 +49,7 @@ interface ArticleReaderViewProps {
   onToggleUseful: (articleId: string) => void;
   onToggleSaved: (articleId: string) => void;
   onVoteSource: (articleId: string, vote: SourceVote) => void;
+  onVotePoll: (articleId: string, optionId: string) => void;
   onAddLiveUpdate: (articleId: string, headline: string, text: string) => void;
   onAddContextNote: (
     articleId: string,
@@ -59,6 +64,29 @@ interface ArticleReaderViewProps {
 
 const COMMUNITY_NOTE_PROMOTE_THRESHOLD = 3;
 
+/**
+ * Highlight key numeric figures / status markers inside Dati Chiave widget tiles in Citron-Lime
+ */
+function renderHighlightedFactValue(value: string): React.ReactNode {
+  const regex = /([+-]?\d[\d.,–-]*\s?(?:%|km|m|min|mq|°C|€|h)?|\b(?:202\d|Riaperta|Attiva|Invariati|Valida)\b)/g;
+  const parts = value.split(regex);
+  if (parts.length <= 1) return value;
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (idx % 2 === 1) {
+      return (
+        <span
+          key={idx}
+          className="text-[#3F6212] dark:text-[#BEF264] font-extrabold tabular-nums-clean"
+        >
+          {part}
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   article,
   currentUser,
@@ -67,6 +95,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   isAuthorFollowed,
   sourceVote,
   votedNoteIds,
+  pollVoteOptionId,
   onBack,
   onSelectTag,
   onOpenAuthor,
@@ -74,13 +103,17 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   onToggleUseful,
   onToggleSaved,
   onVoteSource,
+  onVotePoll,
   onAddLiveUpdate,
   onAddContextNote,
   onToggleNoteHelpful,
   onRequireAuth,
 }) => {
-  // Share state
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  // Share Sheet Modal state
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
+
+  // Slim expandable top pill for verified context notes
+  const [expandedTopNote, setExpandedTopNote] = useState(false);
 
   // Live update composer state (visible when logged-in user is author of a flash article)
   const [showLiveComposer, setShowLiveComposer] = useState(false);
@@ -96,7 +129,8 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   const [noteError, setNoteError] = useState<string | null>(null);
 
   const isFlash = article.format === 'flash';
-  const isAuthorSelf = currentUser?.id === article.authorId;
+  const isAuthorSelf =
+    currentUser?.id === article.authorId || currentUser?.id === article.coAuthor?.id;
 
   const sectionHeadings = useMemo(
     () =>
@@ -122,37 +156,10 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
     [article.contextNotes]
   );
 
-  const handleShare = async () => {
-    const shareUrl = `${window.location.origin}${window.location.pathname}#articolo-${article.id}`;
-    const shareData = {
-      title: `${article.title} — Fonte Aperta`,
-      text: article.summary,
-      url: shareUrl,
-    };
-
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share(shareData);
-        setShareFeedback('Articolo condiviso');
-      } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(`${article.title} — ${shareUrl}`);
-        setShareFeedback('Link copiato negli appunti');
-      } else {
-        setShareFeedback('Link pronto nella barra indirizzi');
-      }
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        try {
-          await navigator.clipboard?.writeText(`${article.title} — ${shareUrl}`);
-          setShareFeedback('Link copiato negli appunti');
-        } catch {
-          setShareFeedback('Condivisione non disponibile');
-        }
-      }
-    } finally {
-      window.setTimeout(() => setShareFeedback(null), 2800);
-    }
-  };
+  const totalPollVotes = useMemo(() => {
+    if (!article.poll) return 0;
+    return article.poll.options.reduce((sum, opt) => sum + opt.votes, 0);
+  }, [article.poll]);
 
   const handlePublishLiveUpdate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,15 +245,11 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
           <button
             type="button"
-            onClick={() => void handleShare()}
-            aria-label="Condividi articolo"
+            onClick={() => setShareSheetOpen(true)}
+            aria-label="Condividi articolo e genera Card Stampa"
             className="w-10 h-10 rounded-[12px] liquid-glass text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:opacity-85 active:scale-[0.94] transition-all cursor-pointer"
           >
-            {shareFeedback ? (
-              <Check className="w-[18px] h-[18px] text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.5} />
-            ) : (
-              <Share2 className="w-[18px] h-[18px]" strokeWidth={2.25} />
-            )}
+            <Share2 className="w-[18px] h-[18px]" strokeWidth={2.25} />
           </button>
         </div>
       </div>
@@ -289,33 +292,132 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           {article.title}
         </h1>
 
+        {/* Slim Single-Line Expandable Pill for Verified Context Note(s) */}
+        {promotedNotes.length > 0 && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setExpandedTopNote((v) => !v)}
+              aria-expanded={expandedTopNote}
+              className="inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-black/[0.05] dark:bg-white/[0.06] border border-black/8 dark:border-white/12 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:border-[#84CC16]/50 dark:hover:border-[#BEF264]/45 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <ShieldCheck
+                className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#BEF264] shrink-0"
+                strokeWidth={2.3}
+              />
+              <span className="truncate">
+                {promotedNotes.length === 1
+                  ? '1 Nota di contesto verificata · Tocca per leggere'
+                  : `${promotedNotes.length} Note di contesto verificate · Tocca per leggere`}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-70 shrink-0 transition-transform duration-200 ${
+                  expandedTopNote ? 'rotate-180' : ''
+                }`}
+                strokeWidth={2.3}
+              />
+            </button>
+
+            {expandedTopNote && (
+              <div className="space-y-2.5 pt-0.5">
+                {promotedNotes.map((note) => (
+                  <div
+                    key={`inline-verified-${note.id}`}
+                    className="rounded-2xl border-l-2 border-[#BEF264] bg-black/[0.03] dark:bg-white/[0.04] border-y border-r border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-2"
+                  >
+                    <p className="text-sm leading-relaxed text-[#111111]/90 dark:text-[#F5F5F5]/90">
+                      {note.text}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#666666] dark:text-[#9A9A9A]">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuthor(note.authorId)}
+                        className="hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
+                      >
+                        Proposta da <strong className="font-semibold">{note.authorName}</strong> ({note.authorHandle}) · {note.helpfulCount} voti utili
+                      </button>
+                      {note.sourceUrl && (
+                        <a
+                          href={formatSafeHref(note.sourceUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#3F6212] dark:text-[#BEF264] hover:underline"
+                        >
+                          <span>Verifica fonte</span>
+                          <ExternalLink className="w-3 h-3" strokeWidth={2.25} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <p className="text-[17px] sm:text-[19px] leading-[1.55] tracking-[-0.005em] text-[#666666] dark:text-[#A1A1A6]">
           {article.summary}
         </p>
 
-        {/* Clickable Author Glass Header Strip + Follow CTA */}
+        {/* Clickable Author (+ Optional Co-Author) Header Strip + Follow CTA */}
         <div className="pt-2 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => onOpenAuthor(article.authorId)}
-              className="flex items-center gap-3 text-left group/author cursor-pointer min-w-0"
-            >
-              <span className="w-11 h-11 rounded-[12px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-bold flex items-center justify-center shrink-0">
-                {getInitials(article.authorName)}
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1.5 max-w-full">
-                  <span className="truncate">{article.authorName}</span>
-                  {article.authorVerified && (
-                    <BadgeCheck className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635] shrink-0" strokeWidth={2.25} />
-                  )}
-                </p>
-                <p className="text-xs text-[#666666] dark:text-[#9A9A9A] truncate">
-                  {article.authorRole} · {article.authorHandle}
-                </p>
-              </div>
-            </button>
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpenAuthor(article.authorId)}
+                className="flex items-center gap-2.5 text-left group/author cursor-pointer min-w-0"
+              >
+                <span className="w-10 h-10 rounded-[12px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center shrink-0">
+                  {getInitials(article.authorName)}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 max-w-full">
+                    <span className="truncate">{article.authorName}</span>
+                    {article.authorVerified && (
+                      <BadgeCheck
+                        className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
+                        strokeWidth={2.25}
+                      />
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
+                    {article.authorHandle}
+                  </p>
+                </div>
+              </button>
+
+              {article.coAuthor && (
+                <>
+                  <span className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]" aria-hidden="true">
+                    &amp;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuthor(article.coAuthor!.id)}
+                    className="flex items-center gap-2.5 text-left group/coauthor cursor-pointer min-w-0"
+                  >
+                    <span className="w-10 h-10 rounded-[12px] bg-[#BEF264] text-[#111111] text-xs font-bold flex items-center justify-center shrink-0">
+                      {getInitials(article.coAuthor.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/coauthor:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 max-w-full">
+                        <span className="truncate">{article.coAuthor.name}</span>
+                        {article.coAuthor.verified && (
+                          <BadgeCheck
+                            className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
+                            strokeWidth={2.25}
+                          />
+                        )}
+                      </p>
+                      <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
+                        Co-autore · {article.coAuthor.handle}
+                      </p>
+                    </div>
+                  </button>
+                </>
+              )}
+            </div>
 
             <button
               type="button"
@@ -364,61 +466,36 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         )}
       </figure>
 
-      {/* Promoted Community Context Note(s) Pinned at Top of Article */}
-      {promotedNotes.length > 0 && (
+      {/* Scannable 2-Column "Dati Chiave" iOS Widget Grid Right Below Cover Image */}
+      {article.facts && article.facts.length > 0 && (
         <section
-          aria-label="Nota di Contesto Verificata dai Lettori"
-          className="mb-8 max-w-3xl space-y-3"
+          aria-label="In sintesi · Dati chiave"
+          className="mb-8 max-w-3xl space-y-2.5"
         >
-          {promotedNotes.map((note) => (
-            <div
-              key={`promoted-${note.id}`}
-              className="rounded-2xl p-4 sm:p-5 backdrop-blur-2xl bg-[#D9F99D]/35 dark:bg-[#BEF264]/[0.1] border border-[#84CC16]/40 dark:border-[#A3E635]/35 shadow-sm space-y-2.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111111] dark:text-[#BEF264]">
-                  <ShieldCheck className="w-4 h-4 text-[#4D7C0F] dark:text-[#A3E635] shrink-0" />
-                  <span>Nota di Contesto Verificata dai Lettori</span>
-                </span>
-                <span className="text-[11px] font-semibold text-[#3F6212] dark:text-[#BEF264] tabular-nums-clean">
-                  {note.helpfulCount} lettori la ritengono utile
-                </span>
-              </div>
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
+              In sintesi · Dati chiave
+            </h2>
+            <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+              {article.facts.length} punti
+            </span>
+          </div>
 
-              {note.sectionRef && (
-                <p className="text-[11px] font-semibold text-[#666666] dark:text-[#A1A1A6]">
-                  Riferita a: «{note.sectionRef}»
+          <div className="grid grid-cols-2 gap-2.5">
+            {article.facts.map((fact) => (
+              <div
+                key={fact.id}
+                className="p-3 sm:p-3.5 rounded-2xl bg-black/5 dark:bg-white/[0.05] border border-black/5 dark:border-white/10 backdrop-blur-xl flex flex-col justify-between"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#111111] dark:text-[#F5F5F5] opacity-60 mb-1 truncate">
+                  {fact.key}
                 </p>
-              )}
-
-              <p className="text-sm sm:text-[15px] leading-relaxed text-[#111111] dark:text-[#F5F5F5]">
-                {note.text}
-              </p>
-
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => onOpenAuthor(note.authorId)}
-                  className="text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
-                >
-                  Proposta da <strong className="font-semibold">{note.authorName}</strong> (
-                  {note.authorHandle})
-                </button>
-
-                {note.sourceUrl && (
-                  <a
-                    href={formatSafeHref(note.sourceUrl)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[#3F6212] dark:text-[#A3E635] hover:underline"
-                  >
-                    <span>Verifica fonte</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
+                <p className="text-[14px] sm:text-[15px] font-bold leading-snug text-[#111111] dark:text-[#F5F5F5]">
+                  {renderHighlightedFactValue(fact.value)}
+                </p>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </section>
       )}
 
@@ -542,38 +619,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         </section>
       )}
 
-      {/* Optional Compact "In Sintesi / Scheda Dati" Liquid Glass Box */}
-      {article.facts && article.facts.length > 0 && (
-        <section
-          aria-label="In sintesi"
-          className="mb-9 max-w-3xl rounded-2xl liquid-glass p-4 sm:p-5"
-        >
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-black/8 dark:border-white/10">
-            <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
-              In sintesi · Dati chiave
-            </h2>
-            <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-              {article.facts.length} punti
-            </span>
-          </div>
-
-          <dl className="divide-y divide-black/8 dark:divide-white/10">
-            {article.facts.map((fact) => (
-              <div
-                key={fact.id}
-                className="py-2.5 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-4 items-baseline"
-              >
-                <dt className="sm:col-span-4 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#9A9A9A]">
-                  {fact.key}
-                </dt>
-                <dd className="sm:col-span-8 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] leading-snug">
-                  {fact.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
+      {/* Live Thread End -> Directly Into Editorial Body */}
 
       {/* Structured Editorial Body — Native Apple SF Pro Reading Proportions */}
       <div className="max-w-3xl space-y-8">
@@ -612,6 +658,99 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             )}
           </section>
         ))}
+
+        {/* Noise-Free Civic Poll ("Termometro dei Lettori") */}
+        {article.poll && article.poll.options.length >= 2 && (
+          <section
+            aria-label="Termometro dei Lettori"
+            className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-black/8 dark:border-white/10">
+              <div className="flex items-center gap-2.5">
+                <span className="w-7 h-7 rounded-[9px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-4 h-4" strokeWidth={2.3} />
+                </span>
+                <div>
+                  <h2 className="text-sm sm:text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
+                    Termometro dei Lettori
+                  </h2>
+                  <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
+                    Sondaggio civico · Senza commenti rumorosi
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                {totalPollVotes.toLocaleString('it-IT')}{' '}
+                {totalPollVotes === 1 ? 'voto' : 'voti'}
+              </span>
+            </div>
+
+            <p className="text-[16px] sm:text-[17px] font-bold tracking-[-0.015em] leading-snug text-[#111111] dark:text-[#F5F5F5]">
+              {article.poll.question}
+            </p>
+
+            <div className="space-y-2.5">
+              {article.poll.options.map((opt) => {
+                const hasVoted = Boolean(pollVoteOptionId);
+                const isSelected = pollVoteOptionId === opt.id;
+                const pct =
+                  totalPollVotes > 0 ? Math.round((opt.votes / totalPollVotes) * 100) : 0;
+
+                if (!hasVoted) {
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onVotePoll(article.id, opt.id)}
+                      className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10 hover:border-[#84CC16] dark:hover:border-[#BEF264] text-left text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
+                    >
+                      <span>{opt.label}</span>
+                      <span className="w-5 h-5 rounded-full border-2 border-black/20 dark:border-white/25 shrink-0" />
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onVotePoll(article.id, opt.id)}
+                    aria-pressed={isSelected}
+                    className={`relative w-full min-h-[48px] px-4 py-2.5 rounded-2xl border overflow-hidden text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[#84CC16] dark:border-[#BEF264] bg-black/[0.03] dark:bg-white/[0.04]'
+                        : 'border-black/8 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.02]'
+                    }`}
+                  >
+                    <div
+                      aria-hidden="true"
+                      className={`absolute inset-y-0 left-0 transition-all duration-500 ease-out ${
+                        isSelected
+                          ? 'bg-[#BEF264]/45 dark:bg-[#BEF264]/28'
+                          : 'bg-black/[0.06] dark:bg-white/[0.08]'
+                      }`}
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                    />
+                    <div className="relative z-10 flex items-center justify-between gap-3">
+                      <span className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2">
+                        {isSelected && (
+                          <Check
+                            className="w-4 h-4 text-[#3F6212] dark:text-[#BEF264] shrink-0"
+                            strokeWidth={2.5}
+                          />
+                        )}
+                        <span>{opt.label}</span>
+                      </span>
+                      <span className="text-sm font-bold text-[#111111] dark:text-[#BEF264] tabular-nums-clean shrink-0">
+                        {pct}%
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Verifiable "Fonti & Documenti Primari" Liquid Glass Box */}
         <section
@@ -780,23 +919,13 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
             <button
               type="button"
-              onClick={() => void handleShare()}
+              onClick={() => setShareSheetOpen(true)}
               className="min-h-[44px] px-4 rounded-[14px] liquid-glass text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
-              {shareFeedback ? (
-                <Check className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.4} />
-              ) : (
-                <Share2 className="w-4 h-4" strokeWidth={2.25} />
-              )}
-              <span>{shareFeedback ? 'Copiato' : 'Condividi'}</span>
+              <Share2 className="w-4 h-4" strokeWidth={2.25} />
+              <span>Condividi &amp; Card Stampa</span>
             </button>
           </div>
-
-          {shareFeedback && (
-            <p role="status" className="mt-2.5 text-xs font-semibold text-[#3F6212] dark:text-[#A3E635]">
-              {shareFeedback}
-            </p>
-          )}
         </div>
 
         {/* Community Context Notes Section */}
@@ -960,10 +1089,10 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                 return (
                   <li
                     key={note.id}
-                    className={`rounded-2xl p-4 sm:p-5 space-y-3 ${
+                    className={`rounded-2xl p-4 sm:p-5 space-y-3 border-y border-r border-black/8 dark:border-white/10 ${
                       isPromoted
-                        ? 'backdrop-blur-2xl bg-[#D9F99D]/25 dark:bg-[#BEF264]/[0.08] border border-[#84CC16]/35 dark:border-[#A3E635]/30'
-                        : 'liquid-glass'
+                        ? 'border-l-2 border-l-[#BEF264] bg-black/[0.03] dark:bg-white/[0.04] backdrop-blur-2xl'
+                        : 'border-l-2 border-l-black/15 dark:border-l-white/20 bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-xl'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -972,7 +1101,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                         onClick={() => onOpenAuthor(note.authorId)}
                         className="flex items-center gap-2 min-w-0 text-left group/noteauthor cursor-pointer"
                       >
-                        <span className="w-7 h-7 rounded-full bg-black/10 dark:bg-white/15 text-[#111111] dark:text-[#F5F5F5] text-[11px] font-bold flex items-center justify-center shrink-0">
+                        <span className="w-7 h-7 rounded-[9px] bg-black/10 dark:bg-white/15 text-[#111111] dark:text-[#F5F5F5] text-[11px] font-bold flex items-center justify-center shrink-0">
                           {getInitials(note.authorName)}
                         </span>
                         <div className="min-w-0">
@@ -993,9 +1122,9 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
                       <div className="flex items-center gap-2 shrink-0">
                         {isPromoted && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#D9F99D] text-[#111111] text-[10px] font-bold inline-flex items-center gap-1">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#BEF264] text-[#111111] text-[10px] font-bold inline-flex items-center gap-1">
                             <ShieldCheck className="w-3 h-3" strokeWidth={2.25} />
-                            <span>Promossa in cima</span>
+                            <span>Verificata</span>
                           </span>
                         )}
                         <span className="text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
@@ -1052,6 +1181,13 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Share Sheet & Instant 1080x1350 Press Card Modal */}
+      <PressCardShareModal
+        open={shareSheetOpen}
+        article={article}
+        onClose={() => setShareSheetOpen(false)}
+      />
     </article>
   );
 };

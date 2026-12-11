@@ -1,6 +1,9 @@
 import React, { useMemo } from 'react';
 import {
+  ArrowRight,
   BadgeCheck,
+  Bell,
+  BellRing,
   Bookmark,
   Clock,
   Heart,
@@ -8,10 +11,12 @@ import {
   PenSquare,
   SlidersHorizontal,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import {
   Article,
   FeedSort,
+  LOCAL_TAGS,
   ReaderPreferences,
 } from '../types';
 import {
@@ -30,6 +35,8 @@ interface FeedViewProps {
   onSelectTag: (tag: string) => void;
   preferences: ReaderPreferences;
   onOpenPreferences: () => void;
+  onOpenMorningBriefing: () => void;
+  onToggleLocationAlert: (location: string) => void;
   onOpenAuthor: (authorId: string) => void;
   onOpenArticle: (articleId: string) => void;
   upvotedIds: string[];
@@ -62,6 +69,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onSelectTag,
   preferences,
   onOpenPreferences,
+  onOpenMorningBriefing,
+  onToggleLocationAlert,
   onOpenAuthor,
   onOpenArticle,
   upvotedIds,
@@ -71,6 +80,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onRequestWrite,
 }) => {
   const mastheadDate = useMemo(() => formatMastheadDate(new Date()), []);
+
+  const activeTerritory = useMemo(() => {
+    if (activeTag === 'TUTTI') return null;
+    const lower = activeTag.toLowerCase();
+    const isKnownLocal =
+      LOCAL_TAGS.some((l) => l.toLowerCase() === lower) ||
+      articles.some((a) => a.localTags.some((l) => l.toLowerCase() === lower));
+    return isKnownLocal ? activeTag : null;
+  }, [activeTag, articles]);
+
+  const morningLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (preferences.homeLocation && preferences.homeLocation !== 'Italia') {
+      parts.push(`#${preferences.homeLocation}`);
+    }
+    if (preferences.followedTopics.length > 0) {
+      parts.push(...preferences.followedTopics.slice(0, 2).map((t) => `#${t}`));
+    }
+    return parts.length > 0 ? parts.join(' · ') : 'Selezione nazionale';
+  }, [preferences.homeLocation, preferences.followedTopics]);
 
   // Streamlined horizontal section pills: Tutte + Home City (if set) + 6 main editorial sections
   const sectionPills = useMemo(() => {
@@ -200,6 +229,39 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </h1>
       </section>
 
+      {/* Edizione del Mattino · 5 notizie in 60s Liquid Glass Briefing Card */}
+      {articles.length > 0 && (
+        <button
+          type="button"
+          onClick={onOpenMorningBriefing}
+          className="group w-full text-left rounded-3xl liquid-glass p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-[#84CC16]/45 dark:hover:border-[#BEF264]/35 active:scale-[0.99] transition-all duration-150 cursor-pointer relative overflow-hidden"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="w-11 h-11 rounded-[14px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0 shadow-sm">
+              <Sun className="w-5 h-5" strokeWidth={2.35} />
+            </span>
+
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm sm:text-[15px] font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5]">
+                  Edizione del Mattino
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#BEF264] text-[#111111] text-[10.5px] font-bold tabular-nums-clean whitespace-nowrap">
+                  5 notizie in 60s
+                </span>
+              </div>
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A] truncate">
+                Personalizzata per te · {morningLabel}
+              </p>
+            </div>
+          </div>
+
+          <span className="w-9 h-9 rounded-[11px] bg-[#111111] dark:bg-[#F5F5F5] text-[#BEF264] dark:text-[#111111] flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+            <ArrowRight className="w-4 h-4" strokeWidth={2.4} />
+          </span>
+        </button>
+      )}
+
       {/* Consolidated Single Filter Row: [Per Te | Ultime] on Left, [Preferenze] on Right */}
       <div className="flex items-center justify-between gap-3">
         <div
@@ -304,6 +366,44 @@ export const FeedView: React.FC<FeedViewProps> = ({
           );
         })}
       </div>
+
+      {/* Territory Email Alert Strip when a City/Region Tag is Selected */}
+      {activeTerritory && (
+        <div className="rounded-2xl liquid-glass px-4 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0 text-xs">
+            <MapPin className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#BEF264] shrink-0" strokeWidth={2.25} />
+            <span className="font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+              Cronaca #{activeTerritory}
+            </span>
+            <span className="hidden sm:inline text-[#666666] dark:text-[#9A9A9A] truncate">
+              · Digest pulito quando escono nuovi articoli locali
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onToggleLocationAlert(activeTerritory)}
+            aria-pressed={preferences.emailAlertLocations.includes(activeTerritory)}
+            className={`min-h-[34px] px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.96] transition-all cursor-pointer ${
+              preferences.emailAlertLocations.includes(activeTerritory)
+                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
+            }`}
+          >
+            {preferences.emailAlertLocations.includes(activeTerritory) ? (
+              <>
+                <BellRing className="w-3.5 h-3.5" strokeWidth={2.25} />
+                <span>Alert email attivo</span>
+              </>
+            ) : (
+              <>
+                <Bell className="w-3.5 h-3.5" strokeWidth={2.25} />
+                <span>Ricevi via email</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Empty State */}
       {rankedArticles.length === 0 ? (
@@ -441,29 +541,45 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
                   {/* Clickable Author & Consiglia */}
                   <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuthor(heroItem.article.authorId)}
-                      className="flex items-center gap-2.5 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
-                    >
-                      <span className="w-8 h-8 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center shrink-0">
-                        {getInitials(heroItem.article.authorName)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate max-w-full">
-                          <span className="truncate">{heroItem.article.authorName}</span>
-                          {heroItem.article.authorVerified && (
-                            <BadgeCheck
-                              className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
-                              strokeWidth={2.25}
-                            />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuthor(heroItem.article.authorId)}
+                        className="flex items-center gap-2.5 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+                      >
+                        <div className="flex items-center -space-x-2 shrink-0">
+                          <span className="w-8 h-8 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
+                            {getInitials(heroItem.article.authorName)}
+                          </span>
+                          {heroItem.article.coAuthor && (
+                            <span className="w-8 h-8 rounded-[10px] bg-[#BEF264] text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
+                              {getInitials(heroItem.article.coAuthor.name)}
+                            </span>
                           )}
-                        </p>
-                        <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
-                          {heroItem.article.authorHandle}
-                        </p>
-                      </div>
-                    </button>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate max-w-full">
+                            <span className="truncate">
+                              {heroItem.article.authorName}
+                              {heroItem.article.coAuthor
+                                ? ` & ${heroItem.article.coAuthor.name}`
+                                : ''}
+                            </span>
+                            {heroItem.article.authorVerified && (
+                              <BadgeCheck
+                                className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
+                                strokeWidth={2.25}
+                              />
+                            )}
+                          </p>
+                          <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
+                            {heroItem.article.coAuthor
+                              ? `${heroItem.article.authorHandle} · ${heroItem.article.coAuthor.handle}`
+                              : heroItem.article.authorHandle}
+                          </p>
+                        </div>
+                      </button>
+                    </div>
 
                     <button
                       type="button"
@@ -575,11 +691,21 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         onClick={() => onOpenAuthor(article.authorId)}
                         className="flex items-center gap-2 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
                       >
-                        <span className="w-6 h-6 rounded-[8px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center shrink-0">
-                          {getInitials(article.authorName)}
-                        </span>
+                        <div className="flex items-center -space-x-1.5 shrink-0">
+                          <span className="w-6 h-6 rounded-[8px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
+                            {getInitials(article.authorName)}
+                          </span>
+                          {article.coAuthor && (
+                            <span className="w-6 h-6 rounded-[8px] bg-[#BEF264] text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
+                              {getInitials(article.coAuthor.name)}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate">
-                          <span className="truncate">{article.authorName}</span>
+                          <span className="truncate">
+                            {article.authorName}
+                            {article.coAuthor ? ` & ${article.coAuthor.name}` : ''}
+                          </span>
                           {article.authorVerified && (
                             <BadgeCheck
                               className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"

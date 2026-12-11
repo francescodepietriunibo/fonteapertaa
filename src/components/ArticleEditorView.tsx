@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   BadgeCheck,
+  BarChart3,
   Camera,
   Clock,
   FileText,
@@ -13,12 +14,16 @@ import {
   MapPin,
   Plus,
   Radio,
+  Search,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
+import { SEED_AUTHORS } from '../data/seedArticles';
 import {
   ArticleFormat,
   ArticleSection,
+  CoAuthorInfo,
   FactRow,
   LOCAL_TAGS,
   NewArticleDraft,
@@ -33,6 +38,7 @@ import { UserAvatar } from './UserAvatar';
 
 interface ArticleEditorViewProps {
   currentUser: UserAccount;
+  registeredUsers: UserAccount[];
   onPublish: (draft: NewArticleDraft) => void;
   onCancel: () => void;
 }
@@ -76,6 +82,7 @@ const makeId = (prefix: string) =>
 
 export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   currentUser,
+  registeredUsers,
   onPublish,
   onCancel,
 }) => {
@@ -83,6 +90,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const [isLive, setIsLive] = useState(false);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
+
+  const [coAuthor, setCoAuthor] = useState<CoAuthorInfo | null>(null);
+  const [showCoAuthorPicker, setShowCoAuthorPicker] = useState(false);
+  const [coAuthorQuery, setCoAuthorQuery] = useState('');
 
   const [coverImage, setCoverImage] = useState('');
   const [coverCaption, setCoverCaption] = useState('');
@@ -99,6 +110,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const [showSourcesBuilder, setShowSourcesBuilder] = useState(false);
   const [sources, setSources] = useState<PrimarySource[]>([
     { id: makeId('src'), label: '', url: '' },
+  ]);
+
+  const [showPollBuilder, setShowPollBuilder] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<{ id: string; label: string }[]>([
+    { id: makeId('opt'), label: '' },
+    { id: makeId('opt'), label: '' },
   ]);
 
   const [sections, setSections] = useState<ArticleSection[]>([
@@ -118,6 +136,45 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const sourcesSectionRef = useRef<HTMLElement | null>(null);
+  const pollSectionRef = useRef<HTMLElement | null>(null);
+
+  const availableCoAuthors = useMemo<CoAuthorInfo[]>(() => {
+    const map = new Map<string, CoAuthorInfo>();
+    registeredUsers.forEach((u) => {
+      if (u.id === currentUser.id) return;
+      map.set(u.id, {
+        id: u.id,
+        name: u.name,
+        handle: u.handle,
+        role: u.role,
+        verified: u.verified,
+        avatarUrl: u.avatarUrl,
+        avatarGradient: u.avatarGradient,
+      });
+    });
+    Object.values(SEED_AUTHORS).forEach((s) => {
+      if (s.id === currentUser.id || map.has(s.id)) return;
+      map.set(s.id, {
+        id: s.id,
+        name: s.name,
+        handle: s.handle,
+        role: s.role,
+        verified: s.verified,
+      });
+    });
+    return Array.from(map.values());
+  }, [registeredUsers, currentUser.id]);
+
+  const filteredCoAuthors = useMemo(() => {
+    const q = coAuthorQuery.trim().toLowerCase();
+    if (!q) return availableCoAuthors;
+    return availableCoAuthors.filter(
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        a.handle.toLowerCase().includes(q) ||
+        a.role.toLowerCase().includes(q)
+    );
+  }, [availableCoAuthors, coAuthorQuery]);
 
   // Real-time word count & estimated reading time across all sections
   const { totalWords, estimatedMinutes } = useMemo(() => {
@@ -247,6 +304,30 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     }, 60);
   };
 
+  const handleToolbarTogglePoll = () => {
+    const next = !showPollBuilder;
+    setShowPollBuilder(next);
+    if (next) {
+      window.setTimeout(() => {
+        pollSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+  };
+
+  const addPollOption = () => {
+    if (pollOptions.length >= 3) return;
+    setPollOptions((prev) => [...prev, { id: makeId('opt'), label: '' }]);
+  };
+
+  const updatePollOption = (id: string, label: string) => {
+    setPollOptions((prev) => prev.map((opt) => (opt.id === id ? { ...opt, label } : opt)));
+  };
+
+  const removePollOption = (id: string) => {
+    if (pollOptions.length <= 2) return;
+    setPollOptions((prev) => prev.filter((opt) => opt.id !== id));
+  };
+
   const updateSection = (id: string, patch: Partial<ArticleSection>) => {
     setSections((prev) => prev.map((sec) => (sec.id === id ? { ...sec, ...patch } : sec)));
   };
@@ -337,6 +418,23 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       return;
     }
 
+    const cleanPollOptions = pollOptions
+      .map((o) => ({ ...o, label: o.label.trim() }))
+      .filter((o) => o.label.length > 0)
+      .slice(0, 3);
+
+    const pollPayload =
+      showPollBuilder && pollQuestion.trim() && cleanPollOptions.length >= 2
+        ? {
+            question: pollQuestion.trim(),
+            options: cleanPollOptions.map((o) => ({
+              id: o.id,
+              label: o.label,
+              votes: 0,
+            })),
+          }
+        : undefined;
+
     onPublish({
       format,
       isLive: format === 'flash' ? isLive : false,
@@ -351,6 +449,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         ? sources.filter((s) => s.label.trim() && s.url.trim())
         : [],
       sections: validSections,
+      coAuthor: coAuthor ?? undefined,
+      poll: pollPayload,
     });
   };
 
@@ -360,55 +460,166 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-6"
     >
       {/* Native iOS Top Action Bar: Author Identity, Live Reading Time, Annulla + Pubblica */}
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <UserAvatar
-            name={currentUser.name}
-            avatarUrl={currentUser.avatarUrl}
-            avatarGradient={currentUser.avatarGradient}
-            sizeClassName="w-8 h-8"
-            textClassName="text-xs"
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
-              <span className="truncate">{currentUser.name}</span>
-              {currentUser.verified && (
-                <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center -space-x-2 shrink-0">
+              <UserAvatar
+                name={currentUser.name}
+                avatarUrl={currentUser.avatarUrl}
+                avatarGradient={currentUser.avatarGradient}
+                sizeClassName="w-8 h-8 ring-2 ring-[#F6F6F4] dark:ring-[#0A0A0A]"
+                textClassName="text-xs"
+              />
+              {coAuthor && (
+                <UserAvatar
+                  name={coAuthor.name}
+                  avatarUrl={coAuthor.avatarUrl}
+                  avatarGradient={coAuthor.avatarGradient}
+                  sizeClassName="w-8 h-8 ring-2 ring-[#F6F6F4] dark:ring-[#0A0A0A]"
+                  textClassName="text-xs"
+                />
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <Clock className="w-3 h-3" />
-                <span>~{estimatedMinutes} min</span>
-              </span>
-              {totalWords > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="whitespace-nowrap">
-                    {totalWords} {totalWords === 1 ? 'parola' : 'parole'}
-                  </span>
-                </>
-              )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                <span className="truncate">
+                  {coAuthor ? `${currentUser.name} & ${coAuthor.name}` : currentUser.name}
+                </span>
+                {currentUser.verified && (
+                  <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Clock className="w-3 h-3" />
+                  <span>~{estimatedMinutes} min</span>
+                </span>
+                {totalWords > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="whitespace-nowrap">
+                      {totalWords} {totalWords === 1 ? 'parola' : 'parole'}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+            >
+              Annulla
+            </button>
+
+            <button
+              type="submit"
+              className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+            >
+              {isLive ? 'Pubblica live' : 'Pubblica'}
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
-          >
-            Annulla
-          </button>
-
-          <button
-            type="submit"
-            className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
-          >
-            {isLive ? 'Pubblica live' : 'Pubblica'}
-          </button>
+        {/* Collaborative Co-Author Selector Strip */}
+        <div className="flex flex-wrap items-center gap-2">
+          {coAuthor ? (
+            <div className="inline-flex items-center gap-2 pl-2 pr-2.5 py-1 rounded-full bg-[#BEF264]/45 dark:bg-[#BEF264]/18 border border-[#84CC16]/35 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
+              <span>Co-autore: {coAuthor.name}</span>
+              <span className="text-[11px] font-medium opacity-70">{coAuthor.handle}</span>
+              <button
+                type="button"
+                onClick={() => setCoAuthor(null)}
+                aria-label={`Rimuovi co-autore ${coAuthor.name}`}
+                className="w-5 h-5 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center hover:text-[#EF4444] cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowCoAuthorPicker((v) => !v)}
+              className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/8 hover:bg-black/10 dark:hover:bg-white/14 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
+              <span>+ Aggiungi Co-autore</span>
+            </button>
+          )}
         </div>
+
+        {showCoAuthorPicker && !coAuthor && (
+          <div className="rounded-2xl liquid-glass p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative flex-1 flex items-center rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10">
+                <Search className="w-3.5 h-3.5 text-[#666666] ml-3 shrink-0" />
+                <input
+                  type="text"
+                  value={coAuthorQuery}
+                  onChange={(e) => setCoAuthorQuery(e.target.value)}
+                  placeholder="Cerca contributore per nome o @username..."
+                  aria-label="Cerca co-autore"
+                  className="w-full min-h-[38px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCoAuthorPicker(false);
+                  setCoAuthorQuery('');
+                }}
+                aria-label="Chiudi selezione co-autore"
+                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto">
+              {filteredCoAuthors.length === 0 ? (
+                <p className="col-span-full text-xs text-[#666666] dark:text-[#9A9A9A] px-2 py-2">
+                  Nessun contributore trovato per «{coAuthorQuery}».
+                </p>
+              ) : (
+                filteredCoAuthors.map((candidate) => (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    onClick={() => {
+                      setCoAuthor(candidate);
+                      setShowCoAuthorPicker(false);
+                      setCoAuthorQuery('');
+                    }}
+                    className="w-full text-left p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/8 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <UserAvatar
+                      name={candidate.name}
+                      avatarUrl={candidate.avatarUrl}
+                      avatarGradient={candidate.avatarGradient}
+                      sizeClassName="w-8 h-8"
+                      textClassName="text-[11px]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1 max-w-full">
+                        <span className="truncate">{candidate.name}</span>
+                        {candidate.verified && (
+                          <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
+                        {candidate.handle} · {candidate.role}
+                      </p>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Slim Inline Live Thread Switch */}
@@ -825,7 +1036,28 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             >
               <ListChecks className="w-3.5 h-3.5" strokeWidth={2.25} />
             </span>
-            <span>In Sintesi</span>
+            <span>Dati Chiave</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToolbarTogglePoll}
+            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
+              showPollBuilder
+                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6]'
+            }`}
+          >
+            <span
+              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
+                showPollBuilder
+                  ? 'bg-[#111111] text-[#BEF264]'
+                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" strokeWidth={2.25} />
+            </span>
+            <span>Sondaggio</span>
           </button>
         </div>
       </div>
@@ -957,6 +1189,83 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi riga</span>
           </button>
+        </section>
+      )}
+
+      {/* Optional Civic Poll ("Termometro dei Lettori") Builder */}
+      {showPollBuilder && (
+        <section
+          ref={pollSectionRef}
+          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
+                <span>Termometro dei Lettori · Sondaggio Civico</span>
+              </h2>
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                Una domanda neutra con 2 o 3 opzioni chiuse per misurare il sentiment senza rumore.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPollBuilder(false)}
+              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+            >
+              Nascondi
+            </button>
+          </div>
+
+          <input
+            type="text"
+            value={pollQuestion}
+            onChange={(e) => setPollQuestion(e.target.value)}
+            placeholder="Domanda del sondaggio (es. Questa misura migliorerà il servizio nella tua zona?)"
+            aria-label="Domanda del sondaggio civico"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+          />
+
+          <div className="space-y-2">
+            {pollOptions.map((opt, idx) => (
+              <div key={opt.id} className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/10 text-[11px] font-bold text-[#666666] dark:text-[#9A9A9A] flex items-center justify-center shrink-0 tabular-nums-clean">
+                  {idx + 1}
+                </span>
+                <input
+                  type="text"
+                  value={opt.label}
+                  onChange={(e) => updatePollOption(opt.id, e.target.value)}
+                  placeholder={`Opzione ${idx + 1} (es. ${
+                    idx === 0 ? 'Sì, passo avanti concreto' : idx === 1 ? 'No, misura insufficiente' : 'Servono più dati'
+                  })`}
+                  aria-label={`Opzione sondaggio ${idx + 1}`}
+                  className="flex-1 min-h-[40px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+                />
+                {pollOptions.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => removePollOption(opt.id)}
+                    aria-label={`Rimuovi opzione ${idx + 1}`}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-[#666666] hover:text-[#EF4444] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {pollOptions.length < 3 && (
+            <button
+              type="button"
+              onClick={addPollOption}
+              className="min-h-[36px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Aggiungi 3ª opzione</span>
+            </button>
+          )}
         </section>
       )}
 

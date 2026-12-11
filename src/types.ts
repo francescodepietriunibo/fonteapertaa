@@ -41,6 +41,41 @@ export interface ContextNote {
   helpfulCount: number;
 }
 
+export interface CivicPollOption {
+  id: string;
+  label: string;
+  votes: number;
+}
+
+export interface CivicPoll {
+  question: string;
+  options: CivicPollOption[];
+}
+
+export interface CoAuthorInfo {
+  id: string;
+  name: string;
+  handle: string;
+  role: string;
+  verified?: boolean;
+  avatarUrl?: string;
+  avatarGradient?: string;
+}
+
+export interface BookmarkDossier {
+  id: string;
+  name: string;
+  articleIds: string[];
+  createdAt: number;
+}
+
+export interface ReadHistoryEntry {
+  articleId: string;
+  readAt: number;
+  tags: string[];
+  readMinutes: number;
+}
+
 export interface Article {
   id: string;
   format: ArticleFormat;
@@ -56,6 +91,7 @@ export interface Article {
   authorHandle: string;
   authorRole: string;
   authorVerified?: boolean;
+  coAuthor?: CoAuthorInfo;
   publishedAt: number;
   readMinutes?: number;
   upvotes: number;
@@ -64,6 +100,7 @@ export interface Article {
   sourceTrustCount: number;
   sourceFlagCount: number;
   liveUpdates?: LiveUpdate[];
+  poll?: CivicPoll;
   sections: ArticleSection[];
   contextNotes: ContextNote[];
 }
@@ -77,8 +114,10 @@ export interface NewArticleDraft {
   coverCaption: string;
   tags: string[];
   localTags: string[];
+  coAuthor?: CoAuthorInfo;
   facts: FactRow[];
   sources: PrimarySource[];
+  poll?: CivicPoll;
   sections: ArticleSection[];
 }
 
@@ -149,9 +188,11 @@ export interface ReaderPreferences {
   followedLocations: string[];
   followedTopics: string[];
   followedAuthorIds: string[];
+  emailAlertAuthorIds: string[];
+  emailAlertLocations: string[];
 }
 
-export type NavTab = 'prima-pagina' | 'esplora' | 'scrivi' | 'profilo';
+export type NavTab = 'prima-pagina' | 'scrivi' | 'profilo';
 export type FeedFilter = 'tutti' | 'in-diretta' | 'approfondimenti';
 export type FeedSort = 'per-te' | 'recenti';
 export type SourceVote = 'trust' | 'flag';

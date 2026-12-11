@@ -8,6 +8,8 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   followedLocations: ['Milano', 'Italia'],
   followedTopics: ['Attualità', 'Tecnologia'],
   followedAuthorIds: ['author-elena-marchetti'],
+  emailAlertAuthorIds: [],
+  emailAlertLocations: ['Milano'],
 };
 
 function readPrefs(): ReaderPreferences {
@@ -26,6 +28,12 @@ function readPrefs(): ReaderPreferences {
       followedAuthorIds: Array.isArray(parsed.followedAuthorIds)
         ? parsed.followedAuthorIds
         : DEFAULT_PREFERENCES.followedAuthorIds,
+      emailAlertAuthorIds: Array.isArray(parsed.emailAlertAuthorIds)
+        ? parsed.emailAlertAuthorIds
+        : DEFAULT_PREFERENCES.emailAlertAuthorIds,
+      emailAlertLocations: Array.isArray(parsed.emailAlertLocations)
+        ? parsed.emailAlertLocations
+        : DEFAULT_PREFERENCES.emailAlertLocations,
     };
   } catch {
     return DEFAULT_PREFERENCES;
@@ -100,6 +108,30 @@ export function usePreferencesStore() {
     });
   }, []);
 
+  const toggleAuthorEmailAlert = useCallback((authorId: string) => {
+    setPreferences((prev) => {
+      const exists = prev.emailAlertAuthorIds.includes(authorId);
+      return {
+        ...prev,
+        emailAlertAuthorIds: exists
+          ? prev.emailAlertAuthorIds.filter((id) => id !== authorId)
+          : [...prev.emailAlertAuthorIds, authorId],
+      };
+    });
+  }, []);
+
+  const toggleLocationEmailAlert = useCallback((location: string) => {
+    setPreferences((prev) => {
+      const exists = prev.emailAlertLocations.includes(location);
+      return {
+        ...prev,
+        emailAlertLocations: exists
+          ? prev.emailAlertLocations.filter((l) => l !== location)
+          : [...prev.emailAlertLocations, location],
+      };
+    });
+  }, []);
+
   const resetPreferences = useCallback(() => {
     setPreferences(DEFAULT_PREFERENCES);
   }, []);
@@ -110,6 +142,8 @@ export function usePreferencesStore() {
     toggleLocation,
     toggleTopic,
     toggleFollowAuthor,
+    toggleAuthorEmailAlert,
+    toggleLocationEmailAlert,
     resetPreferences,
   };
 }

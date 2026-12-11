@@ -1,38 +1,52 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowUpRight,
   BadgeCheck,
+  Bell,
   Bookmark,
-  ChevronRight,
+  Check,
   Edit3,
+  Folder,
+  FolderPlus,
   LogIn,
   LogOut,
   MapPin,
   PenSquare,
-  Radio,
   RotateCcw,
-  Search,
+  Share2,
   SlidersHorizontal,
+  Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
-import { Article, ReaderPreferences, UserAccount } from '../types';
-import { formatRelativeTime } from '../utils/dateUtils';
+import {
+  Article,
+  BookmarkDossier,
+  ReadHistoryEntry,
+  ReaderPreferences,
+  UserAccount,
+} from '../types';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 import { PWAInstallCard } from './PWAInstallButton';
 
 interface SearchSavedViewProps {
-  mode: 'esplora' | 'profilo';
   articles: Article[];
   savedIds: string[];
+  dossiers: BookmarkDossier[];
+  readHistory: ReadHistoryEntry[];
+  sourceVotesCount: number;
+  votedNotesCount: number;
   currentUser: UserAccount | null;
   preferences: ReaderPreferences;
   onOpenArticle: (articleId: string) => void;
-  onOpenAuthor: (authorId: string) => void;
   onOpenPreferences: () => void;
   onOpenEditProfile: () => void;
   onToggleSaved: (articleId: string) => void;
+  onCreateDossier: (name: string) => BookmarkDossier | null;
+  onDeleteDossier: (dossierId: string) => void;
+  onToggleArticleInDossier: (dossierId: string, articleId: string) => void;
   onSelectTagInFeed: (tag: string) => void;
   onRequestAuth: (reason?: string) => void;
   onLoginWithGoogle: () => void;
@@ -43,17 +57,63 @@ interface SearchSavedViewProps {
   onGoHome: () => void;
 }
 
+const RingGauge: React.FC<{
+  progress: number;
+  value: number;
+  strokeClassName: string;
+}> = ({ progress, value, strokeClassName }) => {
+  const radius = 21;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.min(1, Math.max(0.06, progress));
+  const dashOffset = circumference * (1 - clamped);
+
+  return (
+    <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+      <svg viewBox="0 0 52 52" className="w-14 h-14 -rotate-90" aria-hidden="true">
+        <circle
+          cx="26"
+          cy="26"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="5"
+          className="text-black/8 dark:text-white/10"
+        />
+        <circle
+          cx="26"
+          cy="26"
+          r={radius}
+          fill="none"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className={`${strokeClassName} transition-all duration-500`}
+        />
+      </svg>
+      <span className="absolute text-sm font-bold text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean">
+        {value}
+      </span>
+    </div>
+  );
+};
+
 export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
-  mode,
   articles,
   savedIds,
+  dossiers,
+  readHistory,
+  sourceVotesCount,
+  votedNotesCount,
   currentUser,
   preferences,
   onOpenArticle,
-  onOpenAuthor,
   onOpenPreferences,
   onOpenEditProfile,
   onToggleSaved,
+  onCreateDossier,
+  onDeleteDossier,
+  onToggleArticleInDossier,
   onSelectTagInFeed,
   onRequestAuth,
   onLoginWithGoogle,
@@ -63,80 +123,13 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   onResetDemo,
   onGoHome,
 }) => {
-  const [query, setQuery] = useState('');
   const [profileSection, setProfileSection] = useState<'salvati' | 'pubblicati'>('salvati');
+  const [selectedDossierId, setSelectedDossierId] = useState<string>('ALL');
+  const [creatingDossier, setCreatingDossier] = useState(false);
+  const [newDossierName, setNewDossierName] = useState('');
+  const [sharedDossierId, setSharedDossierId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetDoneMessage, setResetDoneMessage] = useState(false);
-
-  const topicTagCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    articles.forEach((article) => {
-      article.tags.forEach((tag) => {
-        map.set(tag, (map.get(tag) ?? 0) + 1);
-      });
-    });
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [articles]);
-
-  const localTagCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    articles.forEach((article) => {
-      article.localTags.forEach((loc) => {
-        map.set(loc, (map.get(loc) ?? 0) + 1);
-      });
-    });
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [articles]);
-
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return articles;
-
-    return articles.filter((article) => {
-      if (article.title.toLowerCase().includes(q)) return true;
-      if (article.summary.toLowerCase().includes(q)) return true;
-      if (article.authorName.toLowerCase().includes(q)) return true;
-      if (article.authorHandle.toLowerCase().includes(q)) return true;
-      if (
-        article.tags.some(
-          (t) => t.toLowerCase().includes(q) || `#${t.toLowerCase()}`.includes(q)
-        )
-      ) {
-        return true;
-      }
-      if (
-        article.localTags.some(
-          (l) => l.toLowerCase().includes(q) || `#${l.toLowerCase()}`.includes(q)
-        )
-      ) {
-        return true;
-      }
-      if (
-        article.sources?.some(
-          (src) => src.label.toLowerCase().includes(q) || src.url.toLowerCase().includes(q)
-        )
-      ) {
-        return true;
-      }
-      if (
-        article.facts?.some(
-          (row) => row.key.toLowerCase().includes(q) || row.value.toLowerCase().includes(q)
-        )
-      ) {
-        return true;
-      }
-      if (
-        article.sections.some(
-          (sec) =>
-            (sec.heading && sec.heading.toLowerCase().includes(q)) ||
-            sec.content.toLowerCase().includes(q)
-        )
-      ) {
-        return true;
-      }
-      return false;
-    });
-  }, [articles, query]);
 
   const savedArticles = useMemo(
     () => articles.filter((a) => savedIds.includes(a.id)),
@@ -145,232 +138,101 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
 
   const authoredArticles = useMemo(() => {
     if (!currentUser) return [];
-    return articles.filter((a) => a.authorId === currentUser.id);
+    return articles.filter(
+      (a) => a.authorId === currentUser.id || a.coAuthor?.id === currentUser.id
+    );
   }, [articles, currentUser]);
+
+  const activeDossier = useMemo(
+    () => dossiers.find((d) => d.id === selectedDossierId) ?? null,
+    [dossiers, selectedDossierId]
+  );
+
+  const filteredSavedArticles = useMemo(() => {
+    if (!activeDossier) return savedArticles;
+    return savedArticles.filter((a) => activeDossier.articleIds.includes(a.id));
+  }, [savedArticles, activeDossier]);
+
+  // Weekly Reading Summary (Apple-Fitness-style stats for last 7 days)
+  const weeklyStats = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recent = readHistory.filter((entry) => entry.readAt >= sevenDaysAgo);
+    const topicCounts = new Map<string, number>();
+
+    recent.forEach((entry) => {
+      entry.tags.forEach((tag) => {
+        topicCounts.set(tag, (topicCounts.get(tag) ?? 0) + 1);
+      });
+    });
+
+    const topTopics = Array.from(topicCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+
+    const verificationsCount = sourceVotesCount + votedNotesCount;
+
+    return {
+      articlesReadCount: recent.length,
+      articlesGoal: 7,
+      verificationsCount,
+      verificationsGoal: 5,
+      topTopics,
+    };
+  }, [readHistory, sourceVotesCount, votedNotesCount]);
+
+  const activeEmailAlertsCount =
+    preferences.emailAlertAuthorIds.length + preferences.emailAlertLocations.length;
+
+  const handleCreateDossierSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const created = onCreateDossier(newDossierName);
+    if (created) {
+      setSelectedDossierId(created.id);
+      setNewDossierName('');
+      setCreatingDossier(false);
+    }
+  };
+
+  const handleShareDossier = async (dossier: BookmarkDossier) => {
+    const ids = dossier.articleIds.filter((id) => savedIds.includes(id));
+    const shareUrl = `${window.location.origin}${window.location.pathname}#dossier-${encodeURIComponent(
+      dossier.name
+    )}|${ids.join(',')}`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Dossier Fonte Aperta · ${dossier.name}`,
+          text: `Raccolta curata su Fonte Aperta: «${dossier.name}» (${ids.length} articoli)`,
+          url: shareUrl,
+        });
+        setSharedDossierId(dossier.id);
+        window.setTimeout(() => setSharedDossierId(null), 2400);
+        return;
+      } catch {
+        // Fallback to clipboard copy
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setSharedDossierId(dossier.id);
+      window.setTimeout(() => setSharedDossierId(null), 2400);
+    } catch {
+      // Ignore clipboard restriction
+    }
+  };
 
   const handleConfirmReset = () => {
     onResetDemo();
+    setSelectedDossierId('ALL');
     setConfirmReset(false);
     setResetDoneMessage(true);
     window.setTimeout(() => setResetDoneMessage(false), 3500);
   };
 
-  // VIEW: ESPLORA — Compact & Slim Above-the-Fold Mobile-Native Discovery
-  if (mode === 'esplora') {
-    return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.025em] leading-tight text-[#111111] dark:text-[#F5F5F5]">
-            Esplora
-          </h1>
-
-          <button
-            type="button"
-            onClick={onOpenPreferences}
-            className="min-h-[38px] pl-2 pr-3.5 rounded-[14px] liquid-glass text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
-          >
-            <span className="w-6 h-6 rounded-[8px] bg-black/[0.06] dark:bg-white/[0.1] flex items-center justify-center shrink-0">
-              <SlidersHorizontal
-                className="w-3.5 h-3.5 text-[#111111] dark:text-[#BEF264]"
-                strokeWidth={2.25}
-              />
-            </span>
-            <span>Preferenze</span>
-          </button>
-        </div>
-
-        {/* Frosted Spotlight Search Bar */}
-        <div className="relative flex items-center rounded-2xl liquid-glass focus-within:ring-2 focus-within:ring-[#84CC16]/50">
-          <span className="w-8 h-8 rounded-[10px] bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center ml-2.5 shrink-0">
-            <Search className="w-4 h-4 text-[#111111] dark:text-[#F5F5F5]" strokeWidth={2.35} />
-          </span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cerca notizie, città, firme o fonti primarie..."
-            aria-label="Cerca su Fonte Aperta"
-            className="w-full min-h-[48px] px-3 text-sm sm:text-base text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] bg-transparent focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Cancella ricerca"
-              className="mr-2.5 w-7 h-7 rounded-[10px] bg-black/10 dark:bg-white/15 flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] active:scale-[0.95] cursor-pointer shrink-0"
-            >
-              <X className="w-3.5 h-3.5" strokeWidth={2.35} />
-            </button>
-          )}
-        </div>
-
-        {/* Two Slim Single-Row Horizontal Swipeable Monochrome Pill Strips */}
-        <div className="space-y-2.5 pt-0.5">
-          {/* Strip 1: Città e Territori */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1 px-0.5">
-              <MapPin className="w-3 h-3 opacity-75" strokeWidth={2.25} />
-              <span>Città e Territori</span>
-            </p>
-            <div className="flex items-center flex-nowrap gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
-              {localTagCounts.map(([loc, count]) => {
-                const isSelected = query.trim().toLowerCase() === loc.toLowerCase();
-                return (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => setQuery(isSelected ? '' : loc)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 cursor-pointer tabular-nums-clean ${
-                      isSelected
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                    }`}
-                  >
-                    <span>#{loc}</span>
-                    <span className="opacity-60 text-[11px]">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Strip 2: Temi e sezioni */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] px-0.5">
-              Temi e sezioni
-            </p>
-            <div className="flex items-center flex-nowrap gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
-              {topicTagCounts.map(([tag, count]) => {
-                const isSelected = query.trim().toLowerCase() === tag.toLowerCase();
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setQuery(isSelected ? '' : tag)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 cursor-pointer tabular-nums-clean ${
-                      isSelected
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                    }`}
-                  >
-                    <span>#{tag}</span>
-                    <span className="opacity-60 text-[11px]">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Immediate Above-the-Fold Article Stream */}
-        <div className="pt-1 space-y-2.5">
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
-              {query.trim() ? `Risultati per «${query.trim()}»` : 'Tutti gli articoli'}
-            </h2>
-            <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-              {searchResults.length} {searchResults.length === 1 ? 'articolo' : 'articoli'}
-            </span>
-          </div>
-
-          {searchResults.length === 0 ? (
-            <div className="rounded-3xl liquid-glass p-8 text-center space-y-3">
-              <p className="text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
-                Nessun articolo trovato
-              </p>
-              <p className="text-sm text-[#666666] dark:text-[#9A9A9A]">
-                Prova con un’altra parola chiave oppure seleziona uno dei tag qui sopra.
-              </p>
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="mt-1 min-h-[42px] px-5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
-              >
-                Mostra tutta l’edizione
-              </button>
-            </div>
-          ) : (
-            <div className="rounded-3xl liquid-glass divide-y divide-black/8 dark:divide-white/10 overflow-hidden">
-              {searchResults.map((article) => (
-                <div
-                  key={article.id}
-                  className="p-4 hover:bg-black/[0.025] dark:hover:bg-white/[0.04] transition-colors flex items-center gap-3.5 group"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                      {article.format === 'flash' && article.isLive ? (
-                        <span className="text-[#EF4444] inline-flex items-center gap-1">
-                          <Radio className="w-3 h-3" strokeWidth={2.25} />
-                          <span>IN DIRETTA</span>
-                        </span>
-                      ) : (
-                        <span className="text-[#666666] dark:text-[#9A9A9A] font-semibold">
-                          {article.readMinutes ?? 5} min di lettura
-                        </span>
-                      )}
-                      <span className="text-[#666666] dark:text-[#9A9A9A] font-medium tabular-nums-clean">
-                        · {formatRelativeTime(article.publishedAt)}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onOpenArticle(article.id)}
-                      className="block text-left cursor-pointer"
-                    >
-                      <h3 className="text-[15px] sm:text-base font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-2 transition-colors line-clamp-2 leading-snug">
-                        {article.title}
-                      </h3>
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#666666] dark:text-[#9A9A9A]">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAuthor(article.authorId)}
-                        className="font-semibold text-[#111111] dark:text-[#F5F5F5] hover:underline decoration-[#84CC16] underline-offset-2 transition-colors cursor-pointer"
-                      >
-                        {article.authorName}
-                      </button>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">
-                        {[...article.localTags, ...article.tags].slice(0, 3).map((t) => `#${t}`).join(' ')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenArticle(article.id)}
-                    className="w-[74px] h-[74px] sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 cursor-pointer block border border-black/8 dark:border-white/10"
-                  >
-                    <SwissImage
-                      src={article.coverImage}
-                      alt={article.title}
-                      aspectClassName="aspect-square"
-                      className="rounded-2xl transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenArticle(article.id)}
-                    aria-label={`Leggi ${article.title}`}
-                    className="hidden sm:flex p-1.5 text-[#666666] dark:text-[#9A9A9A] shrink-0 group-hover:translate-x-0.5 transition-transform cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" strokeWidth={2.25} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // VIEW: PROFILO (Account Autore, Modifica Foto/Bio, Preferenze & Articoli Salvati)
   const displayedList =
-    profileSection === 'pubblicati' && currentUser ? authoredArticles : savedArticles;
+    profileSection === 'pubblicati' && currentUser ? authoredArticles : filteredSavedArticles;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-28 space-y-6">
@@ -413,6 +275,13 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                       {savedArticles.length}
                     </strong>{' '}
                     salvati
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    <strong className="text-[#111111] dark:text-[#F5F5F5]">
+                      {dossiers.length}
+                    </strong>{' '}
+                    dossier
                   </span>
                 </div>
               </div>
@@ -507,18 +376,122 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </section>
       )}
 
-      {/* Reader Preferences Summary Card */}
+      {/* Apple-Fitness-Style Weekly Reading Summary Card */}
+      <section className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-[10px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0 shadow-sm">
+              <Activity className="w-4 h-4" strokeWidth={2.3} />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5] leading-tight">
+                Riepilogo della Settimana
+              </h2>
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                Lettura consapevole e verifiche community degli ultimi 7 giorni
+              </p>
+            </div>
+          </div>
+
+          <span className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-semibold text-[#666666] dark:text-[#A1A1A6] whitespace-nowrap">
+            Ultimi 7g
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Metric 1: Articles Read */}
+          <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-3.5 flex items-center gap-3.5">
+            <RingGauge
+              progress={weeklyStats.articlesReadCount / weeklyStats.articlesGoal}
+              value={weeklyStats.articlesReadCount}
+              strokeClassName="stroke-[#84CC16] dark:stroke-[#BEF264]"
+            />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
+                Articoli letti
+              </p>
+              <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean">
+                {weeklyStats.articlesReadCount} / {weeklyStats.articlesGoal} questa settimana
+              </p>
+              <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
+                Senza pubblicità né interruzioni
+              </p>
+            </div>
+          </div>
+
+          {/* Metric 2: Community Verifications & Context Notes */}
+          <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-3.5 flex items-center gap-3.5">
+            <RingGauge
+              progress={weeklyStats.verificationsCount / weeklyStats.verificationsGoal}
+              value={weeklyStats.verificationsCount}
+              strokeClassName="stroke-[#111111] dark:stroke-[#F5F5F5]"
+            />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
+                Note &amp; Verifiche
+              </p>
+              <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean">
+                {weeklyStats.verificationsCount}{' '}
+                {weeklyStats.verificationsCount === 1 ? 'contributo' : 'contributi'}
+              </p>
+              <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
+                Fonti e Note di Contesto validate
+              </p>
+            </div>
+          </div>
+
+          {/* Metric 3: Top Explored Topics */}
+          <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-3.5 flex flex-col justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
+              Temi più esplorati
+            </p>
+            {weeklyStats.topTopics.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {weeklyStats.topTopics.map(([topic, count], idx) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => onSelectTagInFeed(topic)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer tabular-nums-clean ${
+                      idx === 0
+                        ? 'bg-[#BEF264] text-[#111111]'
+                        : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
+                    }`}
+                  >
+                    <span>#{topic}</span>
+                    <span className="opacity-65 text-[10px]">{count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                Apri un articolo in Prima Pagina per popolare i tuoi temi della settimana.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Reader Preferences & Active Email Alerts Summary Card */}
       <section className="rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
-          <h2 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5">
-            <span className="w-7 h-7 rounded-[9px] bg-[#BEF264]/35 dark:bg-[#BEF264]/15 flex items-center justify-center shrink-0">
-              <SlidersHorizontal
-                className="w-4 h-4 text-[#111111] dark:text-[#BEF264]"
-                strokeWidth={2.25}
-              />
-            </span>
-            <span>Le tue Preferenze · Città e Temi</span>
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-[9px] bg-[#BEF264]/35 dark:bg-[#BEF264]/15 flex items-center justify-center shrink-0">
+                <SlidersHorizontal
+                  className="w-4 h-4 text-[#111111] dark:text-[#BEF264]"
+                  strokeWidth={2.25}
+                />
+              </span>
+              <span>Le tue Preferenze · Città e Temi</span>
+            </h2>
+            {activeEmailAlertsCount > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#BEF264]/55 dark:bg-[#BEF264]/20 text-[11px] font-semibold text-[#111111] dark:text-[#BEF264] inline-flex items-center gap-1 tabular-nums-clean">
+                <Bell className="w-3 h-3" strokeWidth={2.25} />
+                <span>{activeEmailAlertsCount} alert email</span>
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {preferences.homeLocation && (
@@ -557,7 +530,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </button>
       </section>
 
-      {/* Segmented Switch: Articoli Salvati vs I Miei Articoli */}
+      {/* Segmented Switch: Salvati & Dossier vs I Miei Articoli */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-grid grid-cols-2 p-1 rounded-full liquid-glass self-start">
           <button
@@ -569,7 +542,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                 : 'text-[#666666] dark:text-[#9A9A9A]'
             }`}
           >
-            Salvati ({savedArticles.length})
+            Salvati &amp; Dossier ({savedArticles.length})
           </button>
 
           <button
@@ -586,6 +559,147 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </div>
       </div>
 
+      {/* Bookmark Collections ("Dossier Personali") Strip when viewing Salvati */}
+      {profileSection === 'salvati' && (
+        <div className="space-y-3">
+          <div className="flex items-center flex-nowrap gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedDossierId('ALL')}
+              className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer tabular-nums-clean ${
+                selectedDossierId === 'ALL'
+                  ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                  : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" strokeWidth={2.25} />
+              <span>Tutti i salvati</span>
+              <span className="opacity-65 text-[11px]">{savedArticles.length}</span>
+            </button>
+
+            {dossiers.map((dossier) => {
+              const count = dossier.articleIds.filter((id) => savedIds.includes(id)).length;
+              const isSelected = selectedDossierId === dossier.id;
+              return (
+                <button
+                  key={dossier.id}
+                  type="button"
+                  onClick={() => setSelectedDossierId(dossier.id)}
+                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer tabular-nums-clean ${
+                    isSelected
+                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
+                  }`}
+                >
+                  <Folder className="w-3.5 h-3.5" strokeWidth={2.25} />
+                  <span>{dossier.name}</span>
+                  <span className="opacity-65 text-[11px]">{count}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setCreatingDossier((v) => !v)}
+              className="min-h-[36px] px-3.5 rounded-full border border-dashed border-black/20 dark:border-white/25 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:bg-black/5 dark:hover:bg-white/8 cursor-pointer"
+            >
+              <FolderPlus className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
+              <span>Nuovo Dossier</span>
+            </button>
+          </div>
+
+          {creatingDossier && (
+            <form
+              onSubmit={handleCreateDossierSubmit}
+              className="rounded-2xl liquid-glass p-3 flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                value={newDossierName}
+                onChange={(e) => setNewDossierName(e.target.value)}
+                placeholder="Nome dossier (es. Inchieste trasporti, Da leggere nel weekend)..."
+                aria-label="Nome nuovo dossier"
+                className="flex-1 min-w-[200px] min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+              />
+              <button
+                type="submit"
+                disabled={!newDossierName.trim()}
+                className="min-h-[40px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+              >
+                Crea Dossier
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingDossier(false);
+                  setNewDossierName('');
+                }}
+                aria-label="Annulla creazione dossier"
+                className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </form>
+          )}
+
+          {activeDossier && (
+            <div className="rounded-2xl liquid-glass px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-[10px] bg-[#BEF264]/45 dark:bg-[#BEF264]/18 text-[#111111] dark:text-[#BEF264] flex items-center justify-center shrink-0">
+                  <Folder className="w-4 h-4" strokeWidth={2.25} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] truncate">
+                    {activeDossier.name}
+                  </p>
+                  <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                    {filteredSavedArticles.length}{' '}
+                    {filteredSavedArticles.length === 1 ? 'articolo nel dossier' : 'articoli nel dossier'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleShareDossier(activeDossier)}
+                  className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                    sharedDossierId === activeDossier.id
+                      ? 'bg-[#BEF264] text-[#111111]'
+                      : 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] hover:opacity-90'
+                  }`}
+                >
+                  {sharedDossierId === activeDossier.id ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" strokeWidth={2.35} />
+                      <span>Link dossier copiato</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" strokeWidth={2.25} />
+                      <span>Condividi Dossier</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteDossier(activeDossier.id);
+                    setSelectedDossierId('ALL');
+                  }}
+                  aria-label={`Elimina dossier ${activeDossier.name}`}
+                  title="Elimina dossier"
+                  className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={2.25} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Article Cards Grid for Selected Profile Section */}
       {displayedList.length === 0 ? (
         <div className="rounded-3xl liquid-glass p-10 text-center space-y-3">
@@ -594,6 +708,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               ? currentUser
                 ? 'Non hai ancora pubblicato articoli'
                 : 'Accedi per gestire i tuoi articoli'
+              : activeDossier
+              ? `Il dossier «${activeDossier.name}» è vuoto`
               : 'Nessun articolo salvato'}
           </h2>
           <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-sm mx-auto">
@@ -601,7 +717,9 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               ? currentUser
                 ? 'Scrivi un articolo con sezioni, foto e fonti primarie: apparirà subito in Prima Pagina.'
                 : 'Accedi con Google, crea un account o usa l’Account Demo per iniziare a scrivere.'
-              : 'Tocca il segnalibro su qualsiasi articolo per conservarlo qui.'}
+              : activeDossier
+              ? 'Torna a «Tutti i salvati» e tocca il chip di questo dossier su qualsiasi articolo per aggiungerlo qui.'
+              : 'Tocca il segnalibro su qualsiasi articolo per conservarlo qui e organizzarlo nei tuoi dossier.'}
           </p>
           <div className="pt-2">
             {profileSection === 'pubblicati' ? (
@@ -611,6 +729,14 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                 className="min-h-[44px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
               >
                 Scrivi il primo articolo
+              </button>
+            ) : activeDossier ? (
+              <button
+                type="button"
+                onClick={() => setSelectedDossierId('ALL')}
+                className="min-h-[44px] px-5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
+              >
+                Mostra tutti i salvati
               </button>
             ) : (
               <button
@@ -628,7 +754,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
           {displayedList.map((article) => (
             <article
               key={article.id}
-              className="rounded-2xl liquid-glass p-4 flex flex-col justify-between gap-4 active:scale-[0.99] transition-transform duration-150"
+              className="rounded-2xl liquid-glass p-4 flex flex-col justify-between gap-3.5 transition-transform duration-150"
             >
               <div className="flex items-start gap-4">
                 <button
@@ -668,11 +794,48 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                     )}
                   </div>
 
+                  {profileSection === 'pubblicati' &&
+                    currentUser &&
+                    article.coAuthor?.id === currentUser.id && (
+                      <span className="inline-flex px-2 py-0.5 rounded-md bg-[#BEF264]/45 dark:bg-[#BEF264]/18 text-[10px] font-semibold text-[#111111] dark:text-[#BEF264]">
+                        Co-autore con {article.authorName}
+                      </span>
+                    )}
+
                   <p className="text-xs text-[#666666] dark:text-[#9A9A9A] line-clamp-2">
                     {article.summary}
                   </p>
                 </div>
               </div>
+
+              {/* Quick-Assign Dossier Chips inside Salvati */}
+              {profileSection === 'salvati' && dossiers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {dossiers.map((dossier) => {
+                    const inDossier = dossier.articleIds.includes(article.id);
+                    return (
+                      <button
+                        key={dossier.id}
+                        type="button"
+                        onClick={() => onToggleArticleInDossier(dossier.id, article.id)}
+                        aria-pressed={inDossier}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                          inDossier
+                            ? 'bg-[#BEF264] text-[#111111]'
+                            : 'bg-black/[0.04] dark:bg-white/[0.06] text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                        }`}
+                      >
+                        {inDossier ? (
+                          <Check className="w-3 h-3" strokeWidth={2.5} />
+                        ) : (
+                          <Folder className="w-3 h-3 opacity-70" strokeWidth={2.1} />
+                        )}
+                        <span>{dossier.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
@@ -723,7 +886,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               Edizione locale sul dispositivo
             </h2>
             <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-xl">
-              Articoli, profilo, preferenze territoriali e segnalibri sono salvati sul tuo dispositivo. Puoi ripristinare in qualsiasi momento l’edizione dimostrativa iniziale.
+              Articoli, profilo, dossier personali, statistiche di lettura e preferenze sono salvati sul tuo dispositivo. Puoi ripristinare in qualsiasi momento l’edizione dimostrativa iniziale.
             </p>
             {resetDoneMessage && (
               <p role="status" className="pt-1 text-xs font-semibold text-[#3F6212] dark:text-[#A3E635]">

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo } from 'react';
 import {
   Award,
   BadgeCheck,
+  Bell,
+  BellRing,
   ChevronRight,
   MapPin,
   Radio,
@@ -20,7 +22,9 @@ interface AuthorProfileModalProps {
   articles: Article[];
   users: UserAccount[];
   followedAuthorIds: string[];
+  emailAlertAuthorIds: string[];
   onToggleFollow: (authorId: string) => void;
+  onToggleEmailAlert: (authorId: string) => void;
   onOpenArticle: (articleId: string) => void;
   onClose: () => void;
 }
@@ -41,7 +45,9 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
   articles,
   users,
   followedAuthorIds,
+  emailAlertAuthorIds,
   onToggleFollow,
+  onToggleEmailAlert,
   onOpenArticle,
   onClose,
 }) => {
@@ -57,7 +63,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
   const authoredArticles = useMemo(() => {
     if (!authorId) return [];
     return articles
-      .filter((a) => a.authorId === authorId)
+      .filter((a) => a.authorId === authorId || a.coAuthor?.id === authorId)
       .sort((a, b) => b.publishedAt - a.publishedAt);
   }, [articles, authorId]);
 
@@ -89,6 +95,18 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
 
     const fromArticle = authoredArticles[0];
     if (fromArticle) {
+      if (fromArticle.coAuthor && fromArticle.coAuthor.id === authorId) {
+        return {
+          id: fromArticle.coAuthor.id,
+          name: fromArticle.coAuthor.name,
+          handle: fromArticle.coAuthor.handle,
+          role: fromArticle.coAuthor.role,
+          verified: Boolean(fromArticle.coAuthor.verified),
+          baseFollowers: 118,
+          avatarUrl: fromArticle.coAuthor.avatarUrl,
+          avatarGradient: fromArticle.coAuthor.avatarGradient,
+        };
+      }
       return {
         id: fromArticle.authorId,
         name: fromArticle.authorName,
@@ -167,6 +185,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
   if (!authorId || !resolvedAuthor) return null;
 
   const isFollowing = followedAuthorIds.includes(resolvedAuthor.id);
+  const isEmailAlertActive = emailAlertAuthorIds.includes(resolvedAuthor.id);
   const followerCount = resolvedAuthor.baseFollowers + (isFollowing ? 1 : 0);
 
   return (
@@ -261,28 +280,53 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => onToggleFollow(resolvedAuthor.id)}
-                aria-pressed={isFollowing}
-                className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-                  isFollowing
-                    ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                    : 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm hover:opacity-90'
-                }`}
-              >
-                {isFollowing ? (
-                  <>
-                    <UserCheck className="w-4 h-4" />
-                    <span>Seguito</span>
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="w-4 h-4" />
-                    <span>Segui Autore</span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onToggleEmailAlert(resolvedAuthor.id)}
+                  aria-pressed={isEmailAlertActive}
+                  className={`min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                    isEmailAlertActive
+                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                      : 'bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
+                  }`}
+                >
+                  {isEmailAlertActive ? (
+                    <>
+                      <BellRing className="w-3.5 h-3.5" strokeWidth={2.25} />
+                      <span>Alert email attivo</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="w-3.5 h-3.5" strokeWidth={2.25} />
+                      <span>Ricevi via email</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleFollow(resolvedAuthor.id)}
+                  aria-pressed={isFollowing}
+                  className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                    isFollowing
+                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                      : 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm hover:opacity-90'
+                  }`}
+                >
+                  {isFollowing ? (
+                    <>
+                      <UserCheck className="w-4 h-4" />
+                      <span>Seguito</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" />
+                      <span>Segui Autore</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -337,7 +381,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                       />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
                         {art.format === 'flash' ? (
                           <span className="text-[#EF4444] inline-flex items-center gap-1">
                             <Radio className="w-3 h-3" />
@@ -346,6 +390,11 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                         ) : (
                           <span className="text-[#4D7C0F] dark:text-[#A3E635]">
                             APPROFONDIMENTO
+                          </span>
+                        )}
+                        {art.coAuthor?.id === resolvedAuthor.id && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-[10px] font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                            Co-autore
                           </span>
                         )}
                         <span className="text-[#666666] dark:text-[#9A9A9A] font-medium tabular-nums-clean">

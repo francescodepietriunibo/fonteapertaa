@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
 import {
   BadgeCheck,
+  Bell,
+  BellRing,
   Check,
   Compass,
   MapPin,
@@ -25,6 +27,7 @@ interface PreferencesModalProps {
   users: UserAccount[];
   onSetHomeLocation: (location: string | null) => void;
   onToggleLocation: (location: string) => void;
+  onToggleLocationEmailAlert: (location: string) => void;
   onToggleTopic: (topic: string) => void;
   onToggleFollowAuthor: (authorId: string) => void;
   onClose: () => void;
@@ -37,6 +40,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   users,
   onSetHomeLocation,
   onToggleLocation,
+  onToggleLocationEmailAlert,
   onToggleTopic,
   onToggleFollowAuthor,
   onClose,
@@ -220,6 +224,41 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 );
               })}
             </div>
+
+            {/* Territorial Email Alerts ("Ricevi via email") */}
+            {preferences.followedLocations.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/5 dark:border-white/10 p-3 space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1.5">
+                  <Bell className="w-3 h-3 text-[#84CC16] dark:text-[#A3E635]" />
+                  <span>Ricevi via email · Avvisi territoriali</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {preferences.followedLocations.map((loc) => {
+                    const alertActive = preferences.emailAlertLocations.includes(loc);
+                    return (
+                      <button
+                        key={`alert-${loc}`}
+                        type="button"
+                        onClick={() => onToggleLocationEmailAlert(loc)}
+                        aria-pressed={alertActive}
+                        className={`min-h-[32px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                          alertActive
+                            ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                            : 'bg-white/80 dark:bg-white/8 border border-black/8 dark:border-white/10 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                        }`}
+                      >
+                        {alertActive ? (
+                          <BellRing className="w-3 h-3" strokeWidth={2.25} />
+                        ) : (
+                          <Bell className="w-3 h-3" strokeWidth={2.25} />
+                        )}
+                        <span>#{loc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 3. Followed Topics */}
