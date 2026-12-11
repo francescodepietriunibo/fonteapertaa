@@ -3,10 +3,12 @@ import {
   BadgeCheck,
   BookOpen,
   Camera,
+  FileText,
   ImagePlus,
   Link2,
   ListChecks,
   Loader2,
+  MapPin,
   Plus,
   Radio,
   Trash2,
@@ -15,9 +17,11 @@ import {
 import {
   ArticleFormat,
   ArticleSection,
-  DEFAULT_NEWS_TAGS,
   FactRow,
+  LOCAL_TAGS,
   NewArticleDraft,
+  PrimarySource,
+  TOPIC_TAGS,
   UserAccount,
 } from '../types';
 import { getInitials } from '../utils/dateUtils';
@@ -55,6 +59,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     { id: makeId('fact'), key: 'Dato chiave', value: '' },
   ]);
 
+  const [showSourcesBuilder, setShowSourcesBuilder] = useState(true);
+  const [sources, setSources] = useState<PrimarySource[]>([
+    { id: makeId('src'), label: '', url: '' },
+  ]);
+
   const [sections, setSections] = useState<ArticleSection[]>([
     {
       id: makeId('sec'),
@@ -65,6 +74,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
   const [tags, setTags] = useState<string[]>(['Attualità']);
   const [customTagInput, setCustomTagInput] = useState('');
+  const [localTags, setLocalTags] = useState<string[]>(['Italia']);
+  const [customLocalInput, setCustomLocalInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -125,6 +136,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     setFacts((prev) => prev.filter((row) => row.id !== id));
   };
 
+  const addSourceRow = () => {
+    setSources((prev) => [...prev, { id: makeId('src'), label: '', url: '' }]);
+  };
+
+  const updateSourceRow = (id: string, field: 'label' | 'url', val: string) => {
+    setSources((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: val } : row)));
+  };
+
+  const removeSourceRow = (id: string) => {
+    setSources((prev) => prev.filter((row) => row.id !== id));
+  };
+
   const addParagraphSection = () => {
     setSections((prev) => [
       ...prev,
@@ -180,6 +203,29 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     setCustomTagInput('');
   };
 
+  const toggleLocalTag = (loc: string) => {
+    setLocalTags((prev) => {
+      const exists = prev.some((l) => l.toLowerCase() === loc.toLowerCase());
+      if (exists) {
+        return prev.filter((l) => l.toLowerCase() !== loc.toLowerCase());
+      }
+      return [...prev, loc];
+    });
+  };
+
+  const addCustomLocalTag = () => {
+    const clean = customLocalInput
+      .trim()
+      .replace(/^#+/, '')
+      .replace(/\s+/g, '');
+    if (!clean) return;
+    const formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
+    if (!localTags.some((l) => l.toLowerCase() === formatted.toLowerCase())) {
+      setLocalTags((prev) => [...prev, formatted]);
+    }
+    setCustomLocalInput('');
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -213,7 +259,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       coverImage: coverImage.trim(),
       coverCaption: coverCaption.trim() || title.trim(),
       tags: tags.length > 0 ? tags : ['Attualità'],
+      localTags: localTags.length > 0 ? localTags : ['Italia'],
       facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
+      sources: showSourcesBuilder
+        ? sources.filter((s) => s.label.trim() && s.url.trim())
+        : [],
       sections: validSections,
     });
   };
@@ -275,7 +325,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   format === 'flash' ? 'text-white/85' : 'text-[#6E6E73] dark:text-[#8E8E93]'
                 }`}
               >
-                Aggiornamento rapido con orario live
+                Aggiornamento rapido con Live Thread
               </p>
             </div>
           </button>
@@ -306,7 +356,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         {format === 'flash' && (
           <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer select-none">
             <span className="text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
-              Mostra contrassegno «In Diretta» in Prima Pagina
+              Mostra contrassegno «In Diretta» e attiva il Live Thread
             </span>
             <input
               type="checkbox"
@@ -343,7 +393,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         />
       </section>
 
-      {/* Cover Image Upload (with Client-Side Canvas Compression) */}
+      {/* Cover Image Upload (Client-Side Canvas Compression) */}
       <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
@@ -581,13 +631,90 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           >
             <ListChecks className="w-4 h-4" />
             <span>
-              {showFactsBuilder
-                ? 'Riquadro Dati / In Sintesi attivo'
-                : 'Aggiungi riquadro Dati / In Sintesi'}
+              {showFactsBuilder ? 'Dati / In Sintesi attivo' : 'Aggiungi Dati / In Sintesi'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSourcesBuilder((v) => !v)}
+            className={`min-h-[42px] px-4 rounded-full text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              showSourcesBuilder
+                ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              {showSourcesBuilder ? 'Fonti Primarie attivo' : 'Aggiungi Fonti Primarie'}
             </span>
           </button>
         </div>
       </section>
+
+      {/* Optional "Fonti & Documenti Primari" Verifiable Builder */}
+      {showSourcesBuilder && (
+        <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+                <span>Fonti &amp; Documenti Primari</span>
+              </h2>
+              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+                Allega comunicati ufficiali, delibere, studi o dataset verificabili dai lettori.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSourcesBuilder(false)}
+              className="text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] cursor-pointer"
+            >
+              Nascondi
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {sources.map((src) => (
+              <div key={src.id} className="grid grid-cols-12 gap-2 items-center">
+                <input
+                  type="text"
+                  value={src.label}
+                  onChange={(e) => updateSourceRow(src.id, 'label', e.target.value)}
+                  placeholder="Titolo fonte (es. Bollettino RFI)"
+                  aria-label="Titolo fonte primaria"
+                  className="col-span-12 sm:col-span-5 min-h-[42px] px-3 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                />
+                <input
+                  type="url"
+                  value={src.url}
+                  onChange={(e) => updateSourceRow(src.id, 'url', e.target.value)}
+                  placeholder="https://www.esempio.it/documento"
+                  aria-label="URL fonte primaria"
+                  className="col-span-11 sm:col-span-6 min-h-[42px] px-3 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeSourceRow(src.id)}
+                  aria-label="Rimuovi fonte"
+                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={addSourceRow}
+            className="min-h-[40px] px-4 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Aggiungi fonte</span>
+          </button>
+        </section>
+      )}
 
       {/* Optional "In Sintesi / Dati Chiave" Key-Value Builder */}
       {showFactsBuilder && (
@@ -652,11 +779,70 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         </section>
       )}
 
-      {/* Category #Tags */}
+      {/* Territorio / Local Tags */}
+      <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-[#FF3B30] dark:text-[#FF453A]" />
+            <span>Territorio / Città</span>
+          </h2>
+          <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+            {localTags.length} selezionati
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {LOCAL_TAGS.map((loc) => {
+            const selected = localTags.some((l) => l.toLowerCase() === loc.toLowerCase());
+            return (
+              <button
+                key={loc}
+                type="button"
+                onClick={() => toggleLocalTag(loc)}
+                aria-pressed={selected}
+                className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                  selected
+                    ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white'
+                    : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                }`}
+              >
+                <MapPin className="w-3 h-3" />
+                <span>#{loc}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={customLocalInput}
+            onChange={(e) => setCustomLocalInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addCustomLocalTag();
+              }
+            }}
+            placeholder="Aggiungi un altro comune o regione (es. Bologna, Palermo)..."
+            aria-label="Nuovo tag territoriale"
+            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#FF3B30]/40"
+          />
+          <button
+            type="button"
+            onClick={addCustomLocalTag}
+            className="min-h-[44px] px-4 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold cursor-pointer whitespace-nowrap"
+          >
+            Aggiungi
+          </button>
+        </div>
+      </section>
+
+      {/* Topic #Tags */}
       <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
-            Sezioni e #Tag
+            Argomenti e Sezioni (#Tag)
           </h2>
           <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
             {tags.length} selezionati
@@ -664,7 +850,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {DEFAULT_NEWS_TAGS.map((tag) => {
+          {TOPIC_TAGS.map((tag) => {
             const selected = tags.some((t) => t.toLowerCase() === tag.toLowerCase());
             return (
               <button

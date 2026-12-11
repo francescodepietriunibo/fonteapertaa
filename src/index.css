@@ -4,6 +4,7 @@
 @layer base {
   :root {
     --font-apple: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, system-ui, sans-serif;
+    --font-masthead: "Playfair Display", "New York", Georgia, serif;
   }
 
   html {
@@ -36,6 +37,10 @@
     outline: 2px solid #007AFF;
     outline-offset: 2px;
   }
+}
+
+.font-masthead {
+  font-family: var(--font-masthead);
 }
 
 .liquid-glass {

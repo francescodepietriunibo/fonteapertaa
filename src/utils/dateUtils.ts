@@ -72,6 +72,13 @@ export function formatFullTimestamp(timestamp: number): string {
   return `${d.getDate()} ${MONTHS_SHORT_IT[d.getMonth()]} ${d.getFullYear()} · ${hours}:${mins}`;
 }
 
+export function formatTimeItalian(timestamp: number): string {
+  const d = new Date(timestamp);
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  return `Ore ${hours}:${mins}`;
+}
+
 export function estimateReadingMinutes(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.round(words / 200));

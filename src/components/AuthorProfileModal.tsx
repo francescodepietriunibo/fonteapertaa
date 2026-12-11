@@ -1,0 +1,349 @@
+import React, { useEffect, useMemo } from 'react';
+import {
+  Award,
+  BadgeCheck,
+  ChevronRight,
+  MapPin,
+  Radio,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { SEED_AUTHORS } from '../data/seedArticles';
+import { Article, UserAccount } from '../types';
+import { formatRelativeTime, getInitials } from '../utils/dateUtils';
+import { SwissImage } from './SwissImage';
+
+interface AuthorProfileModalProps {
+  authorId: string | null;
+  articles: Article[];
+  users: UserAccount[];
+  followedAuthorIds: string[];
+  onToggleFollow: (authorId: string) => void;
+  onOpenArticle: (articleId: string) => void;
+  onClose: () => void;
+}
+
+interface ResolvedAuthor {
+  id: string;
+  name: string;
+  handle: string;
+  role: string;
+  verified: boolean;
+  baseFollowers: number;
+}
+
+export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
+  authorId,
+  articles,
+  users,
+  followedAuthorIds,
+  onToggleFollow,
+  onOpenArticle,
+  onClose,
+}) => {
+  useEffect(() => {
+    if (!authorId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authorId, onClose]);
+
+  const authoredArticles = useMemo(() => {
+    if (!authorId) return [];
+    return articles
+      .filter((a) => a.authorId === authorId)
+      .sort((a, b) => b.publishedAt - a.publishedAt);
+  }, [articles, authorId]);
+
+  const resolvedAuthor = useMemo<ResolvedAuthor | null>(() => {
+    if (!authorId) return null;
+
+    const seed = SEED_AUTHORS[authorId];
+    if (seed) return seed;
+
+    const registered = users.find((u) => u.id === authorId);
+    if (registered) {
+      return {
+        id: registered.id,
+        name: registered.name,
+        handle: registered.handle,
+        role: registered.role,
+        verified: registered.verified,
+        baseFollowers: 42,
+      };
+    }
+
+    const fromArticle = authoredArticles[0];
+    if (fromArticle) {
+      return {
+        id: fromArticle.authorId,
+        name: fromArticle.authorName,
+        handle: fromArticle.authorHandle,
+        role: fromArticle.authorRole,
+        verified: Boolean(fromArticle.authorVerified),
+        baseFollowers: 120,
+      };
+    }
+
+    // Also inspect community context notes in case a reader-contributor is clicked
+    for (const art of articles) {
+      const note = art.contextNotes.find((n) => n.authorId === authorId);
+      if (note) {
+        return {
+          id: note.authorId,
+          name: note.authorName,
+          handle: note.authorHandle,
+          role: note.authorRole,
+          verified: Boolean(note.authorVerified),
+          baseFollowers: 28,
+        };
+      }
+    }
+
+    return null;
+  }, [authorId, users, authoredArticles, articles]);
+
+  const expertiseBadges = useMemo(() => {
+    if (!authorId) return [];
+    const topicCounts = new Map<string, number>();
+    const localCounts = new Map<string, number>();
+
+    authoredArticles.forEach((article) => {
+      article.tags.forEach((tag) => {
+        topicCounts.set(tag, (topicCounts.get(tag) ?? 0) + 1);
+      });
+      article.localTags.forEach((loc) => {
+        if (loc !== 'Italia') {
+          localCounts.set(loc, (localCounts.get(loc) ?? 0) + 1);
+        }
+      });
+    });
+
+    const badges: { label: string; kind: 'topic' | 'local' }[] = [];
+
+    const sortedTopics = Array.from(topicCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+    sortedTopics.forEach(([tag]) => {
+      badges.push({ label: tag, kind: 'topic' });
+    });
+
+    const sortedLocals = Array.from(localCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2);
+    if (sortedLocals.length > 0) {
+      badges.push({
+        label: `Cronaca Locale · ${sortedLocals[0][0]}`,
+        kind: 'local',
+      });
+    }
+
+    if (badges.length === 0) {
+      badges.push({ label: 'Contributore Community', kind: 'topic' });
+    }
+
+    return badges;
+  }, [authorId, authoredArticles]);
+
+  const totalUpvotes = useMemo(
+    () => authoredArticles.reduce((acc, art) => acc + art.upvotes, 0),
+    [authoredArticles]
+  );
+
+  if (!authorId || !resolvedAuthor) return null;
+
+  const isFollowing = followedAuthorIds.includes(resolvedAuthor.id);
+  const followerCount = resolvedAuthor.baseFollowers + (isFollowing ? 1 : 0);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="author-profile-title"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass overflow-hidden shadow-2xl">
+        {/* Top Sheet Header */}
+        <div className="px-5 pt-5 pb-4 border-b border-black/5 dark:border-white/10 flex items-start justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="w-14 h-14 rounded-2xl bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-lg font-bold flex items-center justify-center shrink-0 shadow-sm">
+              {getInitials(resolvedAuthor.name)}
+            </span>
+            <div className="min-w-0">
+              <h2
+                id="author-profile-title"
+                className="text-xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 max-w-full"
+              >
+                <span className="truncate">{resolvedAuthor.name}</span>
+                {resolvedAuthor.verified && (
+                  <BadgeCheck className="w-5 h-5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+                )}
+              </h2>
+              <p className="text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] truncate">
+                {resolvedAuthor.handle}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Chiudi profilo autore"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Sheet Body */}
+        <div className="overflow-y-auto px-5 py-5 space-y-5">
+          {/* Bio & Follow CTA Row */}
+          <div className="space-y-3.5">
+            <p className="text-sm leading-relaxed text-[#1D1D1F]/90 dark:text-[#F5F5F7]/90">
+              {resolvedAuthor.role}
+            </p>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-4 text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+                <span>
+                  <strong className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                    {followerCount.toLocaleString('it-IT')}
+                  </strong>{' '}
+                  follower
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                    {authoredArticles.length}
+                  </strong>{' '}
+                  {authoredArticles.length === 1 ? 'articolo' : 'articoli'}
+                </span>
+                {totalUpvotes > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      <strong className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                        {totalUpvotes}
+                      </strong>{' '}
+                      consigli
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onToggleFollow(resolvedAuthor.id)}
+                aria-pressed={isFollowing}
+                className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                  isFollowing
+                    ? 'bg-black/8 dark:bg-white/14 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                    : 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm hover:opacity-95'
+                }`}
+              >
+                {isFollowing ? (
+                  <>
+                    <UserCheck className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+                    <span>Seguito</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-4 h-4" />
+                    <span>Segui Autore</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Automatic Expertise Badges */}
+          <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/5 dark:border-white/10 p-3.5 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]">
+              <Award className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+              <span>Badge di Competenza</span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {expertiseBadges.map((badge) => (
+                <span
+                  key={badge.label}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold ${
+                    badge.kind === 'local'
+                      ? 'bg-[#FF3B30]/10 dark:bg-[#FF453A]/18 text-[#FF3B30] dark:text-[#FF453A]'
+                      : 'bg-[#007AFF]/10 dark:bg-[#0A84FF]/18 text-[#007AFF] dark:text-[#0A84FF]'
+                  }`}
+                >
+                  {badge.kind === 'local' && <MapPin className="w-3 h-3" />}
+                  <span>{badge.label}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Published Articles List */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93]">
+              Articoli pubblicati su Fonte Aperta
+            </h3>
+
+            {authoredArticles.length === 0 ? (
+              <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] p-4">
+                Questo lettore contribuisce con Note di Contesto e verifiche della community, ma non ha ancora pubblicato articoli firmati.
+              </p>
+            ) : (
+              <div className="divide-y divide-black/5 dark:divide-white/10 rounded-2xl border border-black/5 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] overflow-hidden">
+                {authoredArticles.map((art) => (
+                  <button
+                    key={art.id}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenArticle(art.id);
+                    }}
+                    className="w-full text-left p-3.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.05] transition-colors flex items-center gap-3.5 cursor-pointer group"
+                  >
+                    <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0">
+                      <SwissImage
+                        src={art.coverImage}
+                        alt={art.title}
+                        aspectClassName="aspect-square"
+                        className="rounded-xl"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        {art.format === 'flash' ? (
+                          <span className="text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1">
+                            <Radio className="w-3 h-3" />
+                            <span>{art.isLive ? 'IN DIRETTA' : 'NOTIZIA'}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[#007AFF] dark:text-[#0A84FF]">
+                            APPROFONDIMENTO
+                          </span>
+                        )}
+                        <span className="text-[#6E6E73] dark:text-[#8E8E93] font-medium tabular-nums-clean">
+                          · {formatRelativeTime(art.publishedAt)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors line-clamp-2 leading-snug">
+                        {art.title}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#6E6E73] dark:text-[#8E8E93] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

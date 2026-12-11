@@ -9,14 +9,18 @@ import {
 } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
+import { usePreferencesStore } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
-import { FeedFilter, NavTab, NewArticleDraft, UserAccount } from './types';
+import { FeedFilter, FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
 import { getInitials } from './utils/dateUtils';
+import { MastheadLogo } from './components/MastheadLogo';
 import { FeedView } from './components/FeedView';
 import { ArticleReaderView } from './components/ArticleReaderView';
 import { ArticleEditorView } from './components/ArticleEditorView';
 import { SearchSavedView } from './components/SearchSavedView';
 import { AuthModal } from './components/AuthModal';
+import { AuthorProfileModal } from './components/AuthorProfileModal';
+import { PreferencesModal } from './components/PreferencesModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 export default function App() {
@@ -24,25 +28,44 @@ export default function App() {
     articles,
     upvotedIds,
     savedIds,
+    sourceVotes,
+    votedNoteIds,
     storageWarning,
     toggleUseful,
     toggleSaved,
-    addComment,
+    voteSourceVerification,
+    addLiveUpdate,
+    addContextNote,
+    toggleNoteHelpful,
     publishArticle,
     resetDemoEdition,
   } = useArchiveStore();
 
-  const { currentUser, login, register, loginDemo, logout, resetAuthDemo } = useAuthStore();
+  const { currentUser, users, login, register, loginDemo, logout, resetAuthDemo } = useAuthStore();
+  const {
+    preferences,
+    setHomeLocation,
+    toggleLocation,
+    toggleTopic,
+    toggleFollowAuthor,
+    resetPreferences,
+  } = usePreferencesStore();
   const { isDark, toggleTheme } = useTheme();
 
   const [activeTab, setActiveTab] = useState<NavTab>('prima-pagina');
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('tutti');
+  const [feedSort, setFeedSort] = useState<FeedSort>('per-te');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string>('TUTTI');
+
+  const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
+  const [prefsModalOpen, setPrefsModalOpen] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState('Accedi per pubblicare su Fonte Aperta');
   const [pendingAction, setPendingAction] = useState<'write' | null>(null);
+
+  const [readingProgress, setReadingProgress] = useState(0);
 
   // Support deep links like #articolo-<id>
   useEffect(() => {
@@ -64,6 +87,34 @@ export default function App() {
     () => articles.find((a) => a.id === selectedArticleId) ?? null,
     [articles, selectedArticleId]
   );
+
+  // Razor-thin iOS Reading Progress Bar (0% -> 100%) while reading an article
+  useEffect(() => {
+    if (!selectedArticle) {
+      setReadingProgress(0);
+      return;
+    }
+
+    const updateProgress = () => {
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const docHeight =
+        document.documentElement.scrollHeight - document.documentElement.clientHeight;
+      if (docHeight <= 0) {
+        setReadingProgress(0);
+        return;
+      }
+      const ratio = Math.min(1, Math.max(0, scrollTop / docHeight));
+      setReadingProgress(ratio);
+    };
+
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
+  }, [selectedArticle]);
 
   const openAuthFor = (reason: string, action: 'write' | null = null) => {
     setAuthReason(reason);
@@ -124,6 +175,7 @@ export default function App() {
   const handleResetDemo = () => {
     resetDemoEdition();
     resetAuthDemo();
+    resetPreferences();
   };
 
   return (
@@ -139,22 +191,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Sticky Liquid Glass Top Navigation Bar */}
-      <header className="sticky top-0 z-30 backdrop-blur-2xl bg-white/75 dark:bg-[#161618]/75 border-b border-black/5 dark:border-white/10 pt-safe">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Brand Logo */}
-          <button
-            type="button"
-            onClick={() => navigateToTab('prima-pagina')}
-            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
-          >
-            <span className="w-8 h-8 rounded-xl bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] flex items-center justify-center shadow-sm transition-transform group-active:scale-95">
-              <Newspaper className="w-4 h-4" strokeWidth={2} />
-            </span>
-            <span className="text-base sm:text-[17px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
-              Fonte Aperta
-            </span>
-          </button>
+      {/* Sticky Liquid Glass Top Navigation Bar + Razor-Thin Reading Progress Bar */}
+      <header className="sticky top-0 z-30 backdrop-blur-2xl bg-white/75 dark:bg-[#161618]/75 border-b border-black/5 dark:border-white/10 pt-safe relative">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3 sm:gap-8">
+          {/* Bespoke Newspaper Masthead Logo */}
+          <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
 
           {/* Desktop Navigation Links */}
           <nav
@@ -234,6 +275,26 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {/* 2.5px iOS Reading Progress Bar along bottom edge of sticky header */}
+        {selectedArticle && (
+          <div
+            role="progressbar"
+            aria-label="Avanzamento lettura articolo"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(readingProgress * 100)}
+            className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/5 dark:bg-white/10 overflow-hidden pointer-events-none"
+          >
+            <div
+              className="h-full w-full bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#FF3B30] transition-transform duration-75 ease-out"
+              style={{
+                transform: `scaleX(${readingProgress})`,
+                transformOrigin: 'left center',
+              }}
+            />
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
@@ -244,14 +305,22 @@ export default function App() {
             currentUser={currentUser}
             isUpvoted={upvotedIds.includes(selectedArticle.id)}
             isSaved={savedIds.includes(selectedArticle.id)}
+            isAuthorFollowed={preferences.followedAuthorIds.includes(selectedArticle.authorId)}
+            sourceVote={sourceVotes[selectedArticle.id]}
+            votedNoteIds={votedNoteIds}
             onBack={() => {
               setSelectedArticleId(null);
               window.history.replaceState(null, '', window.location.pathname);
             }}
             onSelectTag={handleSelectTagAndHome}
+            onOpenAuthor={setSelectedAuthorId}
+            onToggleFollowAuthor={toggleFollowAuthor}
             onToggleUseful={toggleUseful}
             onToggleSaved={toggleSaved}
-            onAddComment={addComment}
+            onVoteSource={voteSourceVerification}
+            onAddLiveUpdate={addLiveUpdate}
+            onAddContextNote={addContextNote}
+            onToggleNoteHelpful={toggleNoteHelpful}
             onRequireAuth={(reason) => openAuthFor(reason, null)}
           />
         ) : activeTab === 'prima-pagina' ? (
@@ -259,8 +328,13 @@ export default function App() {
             articles={articles}
             feedFilter={feedFilter}
             onSelectFilter={setFeedFilter}
+            feedSort={feedSort}
+            onSelectSort={setFeedSort}
             activeTag={activeTag}
             onSelectTag={setActiveTag}
+            preferences={preferences}
+            onOpenPreferences={() => setPrefsModalOpen(true)}
+            onOpenAuthor={setSelectedAuthorId}
             onOpenArticle={openArticle}
             upvotedIds={upvotedIds}
             savedIds={savedIds}
@@ -274,7 +348,10 @@ export default function App() {
             articles={articles}
             savedIds={savedIds}
             currentUser={currentUser}
+            preferences={preferences}
             onOpenArticle={openArticle}
+            onOpenAuthor={setSelectedAuthorId}
+            onOpenPreferences={() => setPrefsModalOpen(true)}
             onToggleSaved={toggleSaved}
             onSelectTagInFeed={handleSelectTagAndHome}
             onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
@@ -298,7 +375,10 @@ export default function App() {
             articles={articles}
             savedIds={savedIds}
             currentUser={currentUser}
+            preferences={preferences}
             onOpenArticle={openArticle}
+            onOpenAuthor={setSelectedAuthorId}
+            onOpenPreferences={() => setPrefsModalOpen(true)}
             onToggleSaved={toggleSaved}
             onSelectTagInFeed={handleSelectTagAndHome}
             onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
@@ -317,13 +397,22 @@ export default function App() {
       <footer className="hidden md:block border-t border-black/5 dark:border-white/10 bg-white/50 dark:bg-[#161618]/50 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">Fonte Aperta</span>
+            <span className="font-masthead font-bold text-sm text-[#1D1D1F] dark:text-[#F5F5F7]">
+              Fonte Aperta
+            </span>
             <span aria-hidden="true">·</span>
             <span>Quotidiano digitale collaborativo · Senza pubblicità · Senza paywall</span>
           </div>
 
           <div className="flex items-center gap-4">
             <PWAInstallButton compact />
+            <button
+              type="button"
+              onClick={() => setPrefsModalOpen(true)}
+              className="hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+            >
+              Città e Temi
+            </button>
             <button
               type="button"
               onClick={() => navigateToTab('profilo')}
@@ -426,6 +515,30 @@ export default function App() {
           </div>
         </nav>
       </div>
+
+      {/* Public Author Profile Sheet */}
+      <AuthorProfileModal
+        authorId={selectedAuthorId}
+        articles={articles}
+        users={users}
+        followedAuthorIds={preferences.followedAuthorIds}
+        onToggleFollow={toggleFollowAuthor}
+        onOpenArticle={openArticle}
+        onClose={() => setSelectedAuthorId(null)}
+      />
+
+      {/* Reader Preferences Modal (Città e Temi) */}
+      <PreferencesModal
+        open={prefsModalOpen}
+        preferences={preferences}
+        articles={articles}
+        users={users}
+        onSetHomeLocation={setHomeLocation}
+        onToggleLocation={toggleLocation}
+        onToggleTopic={toggleTopic}
+        onToggleFollowAuthor={toggleFollowAuthor}
+        onClose={() => setPrefsModalOpen(false)}
+      />
 
       {/* Liquid Glass Auth Modal */}
       <AuthModal

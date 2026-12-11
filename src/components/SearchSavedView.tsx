@@ -6,14 +6,16 @@ import {
   ChevronRight,
   LogIn,
   LogOut,
+  MapPin,
   PenSquare,
   Radio,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   UserCheck,
   X,
 } from 'lucide-react';
-import { Article, UserAccount } from '../types';
+import { Article, ReaderPreferences, UserAccount } from '../types';
 import { formatRelativeTime, getInitials } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -23,7 +25,10 @@ interface SearchSavedViewProps {
   articles: Article[];
   savedIds: string[];
   currentUser: UserAccount | null;
+  preferences: ReaderPreferences;
   onOpenArticle: (articleId: string) => void;
+  onOpenAuthor: (authorId: string) => void;
+  onOpenPreferences: () => void;
   onToggleSaved: (articleId: string) => void;
   onSelectTagInFeed: (tag: string) => void;
   onRequestAuth: (reason?: string) => void;
@@ -39,7 +44,10 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   articles,
   savedIds,
   currentUser,
+  preferences,
   onOpenArticle,
+  onOpenAuthor,
+  onOpenPreferences,
   onToggleSaved,
   onSelectTagInFeed,
   onRequestAuth,
@@ -54,11 +62,21 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetDoneMessage, setResetDoneMessage] = useState(false);
 
-  const tagCounts = useMemo(() => {
+  const topicTagCounts = useMemo(() => {
     const map = new Map<string, number>();
     articles.forEach((article) => {
       article.tags.forEach((tag) => {
         map.set(tag, (map.get(tag) ?? 0) + 1);
+      });
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [articles]);
+
+  const localTagCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    articles.forEach((article) => {
+      article.localTags.forEach((loc) => {
+        map.set(loc, (map.get(loc) ?? 0) + 1);
       });
     });
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -76,6 +94,20 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
       if (
         article.tags.some(
           (t) => t.toLowerCase().includes(q) || `#${t.toLowerCase()}`.includes(q)
+        )
+      ) {
+        return true;
+      }
+      if (
+        article.localTags.some(
+          (l) => l.toLowerCase().includes(q) || `#${l.toLowerCase()}`.includes(q)
+        )
+      ) {
+        return true;
+      }
+      if (
+        article.sources?.some(
+          (src) => src.label.toLowerCase().includes(q) || src.url.toLowerCase().includes(q)
         )
       ) {
         return true;
@@ -117,17 +149,28 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
     window.setTimeout(() => setResetDoneMessage(false), 3500);
   };
 
-  // VIEW: ESPLORA (Tag, Temi & Ricerca)
+  // VIEW: ESPLORA (Tag, Città, Fonti & Ricerca)
   if (mode === 'esplora') {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
-            Esplora
-          </h1>
-          <p className="text-sm sm:text-base text-[#6E6E73] dark:text-[#8E8E93]">
-            Cerca notizie, approfondimenti, firme, #tag e dati chiave dell’edizione.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+              Esplora
+            </h1>
+            <p className="text-sm sm:text-base text-[#6E6E73] dark:text-[#8E8E93]">
+              Cerca notizie, approfondimenti, città, autori, fonti primarie e #tag dell’edizione.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenPreferences}
+            className="self-start sm:self-auto min-h-[40px] px-4 rounded-full liquid-glass text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-85 transition-opacity cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span>Segui Città e Temi</span>
+          </button>
         </div>
 
         {/* Liquid Glass Spotlight Search */}
@@ -137,7 +180,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cerca argomenti, città, autori o parole chiave (es. BCE, Milano, Alpi)..."
+            placeholder="Cerca argomenti, città, autori o fonti (es. Milano, Sassuolo, BCE, INRIM)..."
             aria-label="Cerca su Fonte Aperta"
             className="w-full min-h-[50px] px-3 text-sm sm:text-base text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] bg-transparent focus:outline-none"
           />
@@ -154,36 +197,71 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Tag Directory */}
-          <aside className="lg:col-span-4 rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                Temi e sezioni
-              </h2>
-              <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-                {tagCounts.length} tag
-              </span>
+          {/* Local & Topic Tag Directory */}
+          <aside className="lg:col-span-4 space-y-4">
+            <div className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-[#FF3B30] dark:text-[#FF453A]" />
+                  <span>Città e Territori</span>
+                </h2>
+                <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+                  {localTagCounts.length}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {localTagCounts.map(([loc, count]) => {
+                  const isSelected = query.trim().toLowerCase() === loc.toLowerCase();
+                  return (
+                    <button
+                      key={loc}
+                      type="button"
+                      onClick={() => setQuery(isSelected ? '' : loc)}
+                      className={`min-h-[36px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums-clean ${
+                        isSelected
+                          ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white'
+                          : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <span>#{loc}</span>
+                      <span className="opacity-65">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {tagCounts.map(([tag, count]) => {
-                const isSelected = query.trim().toLowerCase() === tag.toLowerCase();
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setQuery(isSelected ? '' : tag)}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums-clean ${
-                      isSelected
-                        ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                        : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
-                    }`}
-                  >
-                    <span>#{tag}</span>
-                    <span className="opacity-65">{count}</span>
-                  </button>
-                );
-              })}
+            <div className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                  Temi e sezioni
+                </h2>
+                <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+                  {topicTagCounts.length} tag
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {topicTagCounts.map(([tag, count]) => {
+                  const isSelected = query.trim().toLowerCase() === tag.toLowerCase();
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setQuery(isSelected ? '' : tag)}
+                      className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums-clean ${
+                        isSelected
+                          ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                          : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                      }`}
+                    >
+                      <span>#{tag}</span>
+                      <span className="opacity-65">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </aside>
 
@@ -204,7 +282,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                   Nessun articolo trovato
                 </p>
                 <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93]">
-                  Prova con un’altra parola chiave oppure seleziona uno dei temi a fianco.
+                  Prova con un’altra parola chiave oppure seleziona un territorio o tema a fianco.
                 </p>
                 <button
                   type="button"
@@ -217,23 +295,25 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             ) : (
               <div className="rounded-3xl liquid-glass divide-y divide-black/5 dark:divide-white/10 overflow-hidden">
                 {searchResults.map((article) => (
-                  <button
+                  <div
                     key={article.id}
-                    type="button"
-                    onClick={() => onOpenArticle(article.id)}
-                    className="w-full text-left p-4 sm:p-5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors flex items-center gap-4 cursor-pointer group"
+                    className="p-4 sm:p-5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors flex items-center gap-4 group"
                   >
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onOpenArticle(article.id)}
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0 cursor-pointer block"
+                    >
                       <SwissImage
                         src={article.coverImage}
                         alt={article.title}
                         aspectClassName="aspect-square"
                         className="rounded-xl"
                       />
-                    </div>
+                    </button>
 
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
                         {article.format === 'flash' ? (
                           <span className="text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1">
                             <Radio className="w-3 h-3" />
@@ -249,17 +329,40 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                         </span>
                       </div>
 
-                      <h3 className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors line-clamp-2 leading-snug">
-                        {article.title}
-                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => onOpenArticle(article.id)}
+                        className="block text-left cursor-pointer"
+                      >
+                        <h3 className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors line-clamp-2 leading-snug">
+                          {article.title}
+                        </h3>
+                      </button>
 
-                      <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93] truncate">
-                        {article.authorName} · {article.tags.map((t) => `#${t}`).join(' ')}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+                        <button
+                          type="button"
+                          onClick={() => onOpenAuthor(article.authorId)}
+                          className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors cursor-pointer"
+                        >
+                          {article.authorName}
+                        </button>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">
+                          {[...article.localTags, ...article.tags].map((t) => `#${t}`).join(' ')}
+                        </span>
+                      </div>
                     </div>
 
-                    <ChevronRight className="w-4 h-4 text-[#6E6E73] dark:text-[#8E8E93] shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenArticle(article.id)}
+                      aria-label={`Leggi ${article.title}`}
+                      className="p-2 text-[#6E6E73] dark:text-[#8E8E93] shrink-0 group-hover:translate-x-0.5 transition-transform cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -269,12 +372,12 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
     );
   }
 
-  // VIEW: PROFILO (Account Autore & Articoli Salvati)
+  // VIEW: PROFILO (Account Autore, Preferenze Città/Temi & Articoli Salvati)
   const displayedList =
     profileSection === 'pubblicati' && currentUser ? authoredArticles : savedArticles;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-14 space-y-7">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-14 space-y-6">
       {/* Author Account Card */}
       {currentUser ? (
         <section className="rounded-3xl liquid-glass p-5 sm:p-6">
@@ -339,7 +442,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               Profilo e Redazione
             </h1>
             <p className="text-sm sm:text-base text-[#6E6E73] dark:text-[#8E8E93] max-w-xl">
-              Leggere su Fonte Aperta è sempre gratuito e aperto. Accedi o crea un account per pubblicare notizie in tempo reale, approfondimenti e commentare.
+              Leggere su Fonte Aperta è sempre gratuito e aperto. Accedi o crea un account per pubblicare notizie in tempo reale, aggiornare il Live Thread e proporre Note di Contesto.
             </p>
           </div>
 
@@ -364,6 +467,51 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Reader Preferences Summary Card ("Le tue Preferenze · Città e Temi") */}
+      <section className="rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-2">
+          <h2 className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span>Le tue Preferenze · Città e Temi</span>
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {preferences.homeLocation && (
+              <span className="px-2.5 py-1 rounded-full bg-[#FF3B30]/12 dark:bg-[#FF453A]/20 text-[#FF3B30] dark:text-[#FF453A] text-xs font-semibold inline-flex items-center gap-1">
+                <MapPin className="w-3 h-3" />
+                <span>Città principale: #{preferences.homeLocation}</span>
+              </span>
+            )}
+            {preferences.followedLocations
+              .filter((loc) => loc !== preferences.homeLocation)
+              .map((loc) => (
+                <span
+                  key={loc}
+                  className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7]"
+                >
+                  #{loc}
+                </span>
+              ))}
+            {preferences.followedTopics.map((topic) => (
+              <span
+                key={topic}
+                className="px-2.5 py-1 rounded-full bg-[#007AFF]/10 dark:bg-[#0A84FF]/18 text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]"
+              >
+                #{topic}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenPreferences}
+          className="self-start md:self-auto min-h-[42px] px-5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs sm:text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+        >
+          Modifica preferenze
+        </button>
+      </section>
 
       {/* Segmented Switch: Articoli Salvati vs I Miei Articoli */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -484,6 +632,16 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
 
               <div className="pt-3 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
+                  {article.localTags.map((loc) => (
+                    <button
+                      key={`loc-${loc}`}
+                      type="button"
+                      onClick={() => onSelectTagInFeed(loc)}
+                      className="px-2 py-0.5 rounded-full bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-xs font-medium text-[#FF3B30] dark:text-[#FF453A] cursor-pointer"
+                    >
+                      #{loc}
+                    </button>
+                  ))}
                   {article.tags.map((tag) => (
                     <button
                       key={tag}
@@ -518,7 +676,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               Edizione locale e app sul dispositivo
             </h2>
             <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] max-w-xl">
-              Articoli, account, commenti e segnalibri sono salvati sul tuo dispositivo. Puoi ripristinare in qualsiasi momento l’edizione dimostrativa iniziale.
+              Articoli, preferenze territoriali, Note di Contesto e segnalibri sono salvati sul tuo dispositivo. Puoi ripristinare in qualsiasi momento l’edizione dimostrativa iniziale.
             </p>
             {resetDoneMessage && (
               <p role="status" className="pt-1 text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]">
