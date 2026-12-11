@@ -243,16 +243,16 @@ export function useArchiveStore() {
       .slice(0, 48);
 
     const fullText = [draft.summary, ...draft.sections.map((s) => s.content)].join(' ');
-    const readMinutes =
-      draft.format === 'deep-dive' ? Math.max(2, estimateReadingMinutes(fullText)) : undefined;
+    const readMinutes = Math.max(1, estimateReadingMinutes(fullText));
     const now = Date.now();
 
     const cleanSources = draft.sources.filter((s) => s.label.trim() && s.url.trim());
+    const hasLiveThread = Boolean(draft.isLive);
 
     const newArticle: Article = {
       id: `${slugBase || 'articolo'}-${now}`,
-      format: draft.format,
-      isLive: draft.format === 'flash' ? Boolean(draft.isLive ?? true) : false,
+      format: hasLiveThread ? 'flash' : 'deep-dive',
+      isLive: hasLiveThread,
       title: draft.title.trim(),
       summary: draft.summary.trim(),
       coverImage: draft.coverImage.trim(),
@@ -271,17 +271,16 @@ export function useArchiveStore() {
       sources: cleanSources,
       sourceTrustCount: cleanSources.length > 0 ? 1 : 0,
       sourceFlagCount: 0,
-      liveUpdates:
-        draft.format === 'flash'
-          ? [
-              {
-                id: `lu-init-${now}`,
-                timestamp: now,
-                headline: 'Prima pubblicazione in diretta',
-                text: draft.summary.trim(),
-              },
-            ]
-          : undefined,
+      liveUpdates: hasLiveThread
+        ? [
+            {
+              id: `lu-init-${now}`,
+              timestamp: now,
+              headline: 'Prima pubblicazione in diretta',
+              text: draft.summary.trim(),
+            },
+          ]
+        : undefined,
       sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
       contextNotes: [],
     };

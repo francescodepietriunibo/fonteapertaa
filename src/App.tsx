@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Compass,
   Moon,
@@ -11,7 +11,7 @@ import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
-import { FeedFilter, FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
+import { FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
 import { getInitials } from './utils/dateUtils';
 import { MastheadLogo } from './components/MastheadLogo';
 import { FeedView } from './components/FeedView';
@@ -53,7 +53,6 @@ export default function App() {
   const { isDark, toggleTheme } = useTheme();
 
   const [activeTab, setActiveTab] = useState<NavTab>('prima-pagina');
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>('tutti');
   const [feedSort, setFeedSort] = useState<FeedSort>('per-te');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string>('TUTTI');
@@ -66,6 +65,8 @@ export default function App() {
   const [pendingAction, setPendingAction] = useState<'write' | null>(null);
 
   const [readingProgress, setReadingProgress] = useState(0);
+  const [chromeHidden, setChromeHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
 
   // Support deep links like #articolo-<id>
   useEffect(() => {
@@ -88,31 +89,44 @@ export default function App() {
     [articles, selectedArticleId]
   );
 
-  // Razor-thin iOS Reading Progress Bar (0% -> 100%) while reading an article
+  // Reading Progress Bar + Distraction-Free Auto-Hiding Header & Bottom Dock
   useEffect(() => {
     if (!selectedArticle) {
       setReadingProgress(0);
+      setChromeHidden(false);
+      lastScrollYRef.current = 0;
       return;
     }
 
-    const updateProgress = () => {
-      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    lastScrollYRef.current = window.scrollY || 0;
+
+    const handleScroll = () => {
+      const currentY = window.scrollY || document.documentElement.scrollTop || 0;
       const docHeight =
         document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      if (docHeight <= 0) {
+      if (docHeight > 0) {
+        setReadingProgress(Math.min(1, Math.max(0, currentY / docHeight)));
+      } else {
         setReadingProgress(0);
-        return;
       }
-      const ratio = Math.min(1, Math.max(0, scrollTop / docHeight));
-      setReadingProgress(ratio);
+
+      const delta = currentY - lastScrollYRef.current;
+      if (currentY < 48) {
+        setChromeHidden(false);
+      } else if (delta > 8 && currentY > 72) {
+        setChromeHidden(true);
+      } else if (delta < -6) {
+        setChromeHidden(false);
+      }
+      lastScrollYRef.current = currentY;
     };
 
-    updateProgress();
-    window.addEventListener('scroll', updateProgress, { passive: true });
-    window.addEventListener('resize', updateProgress, { passive: true });
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', updateProgress);
-      window.removeEventListener('resize', updateProgress);
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleScroll);
     };
   }, [selectedArticle]);
 
@@ -128,6 +142,7 @@ export default function App() {
       return;
     }
     setSelectedArticleId(null);
+    setChromeHidden(false);
     setActiveTab(tab);
     if (window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname);
@@ -137,14 +152,15 @@ export default function App() {
 
   const openArticle = (articleId: string) => {
     setSelectedArticleId(articleId);
+    setChromeHidden(false);
     window.history.replaceState(null, '', `#articolo-${articleId}`);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const handleSelectTagAndHome = (tag: string) => {
     setActiveTag(tag);
-    setFeedFilter('tutti');
     setSelectedArticleId(null);
+    setChromeHidden(false);
     setActiveTab('prima-pagina');
     window.history.replaceState(null, '', window.location.pathname);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -167,7 +183,6 @@ export default function App() {
     }
     const created = publishArticle(draft, currentUser);
     setActiveTag('TUTTI');
-    setFeedFilter('tutti');
     setActiveTab('prima-pagina');
     openArticle(created.id);
   };
@@ -179,7 +194,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#F5F5F7] dark:bg-[#000000] text-[#1D1D1F] dark:text-[#F5F5F7] transition-colors">
+    <div className="min-h-[100dvh] flex flex-col text-[#1D1D1F] dark:text-[#F5F5F7]">
       <OfflineIndicator />
 
       {storageWarning && (
@@ -191,62 +206,48 @@ export default function App() {
         </div>
       )}
 
-      {/* Sticky Liquid Glass Top Navigation Bar + Razor-Thin Reading Progress Bar */}
-      <header className="sticky top-0 z-30 backdrop-blur-2xl bg-white/75 dark:bg-[#161618]/75 border-b border-black/5 dark:border-white/10 pt-safe relative">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3 sm:gap-8">
-          {/* Bespoke Newspaper Masthead Logo */}
+      {/* Razor-Thin iOS Reading Progress Bar (stays unobtrusively pinned to top edge when header auto-hides) */}
+      {selectedArticle && (
+        <div
+          role="progressbar"
+          aria-label="Avanzamento lettura articolo"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(readingProgress * 100)}
+          className={`fixed left-0 right-0 z-40 h-[2.5px] bg-black/5 dark:bg-white/10 overflow-hidden pointer-events-none transition-all duration-300 ease-out ${
+            chromeHidden ? 'top-0' : 'top-14'
+          }`}
+        >
+          <div
+            className="h-full w-full bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#FF3B30] transition-transform duration-75 ease-out"
+            style={{
+              transform: `scaleX(${readingProgress})`,
+              transformOrigin: 'left center',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Sticky Liquid Glass Top Navigation Bar (auto-hides on scroll down while reading) */}
+      <header
+        className={`sticky top-0 z-30 liquid-glass-bar pt-safe transition-all duration-300 ease-out ${
+          chromeHidden
+            ? '-translate-y-full opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100'
+        }`}
+      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+          {/* Left: Pure Typographic Brand Wordmark */}
           <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
 
-          {/* Desktop Navigation Links */}
-          <nav
-            aria-label="Navigazione principale"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
-          >
-            <button
-              type="button"
-              onClick={() => navigateToTab('prima-pagina')}
-              className={`min-h-[40px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                activeTab === 'prima-pagina' && !selectedArticle
-                  ? 'text-[#007AFF] dark:text-[#0A84FF] font-semibold'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
-              }`}
-            >
-              Prima Pagina
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateToTab('esplora')}
-              className={`min-h-[40px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                activeTab === 'esplora' && !selectedArticle
-                  ? 'text-[#007AFF] dark:text-[#0A84FF] font-semibold'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
-              }`}
-            >
-              Esplora
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigateToTab('profilo')}
-              className={`min-h-[40px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                activeTab === 'profilo' && !selectedArticle
-                  ? 'text-[#007AFF] dark:text-[#0A84FF] font-semibold'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
-              }`}
-            >
-              {currentUser ? currentUser.name.split(' ')[0] : 'Profilo'}
-            </button>
-          </nav>
-
-          {/* Right Controls: iOS Sun/Moon Glass Pill + Desktop Scrivi CTA */}
+          {/* Right: Compact Glass Theme Toggle + 28px User Avatar when Logged In */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Passa alla modalità chiara' : 'Passa alla modalità scura'}
               aria-pressed={isDark}
-              className="min-h-[38px] px-3 rounded-full bg-black/5 dark:bg-white/10 border border-white/40 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-black/10 dark:hover:bg-white/15 transition-colors inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/10 border border-white/55 dark:border-white/12 text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.98] transition-all duration-150 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
             >
               {isDark ? (
                 <>
@@ -261,44 +262,27 @@ export default function App() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => navigateToTab('scrivi')}
-              className={`hidden md:inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm ${
-                activeTab === 'scrivi' && !selectedArticle
-                  ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                  : 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] hover:opacity-90'
-              }`}
-            >
-              <PenSquare className="w-3.5 h-3.5" />
-              <span>Scrivi</span>
-            </button>
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => navigateToTab('profilo')}
+                aria-label={`Apri profilo di ${currentUser.name}`}
+                title={currentUser.name}
+                className={`w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0 shadow-sm ${
+                  activeTab === 'profilo' && !selectedArticle
+                    ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white ring-2 ring-[#007AFF]/30'
+                    : 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000]'
+                }`}
+              >
+                {getInitials(currentUser.name)}
+              </button>
+            )}
           </div>
         </div>
-
-        {/* 2.5px iOS Reading Progress Bar along bottom edge of sticky header */}
-        {selectedArticle && (
-          <div
-            role="progressbar"
-            aria-label="Avanzamento lettura articolo"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(readingProgress * 100)}
-            className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/5 dark:bg-white/10 overflow-hidden pointer-events-none"
-          >
-            <div
-              className="h-full w-full bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#FF3B30] transition-transform duration-75 ease-out"
-              style={{
-                transform: `scaleX(${readingProgress})`,
-                transformOrigin: 'left center',
-              }}
-            />
-          </div>
-        )}
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-28 md:pb-12">
+      <main className="flex-1 pb-28">
         {selectedArticle ? (
           <ArticleReaderView
             article={selectedArticle}
@@ -310,6 +294,7 @@ export default function App() {
             votedNoteIds={votedNoteIds}
             onBack={() => {
               setSelectedArticleId(null);
+              setChromeHidden(false);
               window.history.replaceState(null, '', window.location.pathname);
             }}
             onSelectTag={handleSelectTagAndHome}
@@ -326,8 +311,6 @@ export default function App() {
         ) : activeTab === 'prima-pagina' ? (
           <FeedView
             articles={articles}
-            feedFilter={feedFilter}
-            onSelectFilter={setFeedFilter}
             feedSort={feedSort}
             onSelectSort={setFeedSort}
             activeTag={activeTag}
@@ -394,14 +377,15 @@ export default function App() {
       </main>
 
       {/* Quiet Desktop Footer */}
-      <footer className="hidden md:block border-t border-black/5 dark:border-white/10 bg-white/50 dark:bg-[#161618]/50 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+      <footer className="hidden md:block border-t border-black/5 dark:border-white/10 bg-white/45 dark:bg-[#10131C]/50 backdrop-blur-xl pb-24">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
           <div className="flex items-center gap-2">
-            <span className="font-masthead font-bold text-sm text-[#1D1D1F] dark:text-[#F5F5F7]">
-              Fonte Aperta
+            <span className="tracking-tight text-sm text-[#1D1D1F] dark:text-[#F5F5F7]">
+              <strong className="font-bold">Fonte</strong>{' '}
+              <span className="font-light opacity-85">Aperta</span>
             </span>
             <span aria-hidden="true">·</span>
-            <span>Quotidiano digitale collaborativo · Senza pubblicità · Senza paywall</span>
+            <span>Quotidiano collaborativo · Senza pubblicità · Senza paywall</span>
           </div>
 
           <div className="flex items-center gap-4">
@@ -411,31 +395,28 @@ export default function App() {
               onClick={() => setPrefsModalOpen(true)}
               className="hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
             >
-              Città e Temi
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToTab('profilo')}
-              className="hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
-            >
-              Profilo e edizione locale
+              Preferenze
             </button>
           </div>
         </div>
       </footer>
 
-      {/* Floating Pill-Shaped iOS Liquid Glass Bottom Dock (Mobile) */}
-      <div className="md:hidden fixed bottom-3 left-3 right-3 z-40 pb-safe pointer-events-none">
+      {/* Single Unified Floating Pill-Shaped iOS Liquid Glass Bottom Dock */}
+      <div
+        className={`fixed bottom-3 left-3 right-3 z-40 pb-safe pointer-events-none transition-all duration-300 ease-out ${
+          chromeHidden ? 'translate-y-28 opacity-0' : 'translate-y-0 opacity-100'
+        }`}
+      >
         <nav
-          aria-label="Navigazione mobile"
-          className="max-w-md mx-auto liquid-glass-dock rounded-full p-1.5 pointer-events-auto"
+          aria-label="Navigazione principale"
+          className="max-w-md mx-auto liquid-glass-dock rounded-full p-1.5 pointer-events-auto border-t border-white/70 dark:border-white/15"
         >
           <div className="grid grid-cols-4 items-center gap-1">
             <button
               type="button"
               onClick={() => navigateToTab('prima-pagina')}
               aria-current={activeTab === 'prima-pagina' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'prima-pagina' && !selectedArticle
                   ? 'bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#007AFF] dark:text-[#0A84FF]'
                   : 'text-[#6E6E73] dark:text-[#8E8E93]'
@@ -454,7 +435,7 @@ export default function App() {
               type="button"
               onClick={() => navigateToTab('esplora')}
               aria-current={activeTab === 'esplora' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'esplora' && !selectedArticle
                   ? 'bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#007AFF] dark:text-[#0A84FF]'
                   : 'text-[#6E6E73] dark:text-[#8E8E93]'
@@ -473,7 +454,7 @@ export default function App() {
               type="button"
               onClick={() => navigateToTab('scrivi')}
               aria-current={activeTab === 'scrivi' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'scrivi' && !selectedArticle
                   ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
                   : 'text-[#6E6E73] dark:text-[#8E8E93]'
@@ -492,7 +473,7 @@ export default function App() {
               type="button"
               onClick={() => navigateToTab('profilo')}
               aria-current={activeTab === 'profilo' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'profilo' && !selectedArticle
                   ? 'bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#007AFF] dark:text-[#0A84FF]'
                   : 'text-[#6E6E73] dark:text-[#8E8E93]'
@@ -516,7 +497,7 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Public Author Profile Sheet */}
+      {/* Native iOS Bottom Sheet: Public Author Profile */}
       <AuthorProfileModal
         authorId={selectedAuthorId}
         articles={articles}
@@ -527,7 +508,7 @@ export default function App() {
         onClose={() => setSelectedAuthorId(null)}
       />
 
-      {/* Reader Preferences Modal (Città e Temi) */}
+      {/* Native iOS Bottom Sheet: Reader Preferences (Città e Temi) */}
       <PreferencesModal
         open={prefsModalOpen}
         preferences={preferences}
@@ -540,7 +521,7 @@ export default function App() {
         onClose={() => setPrefsModalOpen(false)}
       />
 
-      {/* Liquid Glass Auth Modal */}
+      {/* Native iOS Bottom Sheet: Login / Register */}
       <AuthModal
         open={authModalOpen}
         reason={authReason}

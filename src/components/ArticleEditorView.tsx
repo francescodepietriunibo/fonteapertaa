@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   BadgeCheck,
-  BookOpen,
   Camera,
   FileText,
   ImagePlus,
@@ -42,8 +41,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   onPublish,
   onCancel,
 }) => {
-  const [format, setFormat] = useState<ArticleFormat>('flash');
-  const [isLive, setIsLive] = useState(true);
+  const [format, setFormat] = useState<ArticleFormat>('deep-dive');
+  const [isLive, setIsLive] = useState(false);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
 
@@ -305,67 +304,50 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         </button>
       </div>
 
-      {/* Format Selector Pill */}
-      <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setFormat('flash')}
-            className={`min-h-[54px] px-4 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-              format === 'flash'
-                ? 'bg-[#FF3B30] dark:bg-[#FF453A] border-transparent text-white shadow-sm'
-                : 'bg-white/60 dark:bg-white/5 border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
-            }`}
-          >
-            <Radio className="w-5 h-5 shrink-0" />
-            <div>
-              <p className="text-sm font-semibold leading-tight">Notizia Flash (Tempo Reale)</p>
-              <p
-                className={`text-xs mt-0.5 ${
-                  format === 'flash' ? 'text-white/85' : 'text-[#6E6E73] dark:text-[#8E8E93]'
-                }`}
-              >
-                Aggiornamento rapido con Live Thread
+      {/* Unified Editorial Switch: Optional Live Thread Toggle */}
+      <section className="rounded-3xl liquid-glass p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <span
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${
+                isLive
+                  ? 'bg-[#FF3B30]/15 dark:bg-[#FF453A]/20 text-[#FF3B30] dark:text-[#FF453A]'
+                  : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#8E8E93]'
+              }`}
+            >
+              <Radio className="w-5 h-5" />
+            </span>
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                Aggiornamenti in diretta (Live Thread)
+              </p>
+              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+                Attiva la cronologia in tempo reale e il contrassegno «In Diretta» per pubblicare nuovi dispacci sullo stesso articolo.
               </p>
             </div>
-          </button>
+          </div>
 
           <button
             type="button"
-            onClick={() => setFormat('deep-dive')}
-            className={`min-h-[54px] px-4 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-              format === 'deep-dive'
-                ? 'bg-[#007AFF] dark:bg-[#0A84FF] border-transparent text-white shadow-sm'
-                : 'bg-white/60 dark:bg-white/5 border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+            role="switch"
+            aria-checked={isLive}
+            aria-label="Attiva aggiornamenti in diretta (Live Thread)"
+            onClick={() => {
+              const next = !isLive;
+              setIsLive(next);
+              setFormat(next ? 'flash' : 'deep-dive');
+            }}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 active:scale-[0.96] cursor-pointer ${
+              isLive ? 'bg-[#FF3B30] dark:bg-[#FF453A]' : 'bg-black/15 dark:bg-white/20'
             }`}
           >
-            <BookOpen className="w-5 h-5 shrink-0" />
-            <div>
-              <p className="text-sm font-semibold leading-tight">Approfondimento</p>
-              <p
-                className={`text-xs mt-0.5 ${
-                  format === 'deep-dive' ? 'text-white/85' : 'text-[#6E6E73] dark:text-[#8E8E93]'
-                }`}
-              >
-                Inchiesta, reportage o analisi editoriale
-              </p>
-            </div>
+            <span
+              className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transform transition-transform duration-200 ${
+                isLive ? 'translate-x-[23px]' : 'translate-x-[3px]'
+              }`}
+            />
           </button>
         </div>
-
-        {format === 'flash' && (
-          <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer select-none">
-            <span className="text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
-              Mostra contrassegno «In Diretta» e attiva il Live Thread
-            </span>
-            <input
-              type="checkbox"
-              checked={isLive}
-              onChange={(e) => setIsLive(e.target.checked)}
-              className="w-5 h-5 accent-[#FF3B30] cursor-pointer"
-            />
-          </label>
-        )}
       </section>
 
       {/* Headline & Lead */}
@@ -374,11 +356,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder={
-            format === 'flash'
-              ? 'Titolo della notizia (es. Torino, inaugurato il nuovo tram...)'
-              : 'Titolo dell’approfondimento...'
-          }
+          placeholder="Titolo dell’articolo..."
           aria-label="Titolo dell'articolo"
           className="w-full bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/50 dark:placeholder:text-[#8E8E93]/50 focus:outline-none"
         />
@@ -927,9 +905,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
         <button
           type="submit"
-          className="min-h-[50px] px-8 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
+          className="min-h-[50px] px-8 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
         >
-          {format === 'flash' ? 'Pubblica notizia ora' : 'Pubblica approfondimento'}
+          {isLive ? 'Pubblica in diretta' : 'Pubblica articolo'}
         </button>
       </div>
     </form>

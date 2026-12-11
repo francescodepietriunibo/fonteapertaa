@@ -168,9 +168,17 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass overflow-hidden shadow-2xl">
+      <div className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe">
+        {/* Native iOS Bottom Sheet Grabber Handle */}
+        <div className="pt-2.5 pb-1 flex justify-center shrink-0">
+          <span
+            aria-hidden="true"
+            className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25"
+          />
+        </div>
+
         {/* Top Sheet Header */}
-        <div className="px-5 pt-5 pb-4 border-b border-black/5 dark:border-white/10 flex items-start justify-between gap-4 shrink-0">
+        <div className="px-5 pt-2.5 pb-4 border-b border-black/5 dark:border-white/10 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <span className="w-14 h-14 rounded-2xl bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-lg font-bold flex items-center justify-center shrink-0 shadow-sm">
               {getInitials(resolvedAuthor.name)}
@@ -195,7 +203,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi profilo autore"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

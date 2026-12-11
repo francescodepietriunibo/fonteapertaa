@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BadgeCheck, Newspaper, UserCheck, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BadgeCheck, UserCheck, X } from 'lucide-react';
 import { RegisterInput } from '../hooks/useAuthStore';
 import { UserAccount } from '../types';
 
@@ -7,8 +7,13 @@ interface AuthModalProps {
   open: boolean;
   reason?: string;
   onClose: () => void;
-  onLogin: (emailOrHandle: string, password: string) => { ok: true; user: UserAccount } | { ok: false; error: string };
-  onRegister: (input: RegisterInput) => { ok: true; user: UserAccount } | { ok: false; error: string };
+  onLogin: (
+    emailOrHandle: string,
+    password: string
+  ) => { ok: true; user: UserAccount } | { ok: false; error: string };
+  onRegister: (
+    input: RegisterInput
+  ) => { ok: true; user: UserAccount } | { ok: false; error: string };
   onLoginDemo: () => UserAccount;
   onSuccess: (user: UserAccount) => void;
 }
@@ -29,6 +34,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -61,36 +75,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md rounded-3xl liquid-glass overflow-hidden max-h-[92dvh] overflow-y-auto">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden max-h-[92dvh] overflow-y-auto pb-safe">
+        {/* Native iOS Bottom Sheet Grabber Handle */}
+        <div className="pt-2.5 pb-1 flex justify-center">
+          <span
+            aria-hidden="true"
+            className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25"
+          />
+        </div>
+
         {/* Header */}
-        <div className="px-6 pt-6 pb-4 flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-2xl bg-[#007AFF] dark:bg-[#0A84FF] text-white flex items-center justify-center shadow-sm shrink-0">
-              <Newspaper className="w-5 h-5" strokeWidth={2} />
-            </span>
-            <div>
-              <h2
-                id="auth-modal-title"
-                className="text-lg font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-snug"
-              >
-                {reason}
-              </h2>
-              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93] mt-0.5">
-                Account gratuito · Zero pubblicità · Zero paywall
-              </p>
-            </div>
+        <div className="px-6 pt-3 pb-4 flex items-start justify-between gap-4">
+          <div className="space-y-0.5">
+            <h2
+              id="auth-modal-title"
+              className="text-lg font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-snug"
+            >
+              {reason}
+            </h2>
+            <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+              Account gratuito · Zero pubblicità · Zero paywall
+            </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Chiudi finestra accesso"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -101,7 +121,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="button"
             onClick={handleDemoClick}
-            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#007AFF]/10 dark:bg-[#0A84FF]/15 border border-[#007AFF]/25 dark:border-[#0A84FF]/30 text-[#007AFF] dark:text-[#0A84FF] hover:bg-[#007AFF]/15 dark:hover:bg-[#0A84FF]/25 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-[#007AFF]/10 dark:bg-[#0A84FF]/15 border border-[#007AFF]/25 dark:border-[#0A84FF]/30 text-[#007AFF] dark:text-[#0A84FF] hover:bg-[#007AFF]/15 dark:hover:bg-[#0A84FF]/25 active:scale-[0.98] transition-all duration-150 flex items-center justify-between gap-3 cursor-pointer"
           >
             <span className="flex items-center gap-2.5 text-sm font-semibold">
               <UserCheck className="w-4 h-4 shrink-0" />
@@ -127,7 +147,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setMode('login');
                 setError(null);
               }}
-              className={`min-h-[38px] rounded-full text-sm font-medium transition-all cursor-pointer ${
+              className={`min-h-[38px] rounded-full text-sm font-medium active:scale-[0.98] transition-all duration-150 cursor-pointer ${
                 mode === 'login'
                   ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-[#F5F5F7] shadow-sm'
                   : 'text-[#6E6E73] dark:text-[#8E8E93]'
@@ -141,7 +161,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setMode('register');
                 setError(null);
               }}
-              className={`min-h-[38px] rounded-full text-sm font-medium transition-all cursor-pointer ${
+              className={`min-h-[38px] rounded-full text-sm font-medium active:scale-[0.98] transition-all duration-150 cursor-pointer ${
                 mode === 'register'
                   ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-[#F5F5F7] shadow-sm'
                   : 'text-[#6E6E73] dark:text-[#8E8E93]'
@@ -210,7 +230,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[48px] rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity cursor-pointer mt-1"
+              className="w-full min-h-[48px] rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer mt-1"
             >
               {mode === 'login' ? 'Accedi a Fonte Aperta' : 'Crea account gratuito'}
             </button>

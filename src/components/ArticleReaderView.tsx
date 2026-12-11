@@ -571,7 +571,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         </section>
       )}
 
-      {/* Structured Editorial Body */}
+      {/* Structured Editorial Body — Dual-Font Reading Experience (Newsreader Serif) */}
       <div className="max-w-3xl space-y-8">
         {article.sections.map((section) => (
           <section key={section.id} className="space-y-3.5">
@@ -582,7 +582,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             )}
 
             {section.content && (
-              <div className="space-y-4 text-[16px] sm:text-[17px] leading-[1.8] text-[#1D1D1F]/90 dark:text-[#F5F5F7]/90">
+              <div className="font-editorial-body space-y-4 text-[17px] leading-[1.75] text-[#1D1D1F]/92 dark:text-[#F5F5F7]/92">
                 {section.content.split(/\n+/).map((paragraph, pIdx) => (
                   <p key={pIdx}>{paragraph}</p>
                 ))}
@@ -633,7 +633,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                     href={formatSafeHref(src.url)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/75 dark:bg-white/[0.04] border border-black/5 dark:border-white/10 hover:border-[#007AFF]/40 transition-colors"
+                    className="group flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/75 dark:bg-white/[0.04] border border-black/5 dark:border-white/10 hover:border-[#007AFF]/40 active:scale-[0.98] transition-all duration-150"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors truncate">
@@ -660,7 +660,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               type="button"
               onClick={() => onVoteSource(article.id, 'trust')}
               aria-pressed={sourceVote === 'trust'}
-              className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer tabular-nums-clean ${
+              className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
                 sourceVote === 'trust'
                   ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm'
                   : 'bg-emerald-500/10 dark:bg-emerald-400/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
@@ -675,7 +675,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               type="button"
               onClick={() => onVoteSource(article.id, 'flag')}
               aria-pressed={sourceVote === 'flag'}
-              className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer tabular-nums-clean ${
+              className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
                 sourceVote === 'flag'
                   ? 'bg-amber-600 dark:bg-amber-500 text-white shadow-sm'
                   : 'bg-amber-500/10 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
@@ -695,7 +695,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               key={`bottom-loc-${loc}`}
               type="button"
               onClick={() => onSelectTag(loc)}
-              className="px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1 hover:opacity-80 transition-opacity cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1 hover:opacity-80 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
               <MapPin className="w-3 h-3" />
               <span>#{loc}</span>
@@ -706,7 +706,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               key={tag}
               type="button"
               onClick={() => onSelectTag(tag)}
-              className="px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full liquid-glass text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#007AFF] dark:hover:text-[#0A84FF] active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
               #{tag}
             </button>
@@ -720,7 +720,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               type="button"
               onClick={() => onToggleUseful(article.id)}
               aria-pressed={isUpvoted}
-              className={`min-h-[44px] px-5 rounded-full text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer tabular-nums-clean ${
+              className={`min-h-[44px] px-5 rounded-full text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
                 isUpvoted
                   ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
                   : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
@@ -734,7 +734,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               type="button"
               onClick={() => onToggleSaved(article.id)}
               aria-pressed={isSaved}
-              className={`min-h-[44px] px-5 rounded-full text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              className={`min-h-[44px] px-5 rounded-full text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all duration-150 cursor-pointer ${
                 isSaved
                   ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] shadow-sm'
                   : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
@@ -747,7 +747,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="min-h-[44px] px-5 rounded-full liquid-glass text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-85 transition-opacity cursor-pointer"
+              className="min-h-[44px] px-5 rounded-full liquid-glass text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
               {shareFeedback ? (
                 <Check className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />

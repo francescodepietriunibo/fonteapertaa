@@ -3,19 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Fonte Aperta — Edizione Aperta · Giornalismo Collaborativo</title>
+    <title>Fonte Aperta — Giornalismo Collaborativo</title>
     <meta
       name="description"
       content="Quotidiano digitale collaborativo senza pubblicità e senza paywall: notizie in tempo reale, approfondimenti, fonti verificabili e note di contesto della community."
     />
-    <meta property="og:title" content="Fonte Aperta — Edizione Aperta · Giornalismo Collaborativo" />
+    <meta property="og:title" content="Fonte Aperta — Giornalismo Collaborativo" />
     <meta
       property="og:description"
       content="Quotidiano digitale collaborativo senza pubblicità e senza paywall: notizie in tempo reale, approfondimenti, fonti verificabili e note di contesto della community."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#F5F5F7" />
+    <meta name="theme-color" content="#F2F4F8" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -25,7 +25,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -37,13 +37,13 @@
           if (isDark) {
             document.documentElement.classList.add('dark');
             var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute('content', '#000000');
+            if (meta) meta.setAttribute('content', '#06080D');
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-[#F5F5F7] dark:bg-[#000000] text-[#1D1D1F] dark:text-[#F5F5F7] antialiased selection:bg-[#007AFF]/20 selection:text-[#007AFF]">
+  <body class="text-[#1D1D1F] dark:text-[#F5F5F7] antialiased selection:bg-[#007AFF]/20 selection:text-[#007AFF]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
