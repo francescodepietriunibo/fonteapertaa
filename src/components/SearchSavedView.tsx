@@ -30,6 +30,7 @@ import {
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 import { PWAInstallCard } from './PWAInstallButton';
+import { WeeklyReadingCharts } from './WeeklyReadingCharts';
 
 interface SearchSavedViewProps {
   articles: Article[];
@@ -468,6 +469,12 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* Native iOS-Style Reading Charts: Ritmo Settimanale (Lun–Dom) + Temi Approfonditi */}
+        <WeeklyReadingCharts
+          readHistory={readHistory}
+          onSelectTopic={onSelectTagInFeed}
+        />
       </section>
 
       {/* Reader Preferences & Active Email Alerts Summary Card */}
@@ -528,16 +535,33 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </button>
       </section>
 
-      {/* Segmented Switch: Salvati & Dossier vs I Miei Articoli */}
+      {/* Segmented Switch: Salvati & Dossier vs I Miei Articoli (Sliding Liquid Glass Capsule) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-grid grid-cols-2 p-1 rounded-full liquid-glass self-start">
+        <div
+          role="tablist"
+          aria-label="Sezioni del profilo"
+          className="relative inline-grid grid-cols-2 p-1 rounded-full liquid-glass-control self-start"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#111111] dark:bg-[#F5F5F5] shadow-[0_2px_10px_rgba(0,0,0,0.16)] transition-transform duration-300 ios-spring-capsule"
+            style={{
+              transform:
+                profileSection === 'pubblicati'
+                  ? 'translate3d(100%, 0, 0)'
+                  : 'translate3d(0, 0, 0)',
+            }}
+          />
+
           <button
             type="button"
+            role="tab"
+            aria-selected={profileSection === 'salvati'}
             onClick={() => setProfileSection('salvati')}
-            className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
+            className={`relative z-10 min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.97] transition-colors duration-200 cursor-pointer tabular-nums-clean whitespace-nowrap ${
               profileSection === 'salvati'
-                ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-sm'
-                : 'text-[#666666] dark:text-[#9A9A9A]'
+                ? 'text-white dark:text-[#111111]'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             Salvati &amp; Dossier ({savedArticles.length})
@@ -545,11 +569,13 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={profileSection === 'pubblicati'}
             onClick={() => setProfileSection('pubblicati')}
-            className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
+            className={`relative z-10 min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.97] transition-colors duration-200 cursor-pointer tabular-nums-clean whitespace-nowrap ${
               profileSection === 'pubblicati'
-                ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-sm'
-                : 'text-[#666666] dark:text-[#9A9A9A]'
+                ? 'text-white dark:text-[#111111]'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             I miei articoli ({authoredArticles.length})

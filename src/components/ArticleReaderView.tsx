@@ -153,14 +153,14 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28">
-      {/* Top Distraction-Free Utility Row */}
+      {/* Top Distraction-Free Utility Row (44pt Liquid Glass Controls) */}
       <div className="mb-6 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[40px] pl-3 pr-4 rounded-[12px] liquid-glass text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 hover:opacity-85 active:scale-[0.97] transition-all cursor-pointer"
+          className="min-h-[44px] pl-3.5 pr-4 rounded-full liquid-glass-control text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4 shrink-0" strokeWidth={2.25} />
+          <ArrowLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
           <span>Prima Pagina</span>
         </button>
 
@@ -169,15 +169,15 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             type="button"
             onClick={() => onToggleSaved(article.id)}
             aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
-            className={`w-10 h-10 rounded-[12px] flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer ${
+            className={`w-[44px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] ios-spring-nav transition-all cursor-pointer ${
               isSaved
-                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                : 'liquid-glass text-[#111111] dark:text-[#F5F5F5]'
+                ? 'bg-[#BEF264] text-[#111111] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]'
+                : 'liquid-glass-control text-[#111111] dark:text-[#F5F5F5]'
             }`}
           >
             <Bookmark
-              className="w-[18px] h-[18px]"
-              strokeWidth={2.25}
+              className="w-[20px] h-[20px]"
+              strokeWidth={1.85}
               fill={isSaved ? 'currentColor' : 'none'}
             />
           </button>
@@ -186,9 +186,9 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             type="button"
             onClick={() => setShareSheetOpen(true)}
             aria-label="Condividi articolo e genera Card Stampa"
-            className="w-10 h-10 rounded-[12px] liquid-glass text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:opacity-85 active:scale-[0.94] transition-all cursor-pointer"
+            className="w-[44px] h-[44px] rounded-full liquid-glass-control text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all cursor-pointer"
           >
-            <Share2 className="w-[18px] h-[18px]" strokeWidth={2.25} />
+            <Share2 className="w-[20px] h-[20px]" strokeWidth={1.85} />
           </button>
         </div>
       </div>

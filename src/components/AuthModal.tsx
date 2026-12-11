@@ -82,7 +82,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4 ios-backdrop-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -90,7 +90,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden max-h-[92dvh] overflow-y-auto pb-safe">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden max-h-[92dvh] overflow-y-auto pb-safe">
         {/* Native iOS Bottom Sheet Grabber Handle */}
         <div className="pt-2.5 pb-1 flex justify-center">
           <span

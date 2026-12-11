@@ -103,6 +103,7 @@ export default function App() {
 
   const [readingProgress, setReadingProgress] = useState(0);
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [dockCondensed, setDockCondensed] = useState(false);
   const lastScrollYRef = useRef(0);
 
   // Global Cmd/Ctrl+K shortcut for Spotlight Search
@@ -153,33 +154,37 @@ export default function App() {
     return articles.filter((a) => sharedDossier.articleIds.includes(a.id));
   }, [articles, sharedDossier]);
 
-  // Reading Progress Bar + Distraction-Free Auto-Hiding Header & Bottom Dock
+  // Reading Progress Bar + Adaptive iOS 26/27 Scroll-Minimizing Dock & Reader Header Auto-Hide
   useEffect(() => {
+    lastScrollYRef.current = window.scrollY || 0;
+
     if (!selectedArticle) {
       setReadingProgress(0);
       setChromeHidden(false);
-      lastScrollYRef.current = 0;
-      return;
     }
-
-    lastScrollYRef.current = window.scrollY || 0;
 
     const handleScroll = () => {
       const currentY = window.scrollY || document.documentElement.scrollTop || 0;
-      const docHeight =
-        document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      if (docHeight > 0) {
-        setReadingProgress(Math.min(1, Math.max(0, currentY / docHeight)));
-      } else {
-        setReadingProgress(0);
+
+      if (selectedArticle) {
+        const docHeight =
+          document.documentElement.scrollHeight - document.documentElement.clientHeight;
+        setReadingProgress(
+          docHeight > 0 ? Math.min(1, Math.max(0, currentY / docHeight)) : 0
+        );
       }
 
       const delta = currentY - lastScrollYRef.current;
       if (currentY < 48) {
         setChromeHidden(false);
-      } else if (delta > 8 && currentY > 72) {
-        setChromeHidden(true);
-      } else if (delta < -6) {
+        setDockCondensed(false);
+      } else if (delta > 6 && currentY > 64) {
+        setDockCondensed(true);
+        if (selectedArticle && currentY > 72) {
+          setChromeHidden(true);
+        }
+      } else if (delta < -4) {
+        setDockCondensed(false);
         setChromeHidden(false);
       }
       lastScrollYRef.current = currentY;
@@ -207,6 +212,7 @@ export default function App() {
     }
     setSelectedArticleId(null);
     setChromeHidden(false);
+    setDockCondensed(false);
     setActiveTab(tab);
     if (window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname);
@@ -267,6 +273,16 @@ export default function App() {
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
   const isWriteActive = activeTab === 'scrivi' && !selectedArticle;
   const isProfileActive = activeTab === 'profilo' && !selectedArticle;
+  const activeDockIndex = isHomeActive ? 0 : isWriteActive ? 1 : isProfileActive ? 2 : -1;
+
+  const anySheetOpen =
+    searchOpen ||
+    prefsModalOpen ||
+    authModalOpen ||
+    editProfileOpen ||
+    Boolean(selectedAuthorId) ||
+    Boolean(sharedDossier) ||
+    onboardingOpen;
 
   return (
     <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
@@ -289,8 +305,8 @@ export default function App() {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(readingProgress * 100)}
-          className={`fixed left-0 right-0 z-40 h-[2.5px] bg-black/5 dark:bg-white/10 overflow-hidden pointer-events-none transition-all duration-300 ease-out ${
-            chromeHidden ? 'top-0' : 'top-14'
+          className={`fixed left-0 right-0 z-40 h-[2.5px] bg-black/5 dark:bg-white/10 overflow-hidden pointer-events-none transition-all duration-300 ios-spring-nav ${
+            chromeHidden ? 'top-0' : 'top-[60px]'
           }`}
         >
           <div
@@ -303,47 +319,53 @@ export default function App() {
         </div>
       )}
 
-      {/* Sticky Liquid Glass Top Navigation Bar (auto-hides on scroll down while reading) */}
-      <header
-        className={`sticky top-0 z-30 liquid-glass-bar pt-safe transition-all duration-300 ease-out ${
-          chromeHidden
-            ? '-translate-y-full opacity-0 pointer-events-none'
-            : 'translate-y-0 opacity-100'
+      {/* Subtle Apple HIG Background Scale-Back Shell when a Modal Sheet is Open */}
+      <div
+        className={`flex-1 flex flex-col origin-top transition-all duration-300 ios-spring-nav ${
+          anySheetOpen ? 'scale-[0.98] opacity-90' : 'scale-100 opacity-100'
         }`}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
-          {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark */}
-          <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
+        {/* Sticky Specular Liquid Glass Top Navigation Bar */}
+        <header
+          className={`sticky top-0 z-30 liquid-glass-bar pt-safe transition-all duration-300 ios-spring-nav ${
+            chromeHidden
+              ? '-translate-y-full opacity-0 pointer-events-none'
+              : 'translate-y-0 opacity-100'
+          }`}
+        >
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-[60px] flex items-center justify-between gap-3">
+            {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark + Compact Date */}
+            <MastheadLogo onClick={() => navigateToTab('prima-pagina')} showDate />
 
-          {/* Right: Compact Squircle Spotlight Search + Light/Dark Theme Toggle */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Cerca su Fonte Aperta"
-              title="Cerca notizie, città o autori (⌘K)"
-              className="w-[34px] h-[34px] rounded-[10px] bg-black/6 dark:bg-white/10 border border-black/8 dark:border-white/14 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/16 active:scale-[0.94] transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
-            >
-              <Search className="w-[16px] h-[16px]" strokeWidth={2.35} />
-            </button>
+            {/* Right: 44x44pt Liquid Glass Spotlight Search + Light/Dark Theme Toggle */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Cerca su Fonte Aperta"
+                title="Cerca notizie, città o autori (⌘K)"
+                className="w-[44px] h-[44px] rounded-full liquid-glass-control text-[#111111] dark:text-[#F5F5F5] hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
+              >
+                <Search className="w-[20px] h-[20px]" strokeWidth={1.85} />
+              </button>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Passa alla modalità chiara' : 'Passa alla modalità scura'}
-              aria-pressed={isDark}
-              title={isDark ? 'Modalità chiara' : 'Modalità scura'}
-              className="w-[34px] h-[34px] rounded-[10px] bg-black/6 dark:bg-white/10 border border-black/8 dark:border-white/14 text-[#111111] dark:text-[#BEF264] hover:bg-black/10 dark:hover:bg-white/16 active:scale-[0.94] transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
-            >
-              {isDark ? (
-                <ThemeSunIcon className="w-[18px] h-[18px]" />
-              ) : (
-                <ThemeMoonIcon className="w-[17px] h-[17px]" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Passa alla modalità chiara' : 'Passa alla modalità scura'}
+                aria-pressed={isDark}
+                title={isDark ? 'Modalità chiara' : 'Modalità scura'}
+                className="w-[44px] h-[44px] rounded-full liquid-glass-control text-[#111111] dark:text-[#BEF264] hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
+              >
+                {isDark ? (
+                  <ThemeSunIcon className="w-[20px] h-[20px]" />
+                ) : (
+                  <ThemeMoonIcon className="w-[20px] h-[20px]" />
+                )}
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
       {/* Main Content */}
       <main className="flex-1 pb-24 sm:pb-28">
@@ -429,52 +451,77 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Desktop Footer */}
-      <footer className="hidden md:block border-t border-black/8 dark:border-white/10 bg-white/55 dark:bg-[#151515]/70 backdrop-blur-xl pb-24">
-        <div className="max-w-5xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#666666] dark:text-[#9A9A9A]">
-          <div className="flex items-center gap-2.5">
-            <BrandIcon size={22} roundedClassName="rounded-[6px]" />
-            <span className="tracking-[-0.02em] text-sm text-[#111111] dark:text-[#F5F5F5]">
-              <strong className="font-bold">Fonte</strong>{' '}
-              <span className="font-normal opacity-85">Aperta</span>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Quotidiano collaborativo · Senza pubblicità · Senza paywall</span>
-          </div>
+        {/* Quiet Desktop Footer */}
+        <footer className="hidden md:block border-t border-black/8 dark:border-white/10 bg-white/55 dark:bg-[#151515]/70 backdrop-blur-xl pb-24">
+          <div className="max-w-5xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#666666] dark:text-[#9A9A9A]">
+            <div className="flex items-center gap-2.5">
+              <BrandIcon size={22} roundedClassName="rounded-[6px]" />
+              <span className="tracking-[-0.02em] text-sm text-[#111111] dark:text-[#F5F5F5]">
+                <strong className="font-bold">Fonte</strong>{' '}
+                <span className="font-normal opacity-85">Aperta</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Quotidiano collaborativo · Senza pubblicità · Senza paywall</span>
+            </div>
 
-          <div className="flex items-center gap-4">
-            <PWAInstallButton compact />
-            <button
-              type="button"
-              onClick={() => setPrefsModalOpen(true)}
-              className="hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
-            >
-              Preferenze
-            </button>
+            <div className="flex items-center gap-4">
+              <PWAInstallButton compact />
+              <button
+                type="button"
+                onClick={() => setPrefsModalOpen(true)}
+                className="hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
+              >
+                Preferenze
+              </button>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
-      {/* Ultra-Minimal 3-Tab Icon-Only Floating Pill Dock (54px height, centered) */}
+      {/* Subtle Bottom Scroll-Edge Fade beneath the Floating Liquid Glass Dock */}
       <div
-        className={`fixed bottom-3.5 left-0 right-0 z-40 pb-safe flex justify-center pointer-events-none transition-all duration-300 ease-out ${
-          chromeHidden ? 'translate-y-28 opacity-0' : 'translate-y-0 opacity-100'
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 left-0 right-0 h-20 z-30 bottom-scroll-edge-fade"
+      />
+
+      {/* Adaptive iOS 26/27 Scroll-Minimizing 3-Icon Floating Liquid Glass Dock with Sliding Capsule */}
+      <div
+        className={`fixed bottom-3.5 left-0 right-0 z-40 pb-safe flex justify-center pointer-events-none transition-all duration-300 ios-spring-nav ${
+          chromeHidden
+            ? 'translate-y-28 opacity-0'
+            : dockCondensed
+            ? 'translate-y-1.5 scale-[0.88] opacity-92'
+            : 'translate-y-0 scale-100 opacity-100'
         }`}
       >
         <nav
           aria-label="Navigazione principale"
-          className="h-[54px] px-2 py-1.5 rounded-full liquid-glass-dock bg-white/92 dark:bg-[#141414]/92 backdrop-blur-2xl border border-black/10 dark:border-white/15 pointer-events-auto inline-flex items-center gap-1.5"
+          onMouseEnter={() => {
+            if (dockCondensed) setDockCondensed(false);
+          }}
+          className="relative p-1.5 rounded-full liquid-glass-dock pointer-events-auto grid grid-cols-3 items-center"
         >
+          {/* Hardware-Accelerated Sliding Citron-Lime Active Capsule */}
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[54px] rounded-full bg-[#BEF264] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.3)] transition-all duration-300 ios-spring-capsule ${
+              activeDockIndex >= 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
+            }`}
+            style={{
+              transform: `translate3d(${Math.max(0, activeDockIndex) * 54}px, 0, 0)`,
+            }}
+          />
+
           <button
             type="button"
             onClick={() => navigateToTab('prima-pagina')}
             aria-label="Prima Pagina"
             title="Prima Pagina"
             aria-current={isHomeActive ? 'page' : undefined}
-            className={`w-[50px] h-[42px] rounded-full flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
+            className={`relative z-10 w-[54px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] transition-all duration-200 ios-spring-nav cursor-pointer ${
               isHomeActive
-                ? 'bg-[#BEF264] text-[#111111] [--dock-cutout:#BEF264] shadow-sm'
-                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                ? 'text-[#111111] [--dock-cutout:#BEF264]'
+                : 'text-[#111111] dark:text-[#F5F5F5] opacity-70 hover:opacity-100'
             }`}
           >
             <DockHomeIcon className="w-[21px] h-[21px]" active={isHomeActive} />
@@ -486,10 +533,10 @@ export default function App() {
             aria-label="Scrivi un articolo"
             title="Scrivi"
             aria-current={isWriteActive ? 'page' : undefined}
-            className={`w-[50px] h-[42px] rounded-full flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
+            className={`relative z-10 w-[54px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] transition-all duration-200 ios-spring-nav cursor-pointer ${
               isWriteActive
-                ? 'bg-[#BEF264] text-[#111111] [--dock-cutout:#BEF264] shadow-sm'
-                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                ? 'text-[#111111] [--dock-cutout:#BEF264]'
+                : 'text-[#111111] dark:text-[#F5F5F5] opacity-70 hover:opacity-100'
             }`}
           >
             <DockWriteIcon className="w-[21px] h-[21px]" active={isWriteActive} />
@@ -501,10 +548,10 @@ export default function App() {
             aria-label="Profilo e Salvati"
             title="Profilo"
             aria-current={isProfileActive ? 'page' : undefined}
-            className={`w-[50px] h-[42px] rounded-full flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
+            className={`relative z-10 w-[54px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] transition-all duration-200 ios-spring-nav cursor-pointer ${
               isProfileActive
-                ? 'bg-[#BEF264] text-[#111111] [--dock-cutout:#BEF264] shadow-sm'
-                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                ? 'text-[#111111] [--dock-cutout:#BEF264]'
+                : 'text-[#111111] dark:text-[#F5F5F5] opacity-70 hover:opacity-100'
             }`}
           >
             {currentUser ? (
@@ -543,7 +590,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="shared-dossier-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md ios-backdrop-enter"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setSharedDossier(null);
@@ -551,7 +598,7 @@ export default function App() {
             }
           }}
         >
-          <div className="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe">
+          <div className="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden pb-safe">
             <div className="pt-2.5 pb-1 flex justify-center shrink-0">
               <span aria-hidden="true" className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25" />
             </div>

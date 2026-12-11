@@ -128,16 +128,16 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Ricerca rapida su Fonte Aperta"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-14 px-3 sm:px-4 bg-black/50 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-14 px-3 sm:px-4 bg-black/50 backdrop-blur-md ios-backdrop-enter"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-3xl liquid-glass-sheet overflow-hidden shadow-2xl">
+      <div className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden shadow-2xl">
         {/* Top Spotlight Search Input */}
         <div className="p-3.5 sm:p-4 border-b border-black/8 dark:border-white/10 flex items-center gap-2.5 shrink-0">
-          <span className="w-9 h-9 rounded-[11px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
-            <Search className="w-[18px] h-[18px]" strokeWidth={2.4} />
+          <span className="w-10 h-10 rounded-xl bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
+            <Search className="w-[20px] h-[20px]" strokeWidth={1.85} />
           </span>
 
           <input

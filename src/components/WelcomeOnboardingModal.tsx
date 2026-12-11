@@ -177,9 +177,9 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xl p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xl p-0 sm:p-4 ios-backdrop-enter"
     >
-      <div className="w-full sm:max-w-lg h-[96dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe">
+      <div className="w-full sm:max-w-lg h-[96dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden pb-safe">
         {/* Top Grabber & Step Progress Bar */}
         <div className="px-6 pt-3 pb-3 border-b border-black/5 dark:border-white/10 space-y-3 shrink-0">
           <div className="flex justify-center">

@@ -18,7 +18,6 @@ import {
   ReaderPreferences,
 } from '../types';
 import {
-  formatMastheadDate,
   formatRelativeTime,
   getInitials,
 } from '../utils/dateUtils';
@@ -107,8 +106,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onToggleSaved,
   onRequestWrite,
 }) => {
-  const mastheadDate = useMemo(() => formatMastheadDate(new Date()), []);
-
   const activeTerritory = useMemo(() => {
     if (activeTag === 'TUTTI') return null;
     const lower = activeTag.toLowerCase();
@@ -228,45 +225,47 @@ export const FeedView: React.FC<FeedViewProps> = ({
     }
     return (
       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-        <Clock className="w-3 h-3 shrink-0" strokeWidth={2.25} />
+        <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
         <span>{article.readMinutes ?? 5} min di lettura</span>
       </span>
     );
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-24 sm:pb-28 space-y-5">
-      {/* Clean Editorial Title — Apple HIG Large Title */}
-      <section className="space-y-1">
-        <p className="text-xs sm:text-sm font-semibold text-[#666666] dark:text-[#9A9A9A]">
-          {mastheadDate}
-        </p>
-        <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.025em] leading-tight text-[#111111] dark:text-[#F5F5F5]">
-          Prima Pagina
-        </h1>
-      </section>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 sm:pt-5 pb-24 sm:pb-28 space-y-4">
+      <h1 className="sr-only">Prima Pagina — Fonte Aperta</h1>
 
-      {/* Consolidated Single Filter Row: [Per Te | Ultime] on Left, [Preferenze] on Right */}
+      {/* Consolidated Above-the-Fold Control Row: [Per Te | Ultime] Sliding Liquid Glass Pill + [Preferenze] */}
       <div className="flex items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Ordinamento Prima Pagina"
-          className="inline-grid grid-cols-2 p-1 rounded-full liquid-glass"
+          className="relative inline-grid grid-cols-2 p-1 rounded-full liquid-glass-control"
         >
+          {/* Hardware-accelerated iOS Spring Sliding Capsule */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#111111] dark:bg-[#F5F5F5] shadow-[0_2px_10px_rgba(0,0,0,0.16)] transition-transform duration-300 ios-spring-capsule"
+            style={{
+              transform:
+                feedSort === 'recenti' ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)',
+            }}
+          />
+
           <button
             type="button"
             role="tab"
             aria-selected={feedSort === 'per-te'}
             onClick={() => onSelectSort('per-te')}
-            className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] duration-150 cursor-pointer whitespace-nowrap ${
+            className={`relative z-10 min-h-[44px] px-4 sm:px-5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.97] cursor-pointer whitespace-nowrap ${
               feedSort === 'per-te'
-                ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm'
-                : 'text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                ? 'text-white dark:text-[#111111]'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             <Sparkles
-              className="w-3.5 h-3.5 shrink-0"
-              strokeWidth={2.25}
+              className="w-4 h-4 shrink-0"
+              strokeWidth={1.85}
               fill={feedSort === 'per-te' ? 'currentColor' : 'none'}
             />
             <span>Per Te</span>
@@ -277,10 +276,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
             role="tab"
             aria-selected={feedSort === 'recenti'}
             onClick={() => onSelectSort('recenti')}
-            className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] duration-150 cursor-pointer whitespace-nowrap ${
+            className={`relative z-10 min-h-[44px] px-4 sm:px-5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors duration-200 active:scale-[0.97] cursor-pointer whitespace-nowrap ${
               feedSort === 'recenti'
-                ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm'
-                : 'text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                ? 'text-white dark:text-[#111111]'
+                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             <span>Ultime</span>
@@ -290,65 +289,67 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <button
           type="button"
           onClick={onOpenPreferences}
-          className="min-h-[40px] pl-2 pr-3.5 rounded-[14px] liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[44px] pl-2.5 pr-4 rounded-full liquid-glass-control text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
         >
-          <span className="w-6 h-6 rounded-[8px] bg-black/[0.06] dark:bg-white/[0.1] flex items-center justify-center shrink-0">
+          <span className="w-7 h-7 rounded-full bg-black/[0.06] dark:bg-white/[0.1] flex items-center justify-center shrink-0">
             <SlidersHorizontal
-              className="w-3.5 h-3.5 text-[#111111] dark:text-[#BEF264]"
-              strokeWidth={2.25}
+              className="w-[15px] h-[15px] text-[#111111] dark:text-[#BEF264]"
+              strokeWidth={1.85}
             />
           </span>
           <span>Preferenze</span>
         </button>
       </div>
 
-      {/* Unified Monochrome & Citron-Lime Section Pills */}
-      <div
-        role="tablist"
-        aria-label="Sezioni editoriali"
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTag === 'TUTTI'}
-          onClick={() => onSelectTag('TUTTI')}
-          className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-            activeTag === 'TUTTI'
-              ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-              : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-          }`}
+      {/* Specular Liquid Glass Section Pills (44pt touch ergonomics + smooth right-edge fade) */}
+      <div className="relative -mx-4 sm:mx-0">
+        <div
+          role="tablist"
+          aria-label="Sezioni editoriali"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar pl-4 pr-8 sm:pl-0 sm:pr-8 py-0.5 [mask-image:linear-gradient(to_right,black_0%,black_calc(100%-28px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_calc(100%-28px),transparent_100%)]"
         >
-          Tutte
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTag === 'TUTTI'}
+            onClick={() => onSelectTag('TUTTI')}
+            className={`min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold ios-spring-nav transition-all active:scale-[0.97] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTag === 'TUTTI'
+                ? 'bg-[#BEF264] text-[#111111] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]'
+                : 'liquid-glass-control text-[#111111]/85 dark:text-[#F5F5F5]/85 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+            }`}
+          >
+            Tutte
+          </button>
 
-        {sectionPills.map(({ label, isLocal }) => {
-          const isActive = activeTag.toLowerCase() === label.toLowerCase();
-          return (
-            <button
-              key={label}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onSelectTag(label)}
-              className={`min-h-[36px] px-3.5 rounded-full text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
-                isActive
-                  ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                  : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-              }`}
-            >
-              {isLocal && (
-                <MapPin
-                  className={`w-3 h-3 shrink-0 ${
-                    isActive ? 'text-[#111111]' : 'text-[#666666] dark:text-[#9A9A9A]'
-                  }`}
-                  strokeWidth={2.25}
-                />
-              )}
-              <span>#{label}</span>
-            </button>
-          );
-        })}
+          {sectionPills.map(({ label, isLocal }) => {
+            const isActive = activeTag.toLowerCase() === label.toLowerCase();
+            return (
+              <button
+                key={label}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onSelectTag(label)}
+                className={`min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold ios-spring-nav transition-all active:scale-[0.97] duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#BEF264] text-[#111111] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]'
+                    : 'liquid-glass-control text-[#111111]/85 dark:text-[#F5F5F5]/85 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                }`}
+              >
+                {isLocal && (
+                  <MapPin
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isActive ? 'text-[#111111]' : 'text-[#666666] dark:text-[#9A9A9A]'
+                    }`}
+                    strokeWidth={1.85}
+                  />
+                )}
+                <span>#{label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Live Market Ticker Strip revealed when #Economia is selected */}
@@ -462,15 +463,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                             ? `Rimuovi ${heroItem.article.title} dai salvati`
                             : `Salva ${heroItem.article.title}`
                         }
-                        className={`w-[36px] h-[36px] rounded-[10px] flex items-center justify-center transition-all active:scale-[0.95] duration-150 cursor-pointer shrink-0 ${
+                        className={`w-[44px] h-[44px] rounded-xl flex items-center justify-center transition-all active:scale-[0.97] ios-spring-nav duration-150 cursor-pointer shrink-0 ${
                           savedIds.includes(heroItem.article.id)
                             ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                            : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                            : 'bg-black/[0.04] dark:bg-white/[0.06] text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                         }`}
                       >
                         <Bookmark
-                          className="w-4 h-4"
-                          strokeWidth={2.25}
+                          className="w-[18px] h-[18px]"
+                          strokeWidth={1.85}
                           fill={savedIds.includes(heroItem.article.id) ? 'currentColor' : 'none'}
                         />
                       </button>
@@ -553,15 +554,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       type="button"
                       onClick={() => onToggleUseful(heroItem.article.id)}
                       aria-pressed={upvotedIds.includes(heroItem.article.id)}
-                      className={`min-h-[36px] px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] min-w-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] ios-spring-nav transition-all duration-150 cursor-pointer tabular-nums-clean whitespace-nowrap shrink-0 ${
                         upvotedIds.includes(heroItem.article.id)
                           ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                          : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
+                          : 'bg-black/[0.04] dark:bg-white/[0.06] text-[#111111] dark:text-[#F5F5F5] hover:bg-black/[0.08] dark:hover:bg-white/[0.11]'
                       }`}
                     >
                       <Heart
-                        className="w-3.5 h-3.5"
-                        strokeWidth={2.25}
+                        className="w-4 h-4"
+                        strokeWidth={1.85}
                         fill={upvotedIds.includes(heroItem.article.id) ? 'currentColor' : 'none'}
                       />
                       <span>{heroItem.article.upvotes}</span>
@@ -680,15 +681,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           type="button"
                           onClick={() => onToggleUseful(article.id)}
                           aria-pressed={isUpvoted}
-                          className={`min-h-[32px] px-2.5 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1 active:scale-[0.96] transition-all duration-150 cursor-pointer tabular-nums-clean ${
+                          className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.97] ios-spring-nav transition-all duration-150 cursor-pointer tabular-nums-clean ${
                             isUpvoted
                               ? 'bg-[#BEF264] text-[#111111]'
-                              : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                              : 'bg-black/[0.04] dark:bg-white/[0.06] text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                           }`}
                         >
                           <Heart
-                            className="w-3.5 h-3.5"
-                            strokeWidth={2.25}
+                            className="w-[15px] h-[15px]"
+                            strokeWidth={1.85}
                             fill={isUpvoted ? 'currentColor' : 'none'}
                           />
                           <span>{article.upvotes}</span>
@@ -702,15 +703,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                               ? `Rimuovi ${article.title} dai salvati`
                               : `Salva ${article.title}`
                           }
-                          className={`w-[32px] h-[32px] rounded-[10px] flex items-center justify-center active:scale-[0.95] transition-all duration-150 cursor-pointer ${
+                          className={`w-[40px] h-[40px] rounded-xl flex items-center justify-center active:scale-[0.97] ios-spring-nav transition-all duration-150 cursor-pointer ${
                             isSaved
                               ? 'bg-[#BEF264] text-[#111111]'
-                              : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
+                              : 'bg-black/[0.04] dark:bg-white/[0.06] text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                           }`}
                         >
                           <Bookmark
-                            className="w-3.5 h-3.5"
-                            strokeWidth={2.25}
+                            className="w-[15px] h-[15px]"
+                            strokeWidth={1.85}
                             fill={isSaved ? 'currentColor' : 'none'}
                           />
                         </button>

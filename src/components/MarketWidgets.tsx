@@ -85,7 +85,7 @@ export const EconomiaMarketStrip: React.FC = () => {
       </div>
 
       <div className="relative -mx-4 sm:mx-0">
-        <div className="flex items-stretch flex-nowrap gap-2.5 overflow-x-auto no-scrollbar pl-4 pr-6 sm:pl-0 sm:pr-8 py-0.5 [mask-image:linear-gradient(to_right,black_0%,black_calc(100%-32px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_calc(100%-32px),transparent_100%)]">
+        <div className="flex items-stretch flex-nowrap gap-2.5 overflow-x-auto no-scrollbar pl-4 pr-6 sm:pl-0 sm:pr-8 py-1 [mask-image:linear-gradient(to_right,black_0%,black_calc(100%-36px),transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,black_0%,black_calc(100%-36px),transparent_100%)]">
           {quotes.map((asset) => {
             const isPositive = asset.changePercent >= 0;
             return (
@@ -95,7 +95,7 @@ export const EconomiaMarketStrip: React.FC = () => {
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`${asset.name} — Verifica su ${asset.sourceLabel}`}
-                className="group min-w-[162px] sm:min-w-[172px] shrink-0 px-3 py-2 rounded-2xl bg-black/5 dark:bg-white/[0.05] border border-black/5 dark:border-white/10 backdrop-blur-xl hover:border-[#84CC16]/45 dark:hover:border-[#BEF264]/35 active:scale-[0.98] transition-all flex flex-col justify-between gap-2"
+                className="group min-w-[162px] sm:min-w-[172px] shrink-0 px-3.5 py-2.5 rounded-2xl liquid-glass-control hover:border-[#84CC16]/45 dark:hover:border-[#BEF264]/40 active:scale-[0.97] ios-spring-nav transition-all flex flex-col justify-between gap-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">

@@ -23,6 +23,8 @@ const MONTHS_FULL_IT = [
   'Dicembre',
 ];
 
+const WEEKDAYS_SHORT_IT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+
 const MONTHS_SHORT_IT = [
   'gen',
   'feb',
@@ -38,10 +40,32 @@ const MONTHS_SHORT_IT = [
   'dic',
 ];
 
+const MONTHS_CAP_SHORT_IT = [
+  'Gen',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mag',
+  'Giu',
+  'Lug',
+  'Ago',
+  'Set',
+  'Ott',
+  'Nov',
+  'Dic',
+];
+
 export function formatMastheadDate(date: Date = new Date()): string {
   const weekday = WEEKDAYS_IT[date.getDay()];
   const day = date.getDate();
   const month = MONTHS_FULL_IT[date.getMonth()];
+  return `${weekday} ${day} ${month}`;
+}
+
+export function formatCompactItalianDate(date: Date = new Date()): string {
+  const weekday = WEEKDAYS_SHORT_IT[date.getDay()];
+  const day = date.getDate();
+  const month = MONTHS_CAP_SHORT_IT[date.getMonth()];
   return `${weekday} ${day} ${month}`;
 }
 
