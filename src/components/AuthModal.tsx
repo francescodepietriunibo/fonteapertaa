@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { BadgeCheck, UserCheck, X } from 'lucide-react';
-import { RegisterInput } from '../hooks/useAuthStore';
+import { BadgeCheck, Loader2, UserCheck, X } from 'lucide-react';
+import { AuthActionResult, RegisterInput } from '../hooks/useAuthStore';
 import { UserAccount } from '../types';
 
 interface AuthModalProps {
@@ -10,10 +10,8 @@ interface AuthModalProps {
   onLogin: (
     emailOrHandle: string,
     password: string
-  ) => { ok: true; user: UserAccount } | { ok: false; error: string };
-  onRegister: (
-    input: RegisterInput
-  ) => { ok: true; user: UserAccount } | { ok: false; error: string };
+  ) => Promise<AuthActionResult> | AuthActionResult;
+  onRegister: (input: RegisterInput) => Promise<AuthActionResult> | AuthActionResult;
   onLoginWithGoogle: () => UserAccount;
   onLoginDemo: () => UserAccount;
   onSuccess: (user: UserAccount) => void;
@@ -36,6 +34,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -48,26 +47,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!open) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
+    setSubmitting(true);
 
-    if (mode === 'login') {
-      const res = onLogin(email, password);
+    try {
+      if (mode === 'login') {
+        const res = await onLogin(email, password);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        onSuccess(res.user);
+        return;
+      }
+
+      const res = await onRegister({ name, handle, role, email, password });
       if (!res.ok) {
         setError(res.error);
         return;
       }
       onSuccess(res.user);
-      return;
+    } finally {
+      setSubmitting(false);
     }
-
-    const res = onRegister({ name, handle, role, email, password });
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    onSuccess(res.user);
   };
 
   const handleGoogleClick = () => {
@@ -264,9 +269,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer mt-1"
+              disabled={submitting}
+              className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-65 disabled:pointer-events-none transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer mt-1"
             >
-              {mode === 'login' ? 'Accedi a Fonte Aperta' : 'Crea account gratuito'}
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{mode === 'login' ? 'Accesso in corso...' : 'Creazione account...'}</span>
+                </>
+              ) : (
+                <span>{mode === 'login' ? 'Accedi a Fonte Aperta' : 'Crea account gratuito'}</span>
+              )}
             </button>
           </form>
         </div>

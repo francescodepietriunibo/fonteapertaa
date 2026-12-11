@@ -77,6 +77,7 @@ export interface Article {
   authorHandle: string;
   authorRole: string;
   authorVerified?: boolean;
+  authorAvatarUrl?: string;
   coAuthor?: CoAuthorInfo;
   publishedAt: number;
   readMinutes?: number;

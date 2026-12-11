@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SEED_ARTICLES } from '../data/seedArticles';
 import {
+  deleteDossierInSupabase,
+  fetchArticlesFromSupabase,
+  fetchUserBookmarksFromSupabase,
+  insertArticleToSupabase,
+  isSafeHttpUrl,
+  isSupabaseConfigured,
+  removeBookmarkInSupabase,
+  saveBookmarkInSupabase,
+} from '../lib/supabase';
+import {
   Article,
   BookmarkDossier,
   NewArticleDraft,
@@ -94,7 +104,15 @@ function hydrateStoredArticles(stored: Article[]): Article[] {
   });
 }
 
-export function useArchiveStore() {
+export interface ArchiveStoreOptions {
+  currentUser?: UserAccount | null;
+  isSupabaseSession?: boolean;
+}
+
+export function useArchiveStore(options?: ArchiveStoreOptions) {
+  const activeSupabaseUserId =
+    options?.isSupabaseSession && options.currentUser ? options.currentUser.id : null;
+
   const [articles, setArticles] = useState<Article[]>(() => {
     const stored = readStorage<Article[]>(ARTICLES_KEY, []);
     return Array.isArray(stored) && stored.length > 0
@@ -129,6 +147,37 @@ export function useArchiveStore() {
   });
 
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+
+  // Load main feed from Supabase public.articles (ordered by created_at desc with profiles join)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    let cancelled = false;
+    void fetchArticlesFromSupabase().then((remoteArticles) => {
+      if (cancelled || !remoteArticles || remoteArticles.length === 0) return;
+      setArticles(remoteArticles);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load user's saved bookmarks & dossiers from Supabase public.bookmarks on authenticated session
+  useEffect(() => {
+    if (!isSupabaseConfigured || !activeSupabaseUserId) return;
+
+    let cancelled = false;
+    void fetchUserBookmarksFromSupabase(activeSupabaseUserId).then((remote) => {
+      if (cancelled || !remote) return;
+      setSavedIds(remote.savedIds);
+      setDossiers(remote.dossiers);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSupabaseUserId]);
 
   useEffect(() => {
     try {
@@ -220,21 +269,31 @@ export function useArchiveStore() {
     });
   }, []);
 
-  const toggleSaved = useCallback((articleId: string) => {
-    setSavedIds((prev) => {
-      const exists = prev.includes(articleId);
-      if (exists) {
-        setDossiers((curr) =>
-          curr.map((d) => ({
-            ...d,
-            articleIds: d.articleIds.filter((id) => id !== articleId),
-          }))
-        );
-        return prev.filter((id) => id !== articleId);
-      }
-      return [articleId, ...prev];
-    });
-  }, []);
+  const toggleSaved = useCallback(
+    (articleId: string) => {
+      setSavedIds((prev) => {
+        const exists = prev.includes(articleId);
+        if (exists) {
+          setDossiers((curr) =>
+            curr.map((d) => ({
+              ...d,
+              articleIds: d.articleIds.filter((id) => id !== articleId),
+            }))
+          );
+          if (activeSupabaseUserId) {
+            void removeBookmarkInSupabase(activeSupabaseUserId, articleId);
+          }
+          return prev.filter((id) => id !== articleId);
+        }
+
+        if (activeSupabaseUserId) {
+          void saveBookmarkInSupabase(activeSupabaseUserId, articleId);
+        }
+        return [articleId, ...prev];
+      });
+    },
+    [activeSupabaseUserId]
+  );
 
   const createDossier = useCallback((name: string): BookmarkDossier | null => {
     const clean = name.trim();
@@ -249,25 +308,44 @@ export function useArchiveStore() {
     return created;
   }, []);
 
-  const deleteDossier = useCallback((dossierId: string) => {
-    setDossiers((prev) => prev.filter((d) => d.id !== dossierId));
-  }, []);
+  const deleteDossier = useCallback(
+    (dossierId: string) => {
+      setDossiers((prev) => {
+        const target = prev.find((d) => d.id === dossierId);
+        if (target && activeSupabaseUserId) {
+          void deleteDossierInSupabase(activeSupabaseUserId, target.name);
+        }
+        return prev.filter((d) => d.id !== dossierId);
+      });
+    },
+    [activeSupabaseUserId]
+  );
 
-  const toggleArticleInDossier = useCallback((dossierId: string, articleId: string) => {
-    setSavedIds((prev) => (prev.includes(articleId) ? prev : [articleId, ...prev]));
-    setDossiers((prev) =>
-      prev.map((d) => {
-        if (d.id !== dossierId) return d;
-        const has = d.articleIds.includes(articleId);
-        return {
-          ...d,
-          articleIds: has
-            ? d.articleIds.filter((id) => id !== articleId)
-            : [articleId, ...d.articleIds],
-        };
-      })
-    );
-  }, []);
+  const toggleArticleInDossier = useCallback(
+    (dossierId: string, articleId: string) => {
+      setSavedIds((prev) => (prev.includes(articleId) ? prev : [articleId, ...prev]));
+      setDossiers((prev) =>
+        prev.map((d) => {
+          if (d.id !== dossierId) return d;
+          const has = d.articleIds.includes(articleId);
+          if (activeSupabaseUserId) {
+            if (has) {
+              void removeBookmarkInSupabase(activeSupabaseUserId, articleId, d.name);
+            } else {
+              void saveBookmarkInSupabase(activeSupabaseUserId, articleId, d.name);
+            }
+          }
+          return {
+            ...d,
+            articleIds: has
+              ? d.articleIds.filter((id) => id !== articleId)
+              : [articleId, ...d.articleIds],
+          };
+        })
+      );
+    },
+    [activeSupabaseUserId]
+  );
 
   const voteSourceVerification = useCallback((articleId: string, vote: SourceVote) => {
     setSourceVotes((prev) => {
@@ -361,80 +439,94 @@ export function useArchiveStore() {
     []
   );
 
-  const publishArticle = useCallback((draft: NewArticleDraft, author: UserAccount): Article => {
-    const slugBase = draft.title
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48);
+  const publishArticle = useCallback(
+    async (draft: NewArticleDraft, author: UserAccount): Promise<Article> => {
+      const slugBase = draft.title
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
 
-    const fullText = [draft.summary, ...draft.sections.map((s) => s.content)].join(' ');
-    const readMinutes = Math.max(1, estimateReadingMinutes(fullText));
-    const now = Date.now();
+      const fullText = [draft.summary, ...draft.sections.map((s) => s.content)].join(' ');
+      const readMinutes = Math.max(1, estimateReadingMinutes(fullText));
+      const now = Date.now();
 
-    const cleanSources = draft.sources.filter((s) => s.label.trim() && s.url.trim());
-    const hasLiveThread = Boolean(draft.isLive);
+      const cleanSources = draft.sources.filter(
+        (s) => s.label.trim() && isSafeHttpUrl(s.url)
+      );
+      const hasLiveThread = Boolean(draft.isLive);
 
-    const validPoll =
-      draft.poll &&
-      draft.poll.question.trim() &&
-      draft.poll.options.filter((o) => o.label.trim()).length >= 2
-        ? {
-            question: draft.poll.question.trim(),
-            options: draft.poll.options
-              .filter((o) => o.label.trim())
-              .slice(0, 3)
-              .map((o) => ({ id: o.id, label: o.label.trim(), votes: 0 })),
-          }
-        : undefined;
+      const validPoll =
+        draft.poll &&
+        draft.poll.question.trim() &&
+        draft.poll.options.filter((o) => o.label.trim()).length >= 2
+          ? {
+              question: draft.poll.question.trim(),
+              options: draft.poll.options
+                .filter((o) => o.label.trim())
+                .slice(0, 3)
+                .map((o) => ({ id: o.id, label: o.label.trim(), votes: 0 })),
+            }
+          : undefined;
 
-    const newArticle: Article = {
-      id: `${slugBase || 'articolo'}-${now}`,
-      format: hasLiveThread ? 'flash' : 'deep-dive',
-      isLive: hasLiveThread,
-      title: draft.title.trim(),
-      summary: draft.summary.trim(),
-      coverImage: draft.coverImage.trim(),
-      coverCaption: draft.coverCaption.trim() || draft.title.trim(),
-      tags: draft.tags.length > 0 ? draft.tags : ['Attualità'],
-      localTags: draft.localTags.length > 0 ? draft.localTags : ['Italia'],
-      authorId: author.id,
-      authorName: author.name,
-      authorHandle: author.handle,
-      authorRole: author.role,
-      authorVerified: author.verified,
-      coAuthor: draft.coAuthor,
-      publishedAt: now,
-      readMinutes,
-      upvotes: 1,
-      facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
-      sources: cleanSources,
-      sourceTrustCount: cleanSources.length > 0 ? 1 : 0,
-      sourceFlagCount: 0,
-      poll: validPoll,
-      marketTickers:
-        draft.marketTickers && draft.marketTickers.length > 0
-          ? Array.from(new Set(draft.marketTickers))
+      const draftArticle: Article = {
+        id: `${slugBase || 'articolo'}-${now}`,
+        format: hasLiveThread ? 'flash' : 'deep-dive',
+        isLive: hasLiveThread,
+        title: draft.title.trim(),
+        summary: draft.summary.trim(),
+        coverImage: draft.coverImage.trim(),
+        coverCaption: draft.coverCaption.trim() || draft.title.trim(),
+        tags: draft.tags.length > 0 ? draft.tags : ['Attualità'],
+        localTags: draft.localTags.length > 0 ? draft.localTags : ['Italia'],
+        authorId: author.id,
+        authorName: author.name,
+        authorHandle: author.handle,
+        authorRole: author.role,
+        authorVerified: author.verified,
+        authorAvatarUrl: author.avatarUrl,
+        coAuthor: draft.coAuthor,
+        publishedAt: now,
+        readMinutes,
+        upvotes: 1,
+        facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
+        sources: cleanSources,
+        sourceTrustCount: cleanSources.length > 0 ? 1 : 0,
+        sourceFlagCount: 0,
+        poll: validPoll,
+        marketTickers:
+          draft.marketTickers && draft.marketTickers.length > 0
+            ? Array.from(new Set(draft.marketTickers))
+            : undefined,
+        liveUpdates: hasLiveThread
+          ? [
+              {
+                id: `lu-init-${now}`,
+                timestamp: now,
+                headline: 'Prima pubblicazione in diretta',
+                text: draft.summary.trim(),
+              },
+            ]
           : undefined,
-      liveUpdates: hasLiveThread
-        ? [
-            {
-              id: `lu-init-${now}`,
-              timestamp: now,
-              headline: 'Prima pubblicazione in diretta',
-              text: draft.summary.trim(),
-            },
-          ]
-        : undefined,
-      sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
-    };
+        sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
+      };
 
-    setArticles((prev) => [newArticle, ...prev]);
-    setUpvotedIds((prev) => [newArticle.id, ...prev]);
-    return newArticle;
-  }, []);
+      let finalArticle = draftArticle;
+      if (isSupabaseConfigured && activeSupabaseUserId && author.id === activeSupabaseUserId) {
+        const persisted = await insertArticleToSupabase(draftArticle, activeSupabaseUserId);
+        if (persisted) {
+          finalArticle = persisted;
+        }
+      }
+
+      setArticles((prev) => [finalArticle, ...prev.filter((a) => a.id !== finalArticle.id)]);
+      setUpvotedIds((prev) => [finalArticle.id, ...prev]);
+      return finalArticle;
+    },
+    [activeSupabaseUserId]
+  );
 
   const resetDemoEdition = useCallback(() => {
     setArticles(SEED_ARTICLES);

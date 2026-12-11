@@ -34,6 +34,21 @@ interface SharedDossierPayload {
 
 export default function App() {
   const {
+    currentUser,
+    users,
+    isSupabaseSession,
+    hasCompletedOnboarding,
+    login,
+    register,
+    loginDemo,
+    loginWithGoogle,
+    updateCurrentUserProfile,
+    completeOnboarding,
+    logout,
+    resetAuthDemo,
+  } = useAuthStore();
+
+  const {
     articles,
     upvotedIds,
     savedIds,
@@ -53,21 +68,7 @@ export default function App() {
     addLiveUpdate,
     publishArticle,
     resetDemoEdition,
-  } = useArchiveStore();
-
-  const {
-    currentUser,
-    users,
-    hasCompletedOnboarding,
-    login,
-    register,
-    loginDemo,
-    loginWithGoogle,
-    updateCurrentUserProfile,
-    completeOnboarding,
-    logout,
-    resetAuthDemo,
-  } = useAuthStore();
+  } = useArchiveStore({ currentUser, isSupabaseSession });
 
   const {
     preferences,
@@ -253,12 +254,12 @@ export default function App() {
     }
   };
 
-  const handlePublish = (draft: NewArticleDraft) => {
+  const handlePublish = async (draft: NewArticleDraft) => {
     if (!currentUser) {
       openAuthFor('Accedi per pubblicare su Fonte Aperta', 'write');
       return;
     }
-    const created = publishArticle(draft, currentUser);
+    const created = await publishArticle(draft, currentUser);
     setActiveTag('TUTTI');
     setActiveTab('prima-pagina');
     openArticle(created.id);
@@ -443,7 +444,7 @@ export default function App() {
               loginWithGoogle();
               completeOnboarding();
             }}
-            onLogout={logout}
+            onLogout={() => void logout()}
             onRequestWrite={() => navigateToTab('scrivi')}
             onResetDemo={handleResetDemo}
             onGoHome={() => navigateToTab('prima-pagina')}

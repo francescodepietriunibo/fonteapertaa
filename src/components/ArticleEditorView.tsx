@@ -47,7 +47,7 @@ import { UserAvatar } from './UserAvatar';
 interface ArticleEditorViewProps {
   currentUser: UserAccount;
   registeredUsers: UserAccount[];
-  onPublish: (draft: NewArticleDraft) => void;
+  onPublish: (draft: NewArticleDraft) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -145,6 +145,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const [localTags, setLocalTags] = useState<string[]>(['Italia']);
   const [customLocalInput, setCustomLocalInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const sourcesSectionRef = useRef<HTMLElement | null>(null);
@@ -453,8 +454,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     setCustomLocalInput('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (publishing) return;
     setFormError(null);
 
     if (!title.trim()) {
@@ -495,24 +497,31 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           }
         : undefined;
 
-    onPublish({
-      format,
-      isLive: format === 'flash' ? isLive : false,
-      title: title.trim(),
-      summary: summary.trim(),
-      coverImage: coverImage.trim(),
-      coverCaption: coverCaption.trim() || title.trim(),
-      tags: tags.length > 0 ? tags : ['Attualità'],
-      localTags: localTags.length > 0 ? localTags : ['Italia'],
-      facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
-      sources: showSourcesBuilder
-        ? sources.filter((s) => s.label.trim() && s.url.trim())
-        : [],
-      sections: validSections,
-      coAuthor: coAuthor ?? undefined,
-      poll: pollPayload,
-      marketTickers: allSelectedTickers.length > 0 ? allSelectedTickers : undefined,
-    });
+    setPublishing(true);
+    try {
+      await onPublish({
+        format,
+        isLive: format === 'flash' ? isLive : false,
+        title: title.trim(),
+        summary: summary.trim(),
+        coverImage: coverImage.trim(),
+        coverCaption: coverCaption.trim() || title.trim(),
+        tags: tags.length > 0 ? tags : ['Attualità'],
+        localTags: localTags.length > 0 ? localTags : ['Italia'],
+        facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
+        sources: showSourcesBuilder
+          ? sources.filter((s) => s.label.trim() && s.url.trim())
+          : [],
+        sections: validSections,
+        coAuthor: coAuthor ?? undefined,
+        poll: pollPayload,
+        marketTickers: allSelectedTickers.length > 0 ? allSelectedTickers : undefined,
+      });
+    } catch {
+      setFormError('Impossibile completare la pubblicazione. Riprova tra poco.');
+    } finally {
+      setPublishing(false);
+    }
   };
 
   return (
@@ -579,9 +588,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
             <button
               type="submit"
-              className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+              disabled={publishing}
+              className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.97] disabled:opacity-65 disabled:pointer-events-none transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              {isLive ? 'Pubblica live' : 'Pubblica'}
+              {publishing ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Pubblicazione...</span>
+                </>
+              ) : (
+                <span>{isLive ? 'Pubblica live' : 'Pubblica'}</span>
+              )}
             </button>
           </div>
         </div>
@@ -1659,9 +1676,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
         <button
           type="submit"
-          className="min-h-[50px] px-8 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+          disabled={publishing}
+          className="min-h-[50px] px-8 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-65 disabled:pointer-events-none transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
         >
-          {isLive ? 'Pubblica in diretta' : 'Pubblica articolo'}
+          {publishing ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Pubblicazione in corso...</span>
+            </>
+          ) : (
+            <span>{isLive ? 'Pubblica in diretta' : 'Pubblica articolo'}</span>
+          )}
         </button>
       </div>
     </form>

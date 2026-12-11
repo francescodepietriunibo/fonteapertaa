@@ -517,9 +517,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         className="flex items-center gap-2.5 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
                       >
                         <div className="flex items-center -space-x-2 shrink-0">
-                          <span className="w-8 h-8 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
-                            {getInitials(heroItem.article.authorName)}
-                          </span>
+                          {heroItem.article.authorAvatarUrl ? (
+                            <img
+                              src={heroItem.article.authorAvatarUrl}
+                              alt={heroItem.article.authorName}
+                              className="w-8 h-8 rounded-[10px] object-cover ring-2 ring-white dark:ring-[#151515]"
+                            />
+                          ) : (
+                            <span className="w-8 h-8 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
+                              {getInitials(heroItem.article.authorName)}
+                            </span>
+                          )}
                           {heroItem.article.coAuthor && (
                             <span className="w-8 h-8 rounded-[10px] bg-[#BEF264] text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
                               {getInitials(heroItem.article.coAuthor.name)}
@@ -653,9 +661,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         className="flex items-center gap-2 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
                       >
                         <div className="flex items-center -space-x-1.5 shrink-0">
-                          <span className="w-6 h-6 rounded-[8px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
-                            {getInitials(article.authorName)}
-                          </span>
+                          {article.authorAvatarUrl ? (
+                            <img
+                              src={article.authorAvatarUrl}
+                              alt={article.authorName}
+                              className="w-6 h-6 rounded-[8px] object-cover ring-1 ring-white dark:ring-[#151515]"
+                            />
+                          ) : (
+                            <span className="w-6 h-6 rounded-[8px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
+                              {getInitials(article.authorName)}
+                            </span>
+                          )}
                           {article.coAuthor && (
                             <span className="w-6 h-6 rounded-[8px] bg-[#BEF264] text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
                               {getInitials(article.coAuthor.name)}

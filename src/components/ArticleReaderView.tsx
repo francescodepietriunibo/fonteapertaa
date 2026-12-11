@@ -248,9 +248,17 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                 onClick={() => onOpenAuthor(article.authorId)}
                 className="flex items-center gap-2.5 text-left group/author cursor-pointer min-w-0"
               >
-                <span className="w-10 h-10 rounded-[12px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center shrink-0">
-                  {getInitials(article.authorName)}
-                </span>
+                {article.authorAvatarUrl ? (
+                  <img
+                    src={article.authorAvatarUrl}
+                    alt={article.authorName}
+                    className="w-10 h-10 rounded-[12px] object-cover shrink-0"
+                  />
+                ) : (
+                  <span className="w-10 h-10 rounded-[12px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center shrink-0">
+                    {getInitials(article.authorName)}
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 max-w-full">
                     <span className="truncate">{article.authorName}</span>

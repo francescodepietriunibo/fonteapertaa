@@ -114,6 +114,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         role: fromArticle.authorRole,
         verified: Boolean(fromArticle.authorVerified),
         baseFollowers: 120,
+        avatarUrl: fromArticle.authorAvatarUrl,
       };
     }
 

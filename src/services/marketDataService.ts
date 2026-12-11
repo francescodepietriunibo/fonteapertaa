@@ -83,6 +83,7 @@ export const MARKET_CATALOG: MarketAsset[] = [
     sparkline: [1.0871, 1.0865, 1.0868, 1.0854, 1.0849, 1.0852, 1.0846, 1.0842],
     aliases: ['euro dollaro', 'eur/usd', 'cambio euro', 'valuta', 'forex'],
     twelveDataSymbol: 'EUR/USD',
+    finnhubSymbol: 'OANDA:EUR_USD',
   },
   {
     code: 'BTPBUND',
@@ -116,6 +117,7 @@ export const MARKET_CATALOG: MarketAsset[] = [
     sparkline: [2714, 2720, 2718, 2726, 2731, 2729, 2736, 2742],
     aliases: ['oro', 'gold', 'xau', 'metalli preziosi'],
     twelveDataSymbol: 'XAU/USD',
+    finnhubSymbol: 'OANDA:XAU_USD',
   },
   {
     code: 'BTC',
@@ -133,6 +135,7 @@ export const MARKET_CATALOG: MarketAsset[] = [
     sparkline: [91800, 92450, 92100, 93020, 93400, 93180, 93900, 94280],
     aliases: ['bitcoin', 'btc', 'crypto', 'criptovalute'],
     twelveDataSymbol: 'BTC/USD',
+    finnhubSymbol: 'BINANCE:BTCUSDT',
   },
 
   // Borsa Italiana Blue Chips (FTSE MIB)
@@ -489,22 +492,52 @@ export function formatItalianPercent(changePercent: number): string {
   return `${sign}${formatter.format(changePercent)}%`;
 }
 
-// In-memory cache for fetched quotes so navigating between cards/articles stays instant
+// In-memory cache & quota cooldown so navigating stays instant and quota limits fall back gracefully
 const quoteCache = new Map<string, MarketQuote>();
 const CACHE_TTL_MS = 120_000;
+const QUOTA_COOLDOWN_MS = 5 * 60_000;
+let quotaCooldownUntil = 0;
+
+export function isFinanceApiConfigured(): boolean {
+  return Boolean((import.meta.env.VITE_FINANCE_API_KEY as string | undefined)?.trim());
+}
+
+function triggerQuotaCooldown(): void {
+  quotaCooldownUntil = Date.now() + QUOTA_COOLDOWN_MS;
+}
+
+async function fetchWithTimeout(url: string, timeoutMs = 6000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 async function fetchLiveAssetQuote(
   asset: MarketAsset,
   apiKey: string,
   provider: string
 ): Promise<MarketQuote | null> {
+  if (Date.now() < quotaCooldownUntil) return null;
+
   try {
     if (provider === 'finnhub' && asset.finnhubSymbol) {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(asset.finnhubSymbol)}&token=${encodeURIComponent(apiKey)}`
       );
+      if (res.status === 429) {
+        triggerQuotaCooldown();
+        return null;
+      }
       if (!res.ok) return null;
-      const data = (await res.json()) as { c?: number; dp?: number };
+      const data = (await res.json()) as { c?: number; dp?: number; error?: string };
+      if (data.error) {
+        if (/limit|quota|429/i.test(data.error)) triggerQuotaCooldown();
+        return null;
+      }
       if (typeof data.c === 'number' && data.c > 0 && typeof data.dp === 'number') {
         const spark = [...asset.sparkline.slice(0, -1), data.c];
         return {
@@ -521,12 +554,27 @@ async function fetchLiveAssetQuote(
 
     // Default: Twelve Data
     if (asset.twelveDataSymbol) {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(asset.twelveDataSymbol)}&apikey=${encodeURIComponent(apiKey)}`
       );
+      if (res.status === 429) {
+        triggerQuotaCooldown();
+        return null;
+      }
       if (!res.ok) return null;
-      const data = (await res.json()) as { close?: string; percent_change?: string; status?: string };
-      if (data.status === 'error') return null;
+      const data = (await res.json()) as {
+        close?: string;
+        percent_change?: string;
+        status?: string;
+        code?: number;
+        message?: string;
+      };
+      if (data.status === 'error') {
+        if (data.code === 429 || (data.message && /credit|limit|quota/i.test(data.message))) {
+          triggerQuotaCooldown();
+        }
+        return null;
+      }
       const price = Number(data.close);
       const pct = Number(data.percent_change);
       if (Number.isFinite(price) && price > 0 && Number.isFinite(pct)) {

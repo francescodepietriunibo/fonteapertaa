@@ -9,7 +9,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { RegisterInput, UpdateProfilePatch } from '../hooks/useAuthStore';
+import { AuthActionResult, RegisterInput, UpdateProfilePatch } from '../hooks/useAuthStore';
 import {
   AVATAR_GRADIENT_PRESETS,
   LOCAL_TAGS,
@@ -28,10 +28,8 @@ interface WelcomeOnboardingModalProps {
   onLogin: (
     emailOrHandle: string,
     password: string
-  ) => { ok: true; user: UserAccount } | { ok: false; error: string };
-  onRegister: (
-    input: RegisterInput
-  ) => { ok: true; user: UserAccount } | { ok: false; error: string };
+  ) => Promise<AuthActionResult> | AuthActionResult;
+  onRegister: (input: RegisterInput) => Promise<AuthActionResult> | AuthActionResult;
   onUpdateProfile: (patch: UpdateProfilePatch) => void;
   onSetHomeLocation: (location: string | null) => void;
   onToggleTopic: (topic: string) => void;
@@ -91,6 +89,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // Step 2 profile customization state
   const [bioRole, setBioRole] = useState('Lettore e cronista urbano');
@@ -114,34 +113,40 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
     setStep(2);
   };
 
-  const handleStep1Submit = (e: React.FormEvent) => {
+  const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
+    setSubmitting(true);
 
-    if (authMode === 'login') {
-      const res = onLogin(email, password);
+    try {
+      if (authMode === 'login') {
+        const res = await onLogin(email, password);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        hydrateStep2FromUser(res.user);
+        setStep(2);
+        return;
+      }
+
+      const res = await onRegister({
+        name,
+        handle,
+        role: 'Lettore e cronista urbano',
+        email,
+        password,
+      });
       if (!res.ok) {
         setError(res.error);
         return;
       }
       hydrateStep2FromUser(res.user);
       setStep(2);
-      return;
+    } finally {
+      setSubmitting(false);
     }
-
-    const res = onRegister({
-      name,
-      handle,
-      role: 'Lettore e cronista urbano',
-      email,
-      password,
-    });
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    hydrateStep2FromUser(res.user);
-    setStep(2);
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -307,10 +312,20 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={submitting}
+                  className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-65 disabled:pointer-events-none transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>{authMode === 'register' ? 'Crea account e continua' : 'Accedi'}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{authMode === 'register' ? 'Creazione account...' : 'Accesso in corso...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{authMode === 'register' ? 'Crea account e continua' : 'Accedi'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </form>
 
