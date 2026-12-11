@@ -16,10 +16,18 @@ import {
   Radio,
   Search,
   Trash2,
+  TrendingUp,
   UserPlus,
   X,
 } from 'lucide-react';
 import { SEED_AUTHORS } from '../data/seedArticles';
+import {
+  extractTickersFromText,
+  formatItalianPercent,
+  formatItalianQuote,
+  resolveMarketAsset,
+  searchMarketCatalog,
+} from '../services/marketDataService';
 import {
   ArticleFormat,
   ArticleSection,
@@ -119,6 +127,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     { id: makeId('opt'), label: '' },
   ]);
 
+  const [showMarketPicker, setShowMarketPicker] = useState(false);
+  const [marketQuery, setMarketQuery] = useState('');
+  const [attachedTickers, setAttachedTickers] = useState<string[]>([]);
+
   const [sections, setSections] = useState<ArticleSection[]>([
     {
       id: makeId('sec'),
@@ -137,6 +149,26 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const sourcesSectionRef = useRef<HTMLElement | null>(null);
   const pollSectionRef = useRef<HTMLElement | null>(null);
+  const marketSectionRef = useRef<HTMLElement | null>(null);
+
+  const detectedInlineTickers = useMemo(() => {
+    const combined = [
+      summary,
+      ...sections.map((s) => `${s.heading ?? ''} ${s.content}`),
+    ].join(' ');
+    return extractTickersFromText(combined);
+  }, [summary, sections]);
+
+  const allSelectedTickers = useMemo(() => {
+    const merged = new Set<string>(attachedTickers);
+    detectedInlineTickers.forEach((code) => merged.add(code));
+    return Array.from(merged);
+  }, [attachedTickers, detectedInlineTickers]);
+
+  const marketSearchResults = useMemo(
+    () => searchMarketCatalog(marketQuery),
+    [marketQuery]
+  );
 
   const availableCoAuthors = useMemo<CoAuthorInfo[]>(() => {
     const map = new Map<string, CoAuthorInfo>();
@@ -328,6 +360,34 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     setPollOptions((prev) => prev.filter((opt) => opt.id !== id));
   };
 
+  const handleToolbarToggleMarket = () => {
+    const next = !showMarketPicker;
+    setShowMarketPicker(next);
+    if (next) {
+      window.setTimeout(() => {
+        marketSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+  };
+
+  const toggleAttachedTicker = (code: string) => {
+    setAttachedTickers((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
+  };
+
+  const insertTickerIntoDraft = (code: string) => {
+    setAttachedTickers((prev) => (prev.includes(code) ? prev : [...prev, code]));
+    setSections((prev) => {
+      if (prev.length === 0) return prev;
+      return prev.map((sec, idx) => {
+        if (idx !== prev.length - 1) return sec;
+        const spacer = sec.content && !sec.content.endsWith(' ') ? ' ' : '';
+        return { ...sec, content: `${sec.content}${spacer}$${code} ` };
+      });
+    });
+  };
+
   const updateSection = (id: string, patch: Partial<ArticleSection>) => {
     setSections((prev) => prev.map((sec) => (sec.id === id ? { ...sec, ...patch } : sec)));
   };
@@ -451,6 +511,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       sections: validSections,
       coAuthor: coAuthor ?? undefined,
       poll: pollPayload,
+      marketTickers: allSelectedTickers.length > 0 ? allSelectedTickers : undefined,
     });
   };
 
@@ -1059,8 +1120,187 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </span>
             <span>Sondaggio</span>
           </button>
+
+          <button
+            type="button"
+            onClick={handleToolbarToggleMarket}
+            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
+              showMarketPicker || allSelectedTickers.length > 0
+                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6]'
+            }`}
+          >
+            <span
+              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
+                showMarketPicker || allSelectedTickers.length > 0
+                  ? 'bg-[#111111] text-[#BEF264]'
+                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" strokeWidth={2.25} />
+            </span>
+            <span>+ Titolo / Borsa</span>
+            {allSelectedTickers.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#111111]/12 text-[10.5px] font-bold tabular-nums-clean">
+                {allSelectedTickers.length}
+              </span>
+            )}
+          </button>
         </div>
+
+        {/* Attached & Inline-Detected Market Ticker Chips */}
+        {allSelectedTickers.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {allSelectedTickers.map((code) => {
+              const asset = resolveMarketAsset(code);
+              if (!asset) return null;
+              const isManuallyAttached = attachedTickers.includes(code);
+              const isInline = detectedInlineTickers.includes(code);
+              const isPos = asset.changePercent >= 0;
+              return (
+                <span
+                  key={`selected-ticker-${code}`}
+                  className="inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]"
+                >
+                  <span className="font-bold">{asset.shortName}</span>
+                  <span className="text-[11px] opacity-65">{asset.exchangeSymbol}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums-clean ${
+                      isPos
+                        ? 'bg-[#BEF264] text-[#111111]'
+                        : 'bg-[#FB7185]/20 text-[#BE123C] dark:text-[#FB7185]'
+                    }`}
+                  >
+                    {formatItalianPercent(asset.changePercent)}
+                  </span>
+                  {isInline && !isManuallyAttached ? (
+                    <span className="text-[10px] opacity-60 pr-0.5">nel testo</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleAttachedTicker(code)}
+                      aria-label={`Rimuovi titolo ${asset.name}`}
+                      className="w-4 h-4 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center hover:text-[#EF4444] cursor-pointer"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
+
+      {/* Collapsible Searchable "+ Titolo / Borsa" Market Ticker Picker */}
+      {showMarketPicker && (
+        <section
+          ref={marketSectionRef}
+          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
+                <span>Cita Titoli, Indici &amp; Mercati</span>
+              </h2>
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                Cerca per nome azienda o indice (es. Leonardo, Intesa, Eni, Ferrari, FTSE MIB, Apple) oppure digita <code className="font-semibold">$LDO</code> nel testo.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMarketPicker(false)}
+              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer shrink-0"
+            >
+              Chiudi
+            </button>
+          </div>
+
+          <div className="relative flex items-center rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10">
+            <Search className="w-4 h-4 text-[#666666] ml-3 shrink-0" />
+            <input
+              type="text"
+              value={marketQuery}
+              onChange={(e) => setMarketQuery(e.target.value)}
+              placeholder="Cerca Leonardo, Intesa, Eni, Ferrari, FTSE MIB, Apple, Bitcoin..."
+              aria-label="Cerca titolo azionario o indice di borsa"
+              className="w-full min-h-[42px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
+            />
+            {marketQuery && (
+              <button
+                type="button"
+                onClick={() => setMarketQuery('')}
+                aria-label="Cancella ricerca titoli"
+                className="mr-2.5 w-6 h-6 rounded-full bg-black/8 dark:bg-white/12 flex items-center justify-center text-[#666666] dark:text-[#F5F5F5] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5">
+            {marketSearchResults.length === 0 ? (
+              <p className="col-span-full text-xs text-[#666666] dark:text-[#9A9A9A] py-3 text-center">
+                Nessun titolo trovato per «{marketQuery}».
+              </p>
+            ) : (
+              marketSearchResults.map((asset) => {
+                const isSelected = allSelectedTickers.includes(asset.code);
+                const isPos = asset.changePercent >= 0;
+                return (
+                  <div
+                    key={asset.code}
+                    className={`rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 ${
+                      isSelected
+                        ? 'bg-[#BEF264]/28 dark:bg-[#BEF264]/12 border-[#84CC16]/45'
+                        : 'bg-black/[0.03] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleAttachedTicker(asset.code)}
+                      className="min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-[#111111] dark:text-[#F5F5F5] truncate">
+                          {asset.name}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                        <span className="font-semibold text-[#111111]/80 dark:text-[#F5F5F5]/80">
+                          {asset.exchangeSymbol} · ${asset.code}
+                        </span>
+                        <span>· {formatItalianQuote(asset)}</span>
+                        <span
+                          className={`font-bold ${
+                            isPos
+                              ? 'text-[#4D7C0F] dark:text-[#BEF264]'
+                              : 'text-[#BE123C] dark:text-[#FB7185]'
+                          }`}
+                        >
+                          {formatItalianPercent(asset.changePercent)}
+                        </span>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => insertTickerIntoDraft(asset.code)}
+                        title={`Inserisci $${asset.code} nel testo`}
+                        className="px-2 py-1 rounded-lg bg-black/6 dark:bg-white/10 hover:bg-[#BEF264] hover:text-[#111111] text-[10.5px] font-bold text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
+                      >
+                        +${asset.code}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Collapsible "Fonti & Documenti Primari" Builder */}
       {showSourcesBuilder && (

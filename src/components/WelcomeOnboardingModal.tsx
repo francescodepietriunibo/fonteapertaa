@@ -235,7 +235,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                     : 'Bentornato su Fonte Aperta'}
                 </h2>
                 <p className="text-sm text-[#666666] dark:text-[#9A9A9A] leading-relaxed">
-                  Informazione libera, zero pubblicità e zero paywall. Crea il tuo account gratuito per seguire autori, proporre Note di Contesto e pubblicare.
+                  Informazione libera, zero pubblicità e zero paywall. Crea il tuo account gratuito per seguire autori, verificare le fonti primarie e pubblicare.
                 </p>
               </div>
 

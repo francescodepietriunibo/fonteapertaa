@@ -117,23 +117,8 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
       };
     }
 
-    // Also inspect community context notes in case a reader-contributor is clicked
-    for (const art of articles) {
-      const note = art.contextNotes.find((n) => n.authorId === authorId);
-      if (note) {
-        return {
-          id: note.authorId,
-          name: note.authorName,
-          handle: note.authorHandle,
-          role: note.authorRole,
-          verified: Boolean(note.authorVerified),
-          baseFollowers: 28,
-        };
-      }
-    }
-
     return null;
-  }, [authorId, users, authoredArticles, articles]);
+  }, [authorId, users, authoredArticles]);
 
   const expertiseBadges = useMemo(() => {
     if (!authorId) return [];
@@ -358,7 +343,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
 
             {authoredArticles.length === 0 ? (
               <p className="text-sm text-[#666666] dark:text-[#9A9A9A] rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] p-4">
-                Questo lettore contribuisce con Note di Contesto e verifiche della community, ma non ha ancora pubblicato articoli firmati.
+                Questo membro della community non ha ancora pubblicato articoli firmati su Fonte Aperta.
               </p>
             ) : (
               <div className="divide-y divide-black/5 dark:divide-white/10 rounded-2xl border border-black/5 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] overflow-hidden">

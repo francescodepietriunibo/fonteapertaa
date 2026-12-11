@@ -114,6 +114,7 @@ export const SEED_ARTICLES: Article[] = [
     ],
     sourceTrustCount: 48,
     sourceFlagCount: 1,
+    marketTickers: ['LDO', 'NVDA', 'FTSEMIB'],
     poll: {
       question: 'Quale settore pubblico dovrebbe avere priorità sulla nuova rete quantistica?',
       options: [
@@ -127,46 +128,19 @@ export const SEED_ARTICLES: Article[] = [
         id: 'sec-q1',
         heading: 'Una rete invisibile sotto le autostrade digitali',
         content:
-          'A prima vista, i cavi che corrono nei cavidotti tra il Piemonte e il Friuli Venezia Giulia non hanno nulla di diverso dalla comune fibra ottica che alimenta il traffico domestico. Eppure, dentro quei fasci di vetro trasparente viaggiano impulsi di singoli fotoni calibrati per rilevare all’istante qualunque tentativo di intercettazione.\n\nL’infrastruttura, coordinata dagli istituti di metrologia e dalle università del Nord Italia, ha superato nei giorni scorsi i primi test continui di stabilità su scala interregionale, aprendo la strada al collegamento transfrontaliero con Slovenia e Austria.',
+          'A prima vista, i cavi che corrono nei cavidotti tra il Piemonte e il Friuli Venezia Giulia non hanno nulla di diverso dalla comune fibra ottica che alimenta il traffico domestico. Eppure, dentro quei fasci di vetro trasparente viaggiano impulsi di singoli fotoni calibrati per rilevare all’istante qualunque tentativo di intercettazione.\n\nL’infrastruttura, coordinata dagli istituti di metrologia e dalle università del Nord Italia con il coinvolgimento della filiera industriale aerospaziale e cyber guidata in Borsa da $LDO, ha superato nei giorni scorsi i primi test continui di stabilità su scala interregionale, aprendo la strada al collegamento transfrontaliero con Slovenia e Austria.',
       },
       {
         id: 'sec-q2',
         heading: 'Perché banche e sanità guardano già al post-quantistico',
         content:
-          'Il timore degli ingegneri della sicurezza non riguarda soltanto il futuro arrivo di computer quantistici in grado di forzare gli attuali algoritmi di cifratura, ma la pratica già diffusa dello "harvest now, decrypt later": archiviare oggi dati sensibili criptati per decifrarli tra cinque o dieci anni.\n\nCartelle cliniche, brevetti industriali e flussi interbancari richiedono una protezione durevole. Secondo i tecnici intervistati a Torino, i costi di integrazione si sono ridotti di oltre il 40% in tre anni grazie a ricevitori integrati su chip al silicio.',
+          'Il timore degli ingegneri della sicurezza non riguarda soltanto il futuro arrivo di computer quantistici in grado di forzare gli attuali algoritmi di cifratura, ma la pratica già diffusa dello "harvest now, decrypt later": archiviare oggi dati sensibili criptati per decifrarli tra cinque o dieci anni.\n\nCartelle cliniche, brevetti industriali e flussi interbancari richiedono una protezione durevole. Secondo i tecnici intervistati a Torino, i costi di integrazione si sono ridotti di oltre il 40% in tre anni grazie a ricevitori integrati su chip al silicio e acceleratori hardware sul modello della filiera di $NVDA.',
       },
       {
         id: 'sec-q3',
         heading: 'La sfida della standardizzazione europea',
         content:
           'Il nodo decisivo per i prossimi mesi sarà l’interoperabilità fra sistemi prodotti da consorzi diversi. Il polo di Trieste sta lavorando ai protocolli di ponte satellitare per collegare le isole e il Mezzogiorno alla dorsale terrestre, trasformando un progetto di ricerca di nicchia in un’infrastruttura civile aperta.',
-      },
-    ],
-    contextNotes: [
-      {
-        id: 'cn-q1',
-        authorId: 'user-reader-1',
-        authorName: 'Federico Neri',
-        authorHandle: '@f_neri',
-        authorRole: 'Ingegnere delle telecomunicazioni',
-        authorVerified: true,
-        createdAt: NOW - 52 * MIN,
-        sectionRef: 'Una rete invisibile sotto le autostrade digitali',
-        sourceUrl: 'https://www.inrim.it',
-        text: 'Precisazione tecnica: la tratta oltre i 150 km utilizza ancora nodi intermedi fidati ("trusted nodes") perché i ripetitori quantistici puri sono attualmente in fase sperimentale di laboratorio.',
-        helpfulCount: 5,
-      },
-      {
-        id: 'cn-q2',
-        authorId: 'author-sofia-rinaldi',
-        authorName: 'Sofia Rinaldi',
-        authorHandle: '@s_rinaldi',
-        authorRole: 'Reporter ambientale',
-        authorVerified: true,
-        createdAt: NOW - 28 * MIN,
-        sectionRef: 'La sfida della standardizzazione europea',
-        text: 'Anche il consorzio GARR ha confermato l’integrazione dei nodi universitari di Bari e Catania nel secondo lotto previsto per il 2027.',
-        helpfulCount: 2,
       },
     ],
   },
@@ -252,18 +226,6 @@ export const SEED_ARTICLES: Article[] = [
           'È tornata attiva da pochi minuti la circolazione ferroviaria lungo il passante di Milano dopo lo stop tecnico registrato questa mattina alle 7:45 a causa di un’anomalia ai sistemi di segnalamento tra le fermate sotterranee di Porta Garibaldi e Repubblica.\n\nLe squadre tecniche di RFI hanno completato il ripristino dell’apparato centrale, consentendo la riapertura progressiva di entrambi i binari. Trenord segnala tuttavia ripercussioni residue sulla regolarità delle linee suburbane con attese tra i 15 e i 20 minuti fino al completo smaltimento delle code di convogli.',
       },
     ],
-    contextNotes: [
-      {
-        id: 'cn-m1',
-        authorId: 'user-reader-2',
-        authorName: 'Martina Villa',
-        authorHandle: '@m_villa',
-        authorRole: 'Pendolare · Linea S5',
-        createdAt: NOW - 5 * MIN,
-        text: 'Utile sapere che i biglietti ferroviari Trenord sono stati validati in deroga anche sulle tratte urbane ATM M2 e M3 fino alle 11:30 secondo la nota del gestore.',
-        helpfulCount: 4,
-      },
-    ],
   },
   {
     id: 'bce-tassi-invariati-inflazione-eurozona',
@@ -299,38 +261,26 @@ export const SEED_ARTICLES: Article[] = [
     ],
     sourceTrustCount: 39,
     sourceFlagCount: 0,
+    marketTickers: ['FTSEMIB', 'BTPBUND', 'EURUSD', 'ISP', 'UCG'],
     liveUpdates: [
       {
         id: 'lu-b2',
         timestamp: NOW - 24 * MIN,
         headline: 'Conferenza stampa: nessuna traiettoria predefinita sui prossimi tagli',
-        text: 'Il Consiglio direttivo ribadisce l’approccio riunione per riunione, osservando la moderazione dei prezzi nei servizi.',
+        text: 'Il Consiglio direttivo ribadisce l’approccio riunione per riunione, osservando la moderazione dei prezzi nei servizi. Stabile il cambio $EURUSD dopo le parole di Francoforte.',
       },
       {
         id: 'lu-b1',
         timestamp: NOW - 55 * MIN,
         headline: 'Pubblicato il comunicato ufficiale da Francoforte',
-        text: 'Confermati tutti e tre i tassi di riferimento. Piazza Affari apre in rialzo dello 0,4%.',
+        text: 'Confermati tutti e tre i tassi di riferimento. Bene $FTSEMIB con acquisti sui titoli bancari come $ISP e $UCG.',
       },
     ],
     sections: [
       {
         id: 'sec-b1',
         content:
-          'Come atteso dalla maggioranza degli analisti, il Consiglio direttivo della Banca Centrale Europea riunito a Francoforte ha deciso di mantenere invariati i tre tassi di interesse di riferimento. Nel comunicato ufficiale si sottolinea come la dinamica dei prezzi nei servizi stia gradualmente rallentando, pur restando monitorata l’evoluzione dei salari.\n\nPer famiglie e imprese italiane la pausa conferma una fase di maggiore prevedibilità sul costo dei mutui a tasso variabile e dei finanziamenti aziendali, in attesa delle nuove proiezioni macroeconomiche di primavera.',
-      },
-    ],
-    contextNotes: [
-      {
-        id: 'cn-b1',
-        authorId: 'author-elena-marchetti',
-        authorName: 'Elena Marchetti',
-        authorHandle: '@e_marchetti',
-        authorRole: 'Giornalista scientifica',
-        authorVerified: true,
-        createdAt: NOW - 15 * MIN,
-        text: 'Secondo i dati ABI diffusi a Roma questa mattina, il tasso medio sui nuovi mutui casa in Italia è già sceso di 45 punti base rispetto allo stesso periodo dell’anno scorso.',
-        helpfulCount: 2,
+          'Come atteso dalla maggioranza degli analisti, il Consiglio direttivo della Banca Centrale Europea riunito a Francoforte ha deciso di mantenere invariati i tre tassi di interesse di riferimento. Nel comunicato ufficiale si sottolinea come la dinamica dei prezzi nei servizi stia gradualmente rallentando, pur restando monitorata l’evoluzione dei salari.\n\nA Piazza Affari la reazione è improntata alla cautela positiva: l’indice $FTSEMIB consolida i guadagni sostenuto dal comparto bancario, con $ISP e $UCG in progresso mentre il differenziale $BTPBUND resta sotto controllo e il cambio $EURUSD oscilla in un corridoio ristretto.\n\nPer famiglie e imprese italiane la pausa conferma una fase di maggiore prevedibilità sul costo dei mutui a tasso variabile e dei finanziamenti aziendali, in attesa delle nuove proiezioni macroeconomiche di primavera.',
       },
     ],
   },
@@ -395,20 +345,6 @@ export const SEED_ARTICLES: Article[] = [
           'I margini sul singolo libro restano contenuti, ma il modello economico è cambiato: abbonamenti mensili a sorpresa curati dal libraio, rassegne con traduttori, laboratori serali e collaborazioni con le biblioteche civiche trasformano il negozio in presidio culturale stabile.',
       },
     ],
-    contextNotes: [
-      {
-        id: 'cn-l1',
-        authorId: 'user-demo-giulia',
-        authorName: 'Giulia Ferretti',
-        authorHandle: '@g_ferretti',
-        authorRole: 'Giornalista indipendente',
-        authorVerified: true,
-        createdAt: NOW - 3 * HOUR,
-        sectionRef: 'La comunità come antidoto alla fragilità economica',
-        text: 'Il credito d’imposta per le librerie indipendenti ("Tax Credit Librerie") è stato rifinanziato anche per il 2026 con priorità per i comuni sotto i 50.000 abitanti.',
-        helpfulCount: 3,
-      },
-    ],
   },
   {
     id: 'coppa-del-mondo-val-gardena-saslong',
@@ -459,7 +395,6 @@ export const SEED_ARTICLES: Article[] = [
           'Tutto pronto sulla Saslong per uno degli appuntamenti più attesi della stagione invernale di Coppa del Mondo. Le basse temperature notturne hanno consolidato il manto nevoso soprattutto nel tratto centrale delle celebri Gobbe del Cammello e nel muro del Sochers, promettendo velocità di punta superiori ai 130 km/h.\n\nLa squadra italiana arriva al cancelletto con ottime indicazioni raccolte nelle prove cronometrate e una preparazione specifica sui tratti di scorrimento finale verso il parterre di Santa Cristina.',
       },
     ],
-    contextNotes: [],
   },
   {
     id: 'ghiacciai-alpini-2026-monitoraggio',
@@ -514,6 +449,5 @@ export const SEED_ARTICLES: Article[] = [
           'La vera novità del programma è la pubblicazione aperta dei flussi di misura: consorzi irrigui, gestori idroelettrici e amministrazioni comunali possono integrare in anticipo le stime di rilascio idrico nella pianificazione della stagione agricola, riducendo gli sprechi nei periodi di magra.',
       },
     ],
-    contextNotes: [],
   },
 ];

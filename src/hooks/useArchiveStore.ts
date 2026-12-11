@@ -14,7 +14,6 @@ const ARTICLES_KEY = 'fonte_aperta_edition_v3';
 const UPVOTED_KEY = 'fonte_aperta_upvotes_v3';
 const SAVED_KEY = 'fonte_aperta_bookmarks_v3';
 const SOURCE_VOTES_KEY = 'fonte_aperta_source_votes_v3';
-const NOTE_VOTES_KEY = 'fonte_aperta_note_votes_v3';
 const POLL_VOTES_KEY = 'fonte_aperta_poll_votes_v1';
 const DOSSIERS_KEY = 'fonte_aperta_dossiers_v1';
 const READ_HISTORY_KEY = 'fonte_aperta_read_history_v1';
@@ -90,6 +89,7 @@ function hydrateStoredArticles(stored: Article[]): Article[] {
       ...item,
       coAuthor: item.coAuthor ?? seed.coAuthor,
       poll: item.poll ?? seed.poll,
+      marketTickers: item.marketTickers ?? seed.marketTickers,
     };
   });
 }
@@ -112,10 +112,6 @@ export function useArchiveStore() {
 
   const [sourceVotes, setSourceVotes] = useState<Record<string, SourceVote>>(() =>
     readStorage<Record<string, SourceVote>>(SOURCE_VOTES_KEY, {})
-  );
-
-  const [votedNoteIds, setVotedNoteIds] = useState<string[]>(() =>
-    readStorage<string[]>(NOTE_VOTES_KEY, [])
   );
 
   const [pollVotes, setPollVotes] = useState<Record<string, string>>(() =>
@@ -168,14 +164,6 @@ export function useArchiveStore() {
       // Ignore
     }
   }, [sourceVotes]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(NOTE_VOTES_KEY, JSON.stringify(votedNoteIds));
-    } catch {
-      // Ignore
-    }
-  }, [votedNoteIds]);
 
   useEffect(() => {
     try {
@@ -373,67 +361,6 @@ export function useArchiveStore() {
     []
   );
 
-  const addContextNote = useCallback(
-    (
-      articleId: string,
-      author: UserAccount,
-      text: string,
-      sectionRef?: string,
-      sourceUrl?: string
-    ) => {
-      const cleanText = text.trim();
-      if (!cleanText) return;
-
-      const newNote = {
-        id: `cn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        authorId: author.id,
-        authorName: author.name,
-        authorHandle: author.handle,
-        authorRole: author.role,
-        authorVerified: author.verified,
-        createdAt: Date.now(),
-        sectionRef: sectionRef?.trim() || undefined,
-        sourceUrl: sourceUrl?.trim() || undefined,
-        text: cleanText,
-        helpfulCount: 1,
-      };
-
-      setArticles((prev) =>
-        prev.map((item) =>
-          item.id === articleId
-            ? { ...item, contextNotes: [newNote, ...item.contextNotes] }
-            : item
-        )
-      );
-      setVotedNoteIds((prev) => [newNote.id, ...prev]);
-    },
-    []
-  );
-
-  const toggleNoteHelpful = useCallback((articleId: string, noteId: string) => {
-    setVotedNoteIds((prev) => {
-      const already = prev.includes(noteId);
-      setArticles((current) =>
-        current.map((article) =>
-          article.id === articleId
-            ? {
-                ...article,
-                contextNotes: article.contextNotes.map((note) =>
-                  note.id === noteId
-                    ? {
-                        ...note,
-                        helpfulCount: Math.max(0, note.helpfulCount + (already ? -1 : 1)),
-                      }
-                    : note
-                ),
-              }
-            : article
-        )
-      );
-      return already ? prev.filter((id) => id !== noteId) : [...prev, noteId];
-    });
-  }, []);
-
   const publishArticle = useCallback((draft: NewArticleDraft, author: UserAccount): Article => {
     const slugBase = draft.title
       .toLowerCase()
@@ -487,6 +414,10 @@ export function useArchiveStore() {
       sourceTrustCount: cleanSources.length > 0 ? 1 : 0,
       sourceFlagCount: 0,
       poll: validPoll,
+      marketTickers:
+        draft.marketTickers && draft.marketTickers.length > 0
+          ? Array.from(new Set(draft.marketTickers))
+          : undefined,
       liveUpdates: hasLiveThread
         ? [
             {
@@ -498,7 +429,6 @@ export function useArchiveStore() {
           ]
         : undefined,
       sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
-      contextNotes: [],
     };
 
     setArticles((prev) => [newArticle, ...prev]);
@@ -511,7 +441,6 @@ export function useArchiveStore() {
     setUpvotedIds([]);
     setSavedIds(DEFAULT_SAVED_IDS);
     setSourceVotes({});
-    setVotedNoteIds([]);
     setPollVotes({});
     setDossiers(DEFAULT_DOSSIERS);
     setReadHistory(DEFAULT_READ_HISTORY);
@@ -521,7 +450,6 @@ export function useArchiveStore() {
       window.localStorage.setItem(UPVOTED_KEY, JSON.stringify([]));
       window.localStorage.setItem(SAVED_KEY, JSON.stringify(DEFAULT_SAVED_IDS));
       window.localStorage.setItem(SOURCE_VOTES_KEY, JSON.stringify({}));
-      window.localStorage.setItem(NOTE_VOTES_KEY, JSON.stringify([]));
       window.localStorage.setItem(POLL_VOTES_KEY, JSON.stringify({}));
       window.localStorage.setItem(DOSSIERS_KEY, JSON.stringify(DEFAULT_DOSSIERS));
       window.localStorage.setItem(READ_HISTORY_KEY, JSON.stringify(DEFAULT_READ_HISTORY));
@@ -535,7 +463,6 @@ export function useArchiveStore() {
     upvotedIds,
     savedIds,
     sourceVotes,
-    votedNoteIds,
     pollVotes,
     dossiers,
     readHistory,
@@ -549,8 +476,6 @@ export function useArchiveStore() {
     voteSourceVerification,
     voteCivicPoll,
     addLiveUpdate,
-    addContextNote,
-    toggleNoteHelpful,
     publishArticle,
     resetDemoEdition,
   };

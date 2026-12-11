@@ -27,20 +27,6 @@ export interface ArticleSection {
   imageCaption?: string;
 }
 
-export interface ContextNote {
-  id: string;
-  authorId: string;
-  authorName: string;
-  authorHandle: string;
-  authorRole: string;
-  authorVerified?: boolean;
-  createdAt: number;
-  sectionRef?: string;
-  sourceUrl?: string;
-  text: string;
-  helpfulCount: number;
-}
-
 export interface CivicPollOption {
   id: string;
   label: string;
@@ -101,8 +87,8 @@ export interface Article {
   sourceFlagCount: number;
   liveUpdates?: LiveUpdate[];
   poll?: CivicPoll;
+  marketTickers?: string[];
   sections: ArticleSection[];
-  contextNotes: ContextNote[];
 }
 
 export interface NewArticleDraft {
@@ -118,6 +104,7 @@ export interface NewArticleDraft {
   facts: FactRow[];
   sources: PrimarySource[];
   poll?: CivicPoll;
+  marketTickers?: string[];
   sections: ArticleSection[];
 }
 

@@ -7,19 +7,14 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
-  ChevronDown,
   Clock,
   ExternalLink,
   FileText,
   Heart,
-  Link2,
-  Lock,
   MapPin,
   Plus,
   Radio,
   Share2,
-  ShieldCheck,
-  ThumbsUp,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -32,6 +27,11 @@ import {
 } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
 import { PressCardShareModal } from './PressCardShareModal';
+import { CitedMarketsSection, InlineTickerText } from './MarketWidgets';
+import {
+  collectArticleTickers,
+  useMarketQuotes,
+} from '../services/marketDataService';
 
 interface ArticleReaderViewProps {
   article: Article;
@@ -40,7 +40,6 @@ interface ArticleReaderViewProps {
   isSaved: boolean;
   isAuthorFollowed: boolean;
   sourceVote?: SourceVote;
-  votedNoteIds: string[];
   pollVoteOptionId?: string;
   onBack: () => void;
   onSelectTag: (tag: string) => void;
@@ -51,18 +50,7 @@ interface ArticleReaderViewProps {
   onVoteSource: (articleId: string, vote: SourceVote) => void;
   onVotePoll: (articleId: string, optionId: string) => void;
   onAddLiveUpdate: (articleId: string, headline: string, text: string) => void;
-  onAddContextNote: (
-    articleId: string,
-    author: UserAccount,
-    text: string,
-    sectionRef?: string,
-    sourceUrl?: string
-  ) => void;
-  onToggleNoteHelpful: (articleId: string, noteId: string) => void;
-  onRequireAuth: (reason: string) => void;
 }
-
-const COMMUNITY_NOTE_PROMOTE_THRESHOLD = 3;
 
 /**
  * Highlight key numeric figures / status markers inside Dati Chiave widget tiles in Citron-Lime
@@ -94,7 +82,6 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   isSaved,
   isAuthorFollowed,
   sourceVote,
-  votedNoteIds,
   pollVoteOptionId,
   onBack,
   onSelectTag,
@@ -105,15 +92,9 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   onVoteSource,
   onVotePoll,
   onAddLiveUpdate,
-  onAddContextNote,
-  onToggleNoteHelpful,
-  onRequireAuth,
 }) => {
   // Share Sheet Modal state
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
-
-  // Slim expandable top pill for verified context notes
-  const [expandedTopNote, setExpandedTopNote] = useState(false);
 
   // Live update composer state (visible when logged-in user is author of a flash article)
   const [showLiveComposer, setShowLiveComposer] = useState(false);
@@ -121,40 +102,30 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   const [liveText, setLiveText] = useState('');
   const [liveError, setLiveError] = useState<string | null>(null);
 
-  // Community Context Note composer state
-  const [showNoteComposer, setShowNoteComposer] = useState(false);
-  const [noteText, setNoteText] = useState('');
-  const [noteSectionRef, setNoteSectionRef] = useState('');
-  const [noteSourceUrl, setNoteSourceUrl] = useState('');
-  const [noteError, setNoteError] = useState<string | null>(null);
+  // Highlighted market card when an inline $TICKER pill is tapped
+  const [highlightedTicker, setHighlightedTicker] = useState<string | null>(null);
 
   const isFlash = article.format === 'flash';
   const isAuthorSelf =
     currentUser?.id === article.authorId || currentUser?.id === article.coAuthor?.id;
 
-  const sectionHeadings = useMemo(
-    () =>
-      article.sections
-        .map((sec) => sec.heading?.trim())
-        .filter((h): h is string => Boolean(h)),
-    [article.sections]
-  );
+  const citedTickerCodes = useMemo(() => collectArticleTickers(article), [article]);
+  const {
+    quotes: citedQuotes,
+    quotesMap,
+    updatedAt: marketsUpdatedAt,
+  } = useMarketQuotes(citedTickerCodes);
 
-  const promotedNotes = useMemo(
-    () =>
-      article.contextNotes
-        .filter((n) => n.helpfulCount >= COMMUNITY_NOTE_PROMOTE_THRESHOLD)
-        .sort((a, b) => b.helpfulCount - a.helpfulCount || b.createdAt - a.createdAt),
-    [article.contextNotes]
-  );
-
-  const sortedAllNotes = useMemo(
-    () =>
-      [...article.contextNotes].sort(
-        (a, b) => b.helpfulCount - a.helpfulCount || b.createdAt - a.createdAt
-      ),
-    [article.contextNotes]
-  );
+  const handleSelectInlineTicker = (code: string) => {
+    setHighlightedTicker(code);
+    const target =
+      document.getElementById(`market-card-${code}`) ??
+      document.getElementById('mercati-citati-section');
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => {
+      setHighlightedTicker((curr) => (curr === code ? null : curr));
+    }, 2400);
+  };
 
   const totalPollVotes = useMemo(() => {
     if (!article.poll) return 0;
@@ -172,38 +143,6 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
     setLiveText('');
     setLiveError(null);
     setShowLiveComposer(false);
-  };
-
-  const handleOpenNoteComposer = () => {
-    if (!currentUser) {
-      onRequireAuth('Accedi per proporre una Nota di Contesto su Fonte Aperta');
-      return;
-    }
-    setShowNoteComposer((prev) => !prev);
-  };
-
-  const handleSubmitContextNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser) {
-      onRequireAuth('Accedi per proporre una Nota di Contesto su Fonte Aperta');
-      return;
-    }
-    if (!noteText.trim()) {
-      setNoteError('Scrivi il testo della nota di contesto prima di inviare.');
-      return;
-    }
-    onAddContextNote(
-      article.id,
-      currentUser,
-      noteText,
-      noteSectionRef || undefined,
-      noteSourceUrl || undefined
-    );
-    setNoteText('');
-    setNoteSectionRef('');
-    setNoteSourceUrl('');
-    setNoteError(null);
-    setShowNoteComposer(false);
   };
 
   const formatSafeHref = (rawUrl: string): string => {
@@ -292,71 +231,12 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           {article.title}
         </h1>
 
-        {/* Slim Single-Line Expandable Pill for Verified Context Note(s) */}
-        {promotedNotes.length > 0 && (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setExpandedTopNote((v) => !v)}
-              aria-expanded={expandedTopNote}
-              className="inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-black/[0.05] dark:bg-white/[0.06] border border-black/8 dark:border-white/12 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:border-[#84CC16]/50 dark:hover:border-[#BEF264]/45 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <ShieldCheck
-                className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#BEF264] shrink-0"
-                strokeWidth={2.3}
-              />
-              <span className="truncate">
-                {promotedNotes.length === 1
-                  ? '1 Nota di contesto verificata · Tocca per leggere'
-                  : `${promotedNotes.length} Note di contesto verificate · Tocca per leggere`}
-              </span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 opacity-70 shrink-0 transition-transform duration-200 ${
-                  expandedTopNote ? 'rotate-180' : ''
-                }`}
-                strokeWidth={2.3}
-              />
-            </button>
-
-            {expandedTopNote && (
-              <div className="space-y-2.5 pt-0.5">
-                {promotedNotes.map((note) => (
-                  <div
-                    key={`inline-verified-${note.id}`}
-                    className="rounded-2xl border-l-2 border-[#BEF264] bg-black/[0.03] dark:bg-white/[0.04] border-y border-r border-black/8 dark:border-white/10 p-3.5 sm:p-4 space-y-2"
-                  >
-                    <p className="text-sm leading-relaxed text-[#111111]/90 dark:text-[#F5F5F5]/90">
-                      {note.text}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#666666] dark:text-[#9A9A9A]">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAuthor(note.authorId)}
-                        className="hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
-                      >
-                        Proposta da <strong className="font-semibold">{note.authorName}</strong> ({note.authorHandle}) · {note.helpfulCount} voti utili
-                      </button>
-                      {note.sourceUrl && (
-                        <a
-                          href={formatSafeHref(note.sourceUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#3F6212] dark:text-[#BEF264] hover:underline"
-                        >
-                          <span>Verifica fonte</span>
-                          <ExternalLink className="w-3 h-3" strokeWidth={2.25} />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
         <p className="text-[17px] sm:text-[19px] leading-[1.55] tracking-[-0.005em] text-[#666666] dark:text-[#A1A1A6]">
-          {article.summary}
+          <InlineTickerText
+            text={article.summary}
+            quotesMap={quotesMap}
+            onSelectTicker={handleSelectInlineTicker}
+          />
         </p>
 
         {/* Clickable Author (+ Optional Co-Author) Header Strip + Follow CTA */}
@@ -499,6 +379,13 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         </section>
       )}
 
+      {/* Interactive "Mercati Citati" Mini-Widget Grid */}
+      <CitedMarketsSection
+        quotes={citedQuotes}
+        updatedAt={marketsUpdatedAt}
+        highlightedCode={highlightedTicker}
+      />
+
       {/* Live Thread (Aggiornamenti in Diretta) for Flash Articles */}
       {isFlash && (
         <section
@@ -606,7 +493,11 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                   </div>
 
                   <p className="text-sm leading-relaxed text-[#111111]/85 dark:text-[#F5F5F5]/85">
-                    {update.text}
+                    <InlineTickerText
+                      text={update.text}
+                      quotesMap={quotesMap}
+                      onSelectTicker={handleSelectInlineTicker}
+                    />
                   </p>
                 </li>
               ))}
@@ -634,7 +525,13 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             {section.content && (
               <div className="font-editorial-body space-y-4 text-[17px] leading-[1.65] tracking-[-0.005em] text-[#111111]/92 dark:text-[#F5F5F5]/92">
                 {section.content.split(/\n+/).map((paragraph, pIdx) => (
-                  <p key={pIdx}>{paragraph}</p>
+                  <p key={pIdx}>
+                    <InlineTickerText
+                      text={paragraph}
+                      quotesMap={quotesMap}
+                      onSelectTicker={handleSelectInlineTicker}
+                    />
+                  </p>
                 ))}
               </div>
             )}
@@ -801,7 +698,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             </ul>
           ) : (
             <p className="text-xs sm:text-sm text-[#666666] dark:text-[#9A9A9A]">
-              Nessun documento esterno allegato dall’autore. I lettori possono segnalare la mancanza di riscontro o integrare fonti nelle Note di Contesto qui sotto.
+              Nessun documento esterno allegato dall’autore. I lettori possono segnalare la mancanza di riscontro utilizzando il pulsante qui sotto.
             </p>
           )}
 
@@ -927,259 +824,6 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Community Context Notes Section */}
-        <section className="pt-8 border-t border-black/10 dark:border-white/10 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="text-lg font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-[9px] bg-[#BEF264]/35 dark:bg-[#BEF264]/15 flex items-center justify-center shrink-0">
-                  <ShieldCheck
-                    className="w-4 h-4 text-[#111111] dark:text-[#BEF264]"
-                    strokeWidth={2.25}
-                  />
-                </span>
-                <span>Note di Contesto della Community</span>
-              </h2>
-              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-                Precisazioni fattuali, fonti aggiuntive e contesto utile. Le note con almeno{' '}
-                <strong>{COMMUNITY_NOTE_PROMOTE_THRESHOLD} voti «Utile e pertinente»</strong> vengono promosse in cima all’articolo.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenNoteComposer}
-              className="min-h-[40px] px-4 rounded-[14px] bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer shrink-0"
-            >
-              <Plus className="w-4 h-4" strokeWidth={2.35} />
-              <span>Proponi Nota di Contesto</span>
-            </button>
-          </div>
-
-          {/* Propose Context Note Form */}
-          {showNoteComposer && currentUser && (
-            <form
-              onSubmit={handleSubmitContextNote}
-              className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5"
-            >
-              <div className="flex items-center gap-2 text-xs text-[#666666] dark:text-[#9A9A9A]">
-                <span className="w-6 h-6 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center">
-                  {getInitials(currentUser.name)}
-                </span>
-                <span>
-                  Proponi una nota come{' '}
-                  <strong className="text-[#111111] dark:text-[#F5F5F5]">
-                    {currentUser.name}
-                  </strong>{' '}
-                  ({currentUser.handle})
-                </span>
-              </div>
-
-              {sectionHeadings.length > 0 && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="note-section-ref"
-                    className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]"
-                  >
-                    Sezione di riferimento (opzionale)
-                  </label>
-                  <select
-                    id="note-section-ref"
-                    value={noteSectionRef}
-                    onChange={(e) => setNoteSectionRef(e.target.value)}
-                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/90 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
-                  >
-                    <option value="">Articolo nel suo complesso</option>
-                    {sectionHeadings.map((heading) => (
-                      <option key={heading} value={heading}>
-                        {heading}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <textarea
-                rows={3}
-                value={noteText}
-                onChange={(e) => {
-                  setNoteText(e.target.value);
-                  if (noteError) setNoteError(null);
-                }}
-                placeholder="Aggiungi un dato verificabile, una precisazione tecnica o un aggiornamento di contesto..."
-                aria-label="Testo della Nota di Contesto"
-                className="w-full p-3.5 rounded-xl bg-white/90 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50 resize-y"
-              />
-
-              <div className="relative flex items-center">
-                <Link2 className="w-4 h-4 text-[#666666] absolute left-3.5 pointer-events-none" strokeWidth={2.25} />
-                <input
-                  type="url"
-                  value={noteSourceUrl}
-                  onChange={(e) => setNoteSourceUrl(e.target.value)}
-                  placeholder="URL fonte a supporto (opzionale, es. https://www.istat.it/...)"
-                  aria-label="URL fonte a supporto"
-                  className="w-full min-h-[42px] pl-10 pr-3.5 rounded-xl bg-white/90 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
-                />
-              </div>
-
-              {noteError && (
-                <p role="alert" className="text-xs font-medium text-[#EF4444]">
-                  {noteError}
-                </p>
-              )}
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNoteComposer(false)}
-                  className="min-h-[40px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
-                >
-                  Annulla
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[40px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold hover:opacity-95 transition-opacity cursor-pointer"
-                >
-                  Pubblica Nota di Contesto
-                </button>
-              </div>
-            </form>
-          )}
-
-          {!currentUser && (
-            <div className="rounded-2xl liquid-glass p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="w-9 h-9 rounded-[11px] bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#BEF264] flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4" strokeWidth={2.25} />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
-                    Contribuisci alla verifica collettiva
-                  </p>
-                  <p className="text-xs text-[#666666] dark:text-[#9A9A9A] mt-0.5">
-                    Puoi votare le note già presenti subito. Accedi con il tuo account gratuito per proporre una nuova Nota di Contesto.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onRequireAuth('Accedi per proporre una Nota di Contesto su Fonte Aperta')
-                }
-                className="min-h-[40px] px-4 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs sm:text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Accedi o registrati
-              </button>
-            </div>
-          )}
-
-          {sortedAllNotes.length === 0 ? (
-            <p className="text-sm text-[#666666] dark:text-[#9A9A9A] px-1">
-              Ancora nessuna Nota di Contesto per questo articolo. Proponi la prima per arricchire la lettura.
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {sortedAllNotes.map((note) => {
-                const isHelpfulVoted = votedNoteIds.includes(note.id);
-                const isPromoted = note.helpfulCount >= COMMUNITY_NOTE_PROMOTE_THRESHOLD;
-
-                return (
-                  <li
-                    key={note.id}
-                    className={`rounded-2xl p-4 sm:p-5 space-y-3 border-y border-r border-black/8 dark:border-white/10 ${
-                      isPromoted
-                        ? 'border-l-2 border-l-[#BEF264] bg-black/[0.03] dark:bg-white/[0.04] backdrop-blur-2xl'
-                        : 'border-l-2 border-l-black/15 dark:border-l-white/20 bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-xl'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAuthor(note.authorId)}
-                        className="flex items-center gap-2 min-w-0 text-left group/noteauthor cursor-pointer"
-                      >
-                        <span className="w-7 h-7 rounded-[9px] bg-black/10 dark:bg-white/15 text-[#111111] dark:text-[#F5F5F5] text-[11px] font-bold flex items-center justify-center shrink-0">
-                          {getInitials(note.authorName)}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/noteauthor:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate">
-                            <span>{note.authorName}</span>
-                            {note.authorVerified && (
-                              <BadgeCheck
-                                className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]"
-                                strokeWidth={2.25}
-                              />
-                            )}
-                            <span className="font-normal text-[#666666] dark:text-[#9A9A9A]">
-                              · {note.authorHandle}
-                            </span>
-                          </p>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {isPromoted && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#BEF264] text-[#111111] text-[10px] font-bold inline-flex items-center gap-1">
-                            <ShieldCheck className="w-3 h-3" strokeWidth={2.25} />
-                            <span>Verificata</span>
-                          </span>
-                        )}
-                        <span className="text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-                          {formatRelativeTime(note.createdAt)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {note.sectionRef && (
-                      <p className="text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A]">
-                        Sezione: «{note.sectionRef}»
-                      </p>
-                    )}
-
-                    <p className="text-sm leading-relaxed text-[#111111]/90 dark:text-[#F5F5F5]/90">
-                      {note.text}
-                    </p>
-
-                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => onToggleNoteHelpful(article.id, note.id)}
-                        aria-pressed={isHelpfulVoted}
-                        className={`min-h-[36px] px-3.5 rounded-[12px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums-clean ${
-                          isHelpfulVoted
-                            ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                            : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                        }`}
-                      >
-                        <ThumbsUp
-                          className="w-3.5 h-3.5"
-                          strokeWidth={2.25}
-                          fill={isHelpfulVoted ? 'currentColor' : 'none'}
-                        />
-                        <span>Utile e pertinente · {note.helpfulCount}</span>
-                      </button>
-
-                      {note.sourceUrl && (
-                        <a
-                          href={formatSafeHref(note.sourceUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-semibold text-[#3F6212] dark:text-[#A3E635] inline-flex items-center gap-1 hover:underline"
-                        >
-                          <span>Fonte allegata</span>
-                          <ExternalLink className="w-3.5 h-3.5" strokeWidth={2.25} />
-                        </a>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
       </div>
 
       {/* Share Sheet & Instant 1080x1350 Press Card Modal */}

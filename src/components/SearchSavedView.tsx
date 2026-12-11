@@ -37,7 +37,6 @@ interface SearchSavedViewProps {
   dossiers: BookmarkDossier[];
   readHistory: ReadHistoryEntry[];
   sourceVotesCount: number;
-  votedNotesCount: number;
   currentUser: UserAccount | null;
   preferences: ReaderPreferences;
   onOpenArticle: (articleId: string) => void;
@@ -104,7 +103,6 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   dossiers,
   readHistory,
   sourceVotesCount,
-  votedNotesCount,
   currentUser,
   preferences,
   onOpenArticle,
@@ -169,7 +167,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3);
 
-    const verificationsCount = sourceVotesCount + votedNotesCount;
+    const verificationsCount = sourceVotesCount;
 
     return {
       articlesReadCount: recent.length,
@@ -178,7 +176,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
       verificationsGoal: 5,
       topTopics,
     };
-  }, [readHistory, sourceVotesCount, votedNotesCount]);
+  }, [readHistory, sourceVotesCount]);
 
   const activeEmailAlertsCount =
     preferences.emailAlertAuthorIds.length + preferences.emailAlertLocations.length;
@@ -324,7 +322,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               Profilo e Redazione
             </h1>
             <p className="text-sm sm:text-base text-[#666666] dark:text-[#9A9A9A] max-w-xl">
-              Leggere su Fonte Aperta è sempre gratuito e aperto. Accedi per personalizzare foto profilo e bio, pubblicare articoli e proporre Note di Contesto.
+              Leggere su Fonte Aperta è sempre gratuito e aperto. Accedi per personalizzare foto profilo e bio, salvare dossier e pubblicare articoli.
             </p>
           </div>
 
@@ -388,7 +386,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                 Riepilogo della Settimana
               </h2>
               <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-                Lettura consapevole e verifiche community degli ultimi 7 giorni
+                Lettura consapevole e verifiche fonti degli ultimi 7 giorni
               </p>
             </div>
           </div>
@@ -419,7 +417,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             </div>
           </div>
 
-          {/* Metric 2: Community Verifications & Context Notes */}
+          {/* Metric 2: Primary Source Verifications */}
           <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-3.5 flex items-center gap-3.5">
             <RingGauge
               progress={weeklyStats.verificationsCount / weeklyStats.verificationsGoal}
@@ -428,14 +426,14 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
-                Note &amp; Verifiche
+                Fonti Verificate
               </p>
               <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean">
                 {weeklyStats.verificationsCount}{' '}
-                {weeklyStats.verificationsCount === 1 ? 'contributo' : 'contributi'}
+                {weeklyStats.verificationsCount === 1 ? 'verifica' : 'verifiche'}
               </p>
               <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
-                Fonti e Note di Contesto validate
+                Fonti primarie verificate
               </p>
             </div>
           </div>

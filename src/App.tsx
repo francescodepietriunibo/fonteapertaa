@@ -19,7 +19,6 @@ import { ArticleReaderView } from './components/ArticleReaderView';
 import { ArticleEditorView } from './components/ArticleEditorView';
 import { SearchSavedView } from './components/SearchSavedView';
 import { SpotlightSearchOverlay } from './components/SpotlightSearchOverlay';
-import { MorningBriefingModal } from './components/MorningBriefingModal';
 import { AuthModal } from './components/AuthModal';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
 import { PreferencesModal } from './components/PreferencesModal';
@@ -39,7 +38,6 @@ export default function App() {
     upvotedIds,
     savedIds,
     sourceVotes,
-    votedNoteIds,
     pollVotes,
     dossiers,
     readHistory,
@@ -53,8 +51,6 @@ export default function App() {
     voteSourceVerification,
     voteCivicPoll,
     addLiveUpdate,
-    addContextNote,
-    toggleNoteHelpful,
     publishArticle,
     resetDemoEdition,
   } = useArchiveStore();
@@ -92,7 +88,6 @@ export default function App() {
   const [activeTag, setActiveTag] = useState<string>('TUTTI');
 
   const [searchOpen, setSearchOpen] = useState(false);
-  const [morningBriefingOpen, setMorningBriefingOpen] = useState(false);
   const [sharedDossier, setSharedDossier] = useState<SharedDossierPayload | null>(null);
 
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
@@ -152,41 +147,6 @@ export default function App() {
     () => articles.find((a) => a.id === selectedArticleId) ?? null,
     [articles, selectedArticleId]
   );
-
-  // Personalized 5-story "Edizione del Mattino" briefing
-  const { morningBriefingStories, morningBriefingLabel } = useMemo(() => {
-    const scored = articles.map((article) => {
-      let score = 0;
-      if (preferences.homeLocation && article.localTags.includes(preferences.homeLocation)) {
-        score += 110;
-      }
-      if (article.localTags.some((l) => l !== 'Italia' && preferences.followedLocations.includes(l))) {
-        score += 55;
-      }
-      if (article.tags.some((t) => preferences.followedTopics.includes(t))) {
-        score += 40;
-      }
-      if (preferences.followedAuthorIds.includes(article.authorId)) {
-        score += 35;
-      }
-      if (article.isLive) score += 25;
-      const ageHours = (Date.now() - article.publishedAt) / 3_600_000;
-      score += Math.max(0, 30 - ageHours * 1.1);
-      return { article, score };
-    });
-
-    scored.sort((a, b) => b.score - a.score || b.article.publishedAt - a.article.publishedAt);
-    const label = preferences.homeLocation
-      ? `Personalizzata per #${preferences.homeLocation}`
-      : preferences.followedTopics.length > 0
-      ? `Selezione #${preferences.followedTopics[0]}`
-      : 'Le 5 notizie essenziali di oggi';
-
-    return {
-      morningBriefingStories: scored.slice(0, 5).map((item) => item.article),
-      morningBriefingLabel: label,
-    };
-  }, [articles, preferences]);
 
   const sharedDossierArticles = useMemo(() => {
     if (!sharedDossier) return [];
@@ -386,7 +346,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-28">
+      <main className="flex-1 pb-24 sm:pb-28">
         {selectedArticle ? (
           <ArticleReaderView
             article={selectedArticle}
@@ -395,7 +355,6 @@ export default function App() {
             isSaved={savedIds.includes(selectedArticle.id)}
             isAuthorFollowed={preferences.followedAuthorIds.includes(selectedArticle.authorId)}
             sourceVote={sourceVotes[selectedArticle.id]}
-            votedNoteIds={votedNoteIds}
             pollVoteOptionId={pollVotes[selectedArticle.id]}
             onBack={() => {
               setSelectedArticleId(null);
@@ -410,9 +369,6 @@ export default function App() {
             onVoteSource={voteSourceVerification}
             onVotePoll={voteCivicPoll}
             onAddLiveUpdate={addLiveUpdate}
-            onAddContextNote={addContextNote}
-            onToggleNoteHelpful={toggleNoteHelpful}
-            onRequireAuth={(reason) => openAuthFor(reason, null)}
           />
         ) : activeTab === 'prima-pagina' ? (
           <FeedView
@@ -423,7 +379,6 @@ export default function App() {
             onSelectTag={setActiveTag}
             preferences={preferences}
             onOpenPreferences={() => setPrefsModalOpen(true)}
-            onOpenMorningBriefing={() => setMorningBriefingOpen(true)}
             onToggleLocationAlert={toggleLocationEmailAlert}
             onOpenAuthor={setSelectedAuthorId}
             onOpenArticle={openArticle}
@@ -447,7 +402,6 @@ export default function App() {
             dossiers={dossiers}
             readHistory={readHistory}
             sourceVotesCount={Object.keys(sourceVotes).length}
-            votedNotesCount={votedNoteIds.length}
             currentUser={currentUser}
             preferences={preferences}
             onOpenArticle={openArticle}
@@ -581,15 +535,6 @@ export default function App() {
         onOpenAuthor={setSelectedAuthorId}
         onSelectTagInFeed={handleSelectTagAndHome}
         onClose={() => setSearchOpen(false)}
-      />
-
-      {/* Full-Screen 60-Second "Edizione del Mattino" Story Carousel */}
-      <MorningBriefingModal
-        open={morningBriefingOpen}
-        stories={morningBriefingStories}
-        personalizedLabel={morningBriefingLabel}
-        onOpenArticle={openArticle}
-        onClose={() => setMorningBriefingOpen(false)}
       />
 
       {/* Shared Dossier Viewer Modal (when opened via #dossier-... link) */}

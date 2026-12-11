@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  ArrowRight,
   BadgeCheck,
   Bell,
   BellRing,
@@ -11,7 +10,6 @@ import {
   PenSquare,
   SlidersHorizontal,
   Sparkles,
-  Sun,
 } from 'lucide-react';
 import {
   Article,
@@ -26,6 +24,7 @@ import {
 } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
 import { PWAInstallCard } from './PWAInstallButton';
+import { EconomiaMarketStrip } from './MarketWidgets';
 
 interface FeedViewProps {
   articles: Article[];
@@ -35,7 +34,6 @@ interface FeedViewProps {
   onSelectTag: (tag: string) => void;
   preferences: ReaderPreferences;
   onOpenPreferences: () => void;
-  onOpenMorningBriefing: () => void;
   onToggleLocationAlert: (location: string) => void;
   onOpenAuthor: (authorId: string) => void;
   onOpenArticle: (articleId: string) => void;
@@ -61,6 +59,37 @@ const STREAMLINED_SECTIONS = [
   'Sport',
 ] as const;
 
+function buildUnifiedCardTags(
+  article: Article,
+  maxTotal: number
+): { label: string; isLocal: boolean }[] {
+  const result: { label: string; isLocal: boolean }[] = [];
+  const seen = new Set<string>();
+
+  const pushTag = (label: string, isLocal: boolean) => {
+    const clean = label.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key) || result.length >= maxTotal) return;
+    seen.add(key);
+    result.push({ label: clean, isLocal });
+  };
+
+  // Specific cities/regions first (skip generic "Italia" unless no other tags exist)
+  article.localTags
+    .filter((loc) => loc.toLowerCase() !== 'italia')
+    .slice(0, 1)
+    .forEach((loc) => pushTag(loc, true));
+
+  article.tags.forEach((tag) => pushTag(tag, false));
+
+  if (result.length === 0) {
+    article.localTags.forEach((loc) => pushTag(loc, true));
+  }
+
+  return result;
+}
+
 export const FeedView: React.FC<FeedViewProps> = ({
   articles,
   feedSort,
@@ -69,7 +98,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onSelectTag,
   preferences,
   onOpenPreferences,
-  onOpenMorningBriefing,
   onToggleLocationAlert,
   onOpenAuthor,
   onOpenArticle,
@@ -89,17 +117,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
       articles.some((a) => a.localTags.some((l) => l.toLowerCase() === lower));
     return isKnownLocal ? activeTag : null;
   }, [activeTag, articles]);
-
-  const morningLabel = useMemo(() => {
-    const parts: string[] = [];
-    if (preferences.homeLocation && preferences.homeLocation !== 'Italia') {
-      parts.push(`#${preferences.homeLocation}`);
-    }
-    if (preferences.followedTopics.length > 0) {
-      parts.push(...preferences.followedTopics.slice(0, 2).map((t) => `#${t}`));
-    }
-    return parts.length > 0 ? parts.join(' · ') : 'Selezione nazionale';
-  }, [preferences.homeLocation, preferences.followedTopics]);
 
   // Streamlined horizontal section pills: Tutte + Home City (if set) + 6 main editorial sections
   const sectionPills = useMemo(() => {
@@ -218,7 +235,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-5">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-24 sm:pb-28 space-y-5">
       {/* Clean Editorial Title — Apple HIG Large Title */}
       <section className="space-y-1">
         <p className="text-xs sm:text-sm font-semibold text-[#666666] dark:text-[#9A9A9A]">
@@ -228,39 +245,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
           Prima Pagina
         </h1>
       </section>
-
-      {/* Edizione del Mattino · 5 notizie in 60s Liquid Glass Briefing Card */}
-      {articles.length > 0 && (
-        <button
-          type="button"
-          onClick={onOpenMorningBriefing}
-          className="group w-full text-left rounded-3xl liquid-glass p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-[#84CC16]/45 dark:hover:border-[#BEF264]/35 active:scale-[0.99] transition-all duration-150 cursor-pointer relative overflow-hidden"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <span className="w-11 h-11 rounded-[14px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0 shadow-sm">
-              <Sun className="w-5 h-5" strokeWidth={2.35} />
-            </span>
-
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm sm:text-[15px] font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5]">
-                  Edizione del Mattino
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#BEF264] text-[#111111] text-[10.5px] font-bold tabular-nums-clean whitespace-nowrap">
-                  5 notizie in 60s
-                </span>
-              </div>
-              <p className="text-xs text-[#666666] dark:text-[#9A9A9A] truncate">
-                Personalizzata per te · {morningLabel}
-              </p>
-            </div>
-          </div>
-
-          <span className="w-9 h-9 rounded-[11px] bg-[#111111] dark:bg-[#F5F5F5] text-[#BEF264] dark:text-[#111111] flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-            <ArrowRight className="w-4 h-4" strokeWidth={2.4} />
-          </span>
-        </button>
-      )}
 
       {/* Consolidated Single Filter Row: [Per Te | Ultime] on Left, [Preferenze] on Right */}
       <div className="flex items-center justify-between gap-3">
@@ -367,6 +351,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
         })}
       </div>
 
+      {/* Live Market Ticker Strip revealed when #Economia is selected */}
+      {activeTag.toLowerCase() === 'economia' && <EconomiaMarketStrip />}
+
       {/* Territory Email Alert Strip when a City/Region Tag is Selected */}
       {activeTerritory && (
         <div className="rounded-2xl liquid-glass px-4 py-2.5 flex items-center justify-between gap-3">
@@ -457,7 +444,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 {/* Editorial Lead Copy */}
                 <div className="lg:col-span-5 px-4 pb-5 pt-1 sm:px-6 sm:pb-6 lg:py-6 lg:pr-6 lg:pl-2 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
-                    {/* Metadata Row */}
+                    {/* Top Metadata Kicker Line: strictly live/breaking status + timestamp or reading time */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center flex-wrap gap-2">
                         {renderStoryMetaBadge(heroItem.article)}
@@ -465,12 +452,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                           · {formatRelativeTime(heroItem.article.publishedAt)}
                         </span>
-
-                        {heroItem.reasonBadge && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D9F99D] text-[11px] font-semibold text-[#111111]">
-                            <span>{heroItem.reasonBadge}</span>
-                          </span>
-                        )}
                       </div>
 
                       <button
@@ -506,37 +487,24 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       </h2>
                     </button>
 
-                    <p className="text-sm sm:text-[15px] leading-relaxed text-[#666666] dark:text-[#A1A1A6] line-clamp-3">
-                      {heroItem.article.summary}
-                    </p>
-
-                    {/* Unified Monochrome Tags */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {heroItem.article.localTags
-                        .filter((l) => l !== 'Italia')
-                        .slice(0, 1)
-                        .map((loc) => (
-                          <button
-                            key={`loc-${loc}`}
-                            type="button"
-                            onClick={() => onSelectTag(loc)}
-                            className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
-                          >
-                            <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />
-                            <span>#{loc}</span>
-                          </button>
-                        ))}
-                      {heroItem.article.tags.slice(0, 3).map((tag) => (
+                    {/* Single Unified Tag Row Directly Underneath Headline */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {buildUnifiedCardTags(heroItem.article, 4).map(({ label, isLocal }) => (
                         <button
-                          key={tag}
+                          key={`hero-tag-${label}`}
                           type="button"
-                          onClick={() => onSelectTag(tag)}
-                          className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                          onClick={() => onSelectTag(label)}
+                          className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
                         >
-                          #{tag}
+                          {isLocal && <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />}
+                          <span>#{label}</span>
                         </button>
                       ))}
                     </div>
+
+                    <p className="text-sm sm:text-[15px] leading-relaxed text-[#666666] dark:text-[#A1A1A6] line-clamp-3">
+                      {heroItem.article.summary}
+                    </p>
                   </div>
 
                   {/* Clickable Author & Consiglia */}
@@ -607,10 +575,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
           {/* Subsequent Stories: Sleek Apple News Compact Horizontal Row Layout */}
           {streamItems.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-              {streamItems.map(({ article, reasonBadge }) => {
+              {streamItems.map(({ article }) => {
                 const isUpvoted = upvotedIds.includes(article.id);
                 const isSaved = savedIds.includes(article.id);
-                const primaryCity = article.localTags.find((l) => l !== 'Italia');
+                const unifiedTags = buildUnifiedCardTags(article, 3);
 
                 return (
                   <article
@@ -620,17 +588,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     {/* Top Horizontal Row: Text Left, Crisp 88x88 Square Thumbnail Right */}
                     <div className="flex items-start justify-between gap-3.5">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        {/* Compact Status & Time Line */}
+                        {/* Top Metadata Kicker Line: strictly status + timestamp / reading time */}
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {renderStoryMetaBadge(article)}
                           <span className="text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                             · {formatRelativeTime(article.publishedAt)}
                           </span>
-                          {reasonBadge && (
-                            <span className="text-[10.5px] font-semibold text-[#4D7C0F] dark:text-[#A3E635]">
-                              · {reasonBadge.replace('Per te · ', '')}
-                            </span>
-                          )}
                         </div>
 
                         {/* Story Headline */}
@@ -644,26 +607,23 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           </h3>
                         </button>
 
-                        {/* Unified Monochrome Inline Tags */}
+                        {/* Single Unified Tag Row Below Headline (each tag once) */}
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {primaryCity && (
+                          {unifiedTags.map(({ label, isLocal }) => (
                             <button
+                              key={`stream-tag-${label}`}
                               type="button"
-                              onClick={() => onSelectTag(primaryCity)}
-                              className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                              onClick={() => onSelectTag(label)}
+                              className={`px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-medium hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer ${
+                                isLocal
+                                  ? 'text-[#111111] dark:text-[#F5F5F5]'
+                                  : 'text-[#666666] dark:text-[#A1A1A6]'
+                              }`}
                             >
-                              <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
-                              <span>#{primaryCity}</span>
-                            </button>
-                          )}
-                          {article.tags.slice(0, 2).map((tag) => (
-                            <button
-                              key={tag}
-                              type="button"
-                              onClick={() => onSelectTag(tag)}
-                              className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-medium text-[#666666] dark:text-[#A1A1A6] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
-                            >
-                              #{tag}
+                              {isLocal && (
+                                <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
+                              )}
+                              <span>#{label}</span>
                             </button>
                           ))}
                         </div>
