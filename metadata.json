@@ -1,0 +1,6 @@
+{
+  "name": "Fonte Aperta",
+  "description": "Enciclopedia sociale collaborativa in stile svizzero razionale con schede tecniche, ricerca istantanea e formattazione AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

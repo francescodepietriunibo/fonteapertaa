@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#111111" />
+  <rect x="40" y="40" width="432" height="432" fill="none" stroke="#FFFFFF" stroke-width="8" />
+  <line x1="40" y1="340" x2="472" y2="340" stroke="#FFFFFF" stroke-width="6" />
+  <line x1="340" y1="340" x2="340" y2="472" stroke="#FFFFFF" stroke-width="6" />
+  <rect x="343" y="343" width="125" height="125" fill="#E60000" />
+  <text x="84" y="275" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="220" letter-spacing="-10" fill="#FFFFFF">FA</text>
+  <text x="84" y="425" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="44" letter-spacing="8" fill="#FFFFFF">01.</text>
+</svg>

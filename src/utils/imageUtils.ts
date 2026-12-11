@@ -1,0 +1,67 @@
+export interface CompressedImageResult {
+  dataUrl: string;
+  width: number;
+  height: number;
+  kb: number;
+}
+
+/**
+ * Compresses and resizes an uploaded photo using HTML5 <canvas>
+ * (maxWidth 1000px, JPEG 0.8 quality) so localStorage never overflows on mobile.
+ */
+export function compressImageFile(
+  file: File,
+  maxWidth = 1000,
+  quality = 0.8
+): Promise<CompressedImageResult> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('Il file selezionato non è un’immagine valida.'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Impossibile leggere il file immagine.'));
+
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Impossibile decodificare l’immagine selezionata.'));
+
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const targetWidth = Math.max(1, Math.round(img.width * scale));
+        const targetHeight = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas 2D non disponibile su questo dispositivo.'));
+          return;
+        }
+
+        // Fill white background for transparent PNGs converted to JPEG
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const approxBytes = Math.round((dataUrl.length * 3) / 4);
+        const kb = Math.max(1, Math.round(approxBytes / 1024));
+
+        resolve({
+          dataUrl,
+          width: targetWidth,
+          height: targetHeight,
+          kb,
+        });
+      };
+
+      img.src = reader.result as string;
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
