@@ -120,7 +120,7 @@ export interface UserAccount {
   joinedAt: number;
   avatarUrl?: string;
   avatarGradient?: string;
-  authProvider?: 'email' | 'google' | 'demo';
+  authProvider?: 'email';
 }
 
 export interface AvatarGradientPreset {
@@ -161,15 +161,6 @@ export const AVATAR_GRADIENT_PRESETS: AvatarGradientPreset[] = [
     className: 'bg-gradient-to-br from-[#2C2C32] via-[#1D1D1F] to-[#090A0D] text-white',
   },
 ];
-
-export interface AuthorProfileSummary {
-  id: string;
-  name: string;
-  handle: string;
-  role: string;
-  verified: boolean;
-  baseFollowers: number;
-}
 
 export interface ReaderPreferences {
   homeLocation: string | null;

@@ -20,7 +20,6 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { SEED_AUTHORS } from '../data/seedArticles';
 import {
   extractTickersFromText,
   formatItalianPercent,
@@ -183,16 +182,6 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         verified: u.verified,
         avatarUrl: u.avatarUrl,
         avatarGradient: u.avatarGradient,
-      });
-    });
-    Object.values(SEED_AUTHORS).forEach((s) => {
-      if (s.id === currentUser.id || map.has(s.id)) return;
-      map.set(s.id, {
-        id: s.id,
-        name: s.name,
-        handle: s.handle,
-        role: s.role,
-        verified: s.verified,
       });
     });
     return Array.from(map.values());

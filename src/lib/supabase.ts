@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import {
   Article,
   ArticleSection,
@@ -104,7 +104,11 @@ function normalizeHandle(raw: string | null | undefined, fallbackSeed: string): 
   const base = (raw || fallbackSeed)
     .trim()
     .replace(/^@+/, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
     .toLowerCase();
   return `@${base || 'lettore'}`;
 }
@@ -136,14 +140,17 @@ export function mapProfileRowToUser(
 ): UserAccount {
   const meta = fallback.metadata ?? {};
   const metaName =
-    typeof meta.name === 'string'
-      ? meta.name
-      : typeof meta.full_name === 'string'
+    typeof meta.full_name === 'string' && meta.full_name.trim()
       ? meta.full_name
+      : typeof meta.name === 'string' && meta.name.trim()
+      ? meta.name
       : '';
   const metaHandle = typeof meta.handle === 'string' ? meta.handle : '';
   const metaRole = typeof meta.role === 'string' ? meta.role : '';
-  const metaAvatar = typeof meta.avatar_url === 'string' ? meta.avatar_url : '';
+  const metaAvatar =
+    typeof meta.avatar_url === 'string' && meta.avatar_url.trim()
+      ? meta.avatar_url
+      : '';
 
   const email = (row?.email ?? fallback.email ?? '').trim().toLowerCase();
   const emailPrefix = email ? email.split('@')[0] : 'lettore';
@@ -153,10 +160,14 @@ export function mapProfileRowToUser(
     'Lettore Fonte Aperta';
   const resolvedHandle = normalizeHandle(
     row?.handle || row?.username || metaHandle,
-    emailPrefix
+    emailPrefix || resolvedName
   );
-  const resolvedRole =
-    (row?.role || row?.bio || metaRole || 'Lettore e contributore indipendente').trim();
+  const resolvedRole = (
+    row?.role ||
+    row?.bio ||
+    metaRole ||
+    'Lettore e contributore indipendente'
+  ).trim();
   const avatarCandidate = row?.avatar_url || metaAvatar || undefined;
   const safeAvatar = sanitizeImageUrl(avatarCandidate) || undefined;
   const parsedDate = row?.created_at ? Date.parse(row.created_at) : NaN;
@@ -176,45 +187,18 @@ export function mapProfileRowToUser(
   };
 }
 
-export async function fetchProfileById(
-  userId: string,
-  fallback?: { email?: string; metadata?: Record<string, unknown> }
-): Promise<UserAccount | null> {
-  if (!supabase) return null;
-
-  try {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (error) {
-      return fallback
-        ? mapProfileRowToUser(null, { id: userId, ...fallback })
-        : null;
-    }
-
-    return mapProfileRowToUser(data as ProfileRow | null, {
-      id: userId,
-      email: fallback?.email,
-      metadata: fallback?.metadata,
-    });
-  } catch {
-    return fallback ? mapProfileRowToUser(null, { id: userId, ...fallback }) : null;
-  }
-}
-
 export async function upsertUserProfile(user: UserAccount): Promise<UserAccount> {
   if (!supabase) return user;
 
+  const safeAvatar = sanitizeImageUrl(user.avatarUrl) || null;
   const fullPayload = {
     id: user.id,
     name: user.name,
+    full_name: user.name,
     handle: user.handle,
     role: user.role,
     email: user.email,
-    avatar_url: user.avatarUrl ?? null,
+    avatar_url: safeAvatar,
     avatar_gradient: user.avatarGradient ?? 'cobalt',
     verified: user.verified,
   };
@@ -233,32 +217,123 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
       });
     }
 
-    // Resilient fallback if the table uses a minimal subset of columns (e.g. full_name / username / bio)
+    // Fallback 1: common standard columns (name, handle, role, avatar_url)
     if (error && (error.code === 'PGRST204' || error.code === '42703')) {
-      const minimalPayload = {
-        id: user.id,
-        full_name: user.name,
-        username: user.handle.replace(/^@+/, ''),
-        avatar_url: user.avatarUrl ?? null,
-      };
-      const retry = await supabase
+      const alt1 = await supabase
         .from('profiles')
-        .upsert(minimalPayload, { onConflict: 'id' })
+        .upsert(
+          {
+            id: user.id,
+            name: user.name,
+            handle: user.handle,
+            role: user.role,
+            avatar_url: safeAvatar,
+          },
+          { onConflict: 'id' }
+        )
         .select('*')
         .maybeSingle();
 
-      if (!retry.error && retry.data) {
-        return mapProfileRowToUser(retry.data as ProfileRow, {
+      if (!alt1.error && alt1.data) {
+        return mapProfileRowToUser(alt1.data as ProfileRow, {
+          id: user.id,
+          email: user.email,
+        });
+      }
+
+      // Fallback 2: Supabase starter schema (full_name, username, avatar_url)
+      const alt2 = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: user.id,
+            full_name: user.name,
+            username: user.handle.replace(/^@+/, ''),
+            avatar_url: safeAvatar,
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .maybeSingle();
+
+      if (!alt2.error && alt2.data) {
+        return mapProfileRowToUser(alt2.data as ProfileRow, {
           id: user.id,
           email: user.email,
         });
       }
     }
   } catch {
-    // Keep local state resilient if profiles table has restricted RLS
+    // Keep hydrated user object if profile upsert is blocked by RLS
   }
 
   return user;
+}
+
+/**
+ * Loads the authenticated user's profile from public.profiles.
+ * If no profile row exists yet, creates it automatically from user metadata.
+ */
+export async function ensureProfileForAuthUser(
+  authUser: SupabaseAuthUser
+): Promise<UserAccount> {
+  const metadata = (authUser.user_metadata ?? {}) as Record<string, unknown>;
+
+  const fallbackUser = mapProfileRowToUser(null, {
+    id: authUser.id,
+    email: authUser.email,
+    metadata,
+  });
+
+  if (!supabase) return fallbackUser;
+
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    if (error) {
+      return fallbackUser;
+    }
+
+    const row = data as ProfileRow | null;
+    if (!row) {
+      return await upsertUserProfile(fallbackUser);
+    }
+
+    const mapped = mapProfileRowToUser(row, {
+      id: authUser.id,
+      email: authUser.email,
+      metadata,
+    });
+
+    const rowHasName = Boolean((row.name || row.full_name || row.display_name || '').trim());
+    const rowHasAvatar = Boolean((row.avatar_url || '').trim());
+    if ((!rowHasName && mapped.name) || (!rowHasAvatar && mapped.avatarUrl)) {
+      return await upsertUserProfile(mapped);
+    }
+
+    return mapped;
+  } catch {
+    return fallbackUser;
+  }
+}
+
+export async function fetchProfilesFromSupabase(): Promise<UserAccount[]> {
+  if (!supabase) return [];
+
+  try {
+    const { data, error } = await supabase.from('profiles').select('*').limit(100);
+    if (error || !Array.isArray(data)) return [];
+
+    return (data as ProfileRow[])
+      .filter((row) => Boolean(row.id))
+      .map((row) => mapProfileRowToUser(row, { id: row.id }));
+  } catch {
+    return [];
+  }
 }
 
 interface ArticleRow {
@@ -461,8 +536,8 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   };
 }
 
-export async function fetchArticlesFromSupabase(): Promise<Article[] | null> {
-  if (!supabase) return null;
+export async function fetchArticlesFromSupabase(): Promise<Article[]> {
+  if (!supabase) return [];
 
   try {
     let { data, error } = await supabase
@@ -471,7 +546,6 @@ export async function fetchArticlesFromSupabase(): Promise<Article[] | null> {
       .order('created_at', { ascending: false })
       .limit(60);
 
-    // Fallback if foreign-key join syntax requires explicit column or table lacks FK
     if (error) {
       const retry = await supabase
         .from('articles')
@@ -482,13 +556,13 @@ export async function fetchArticlesFromSupabase(): Promise<Article[] | null> {
       error = retry.error;
     }
 
-    if (error || !Array.isArray(data)) return null;
+    if (error || !Array.isArray(data)) return [];
 
     return data
       .map((row) => mapArticleRowToArticle(row as ArticleRow))
       .filter((a): a is Article => Boolean(a));
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -582,7 +656,6 @@ export async function insertArticleToSupabase(
       .select('*, profiles(*)')
       .maybeSingle();
 
-    // Resilient fallback if the table schema uses a smaller column set
     if (error && (error.code === 'PGRST204' || error.code === '42703')) {
       const compactPayload = {
         title: article.title,
@@ -700,7 +773,6 @@ export async function saveBookmarkInSupabase(
 
     const cleanDossier = dossierName?.trim() || null;
 
-    // Check if an identical bookmark row already exists
     let existingQuery = supabase
       .from('bookmarks')
       .select('id')
@@ -726,7 +798,6 @@ export async function saveBookmarkInSupabase(
 
     let { error } = await supabase.from('bookmarks').insert(payload);
 
-    // Fallback if table has no dossier_name column
     if (error && (error.code === 'PGRST204' || error.code === '42703') && cleanDossier) {
       const retry = await supabase.from('bookmarks').insert({
         user_id: user.id,

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ReaderPreferences } from '../types';
 
-const PREFS_KEY = 'fonte_aperta_prefs_v3';
+const PREFS_KEY = 'fonte_aperta_prefs_v4';
 
 export const DEFAULT_PREFERENCES: ReaderPreferences = {
-  homeLocation: 'Milano',
-  followedLocations: ['Milano', 'Italia'],
+  homeLocation: null,
+  followedLocations: ['Italia'],
   followedTopics: ['Attualità', 'Tecnologia'],
-  followedAuthorIds: ['author-elena-marchetti'],
+  followedAuthorIds: [],
   emailAlertAuthorIds: [],
-  emailAlertLocations: ['Milano'],
+  emailAlertLocations: [],
 };
 
 function readPrefs(): ReaderPreferences {

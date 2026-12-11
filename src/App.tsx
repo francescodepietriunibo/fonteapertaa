@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Folder, Search, X } from 'lucide-react';
+import { ArrowUpRight, Folder, Loader2, Search, X } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
-import { FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
+import { FeedSort, NavTab, NewArticleDraft } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
 import { BrandIcon } from './components/BrandMark';
 import {
@@ -14,15 +14,14 @@ import {
   ThemeMoonIcon,
   ThemeSunIcon,
 } from './components/AppIcons';
+import { AuthGateView } from './components/AuthGateView';
 import { FeedView } from './components/FeedView';
 import { ArticleReaderView } from './components/ArticleReaderView';
 import { ArticleEditorView } from './components/ArticleEditorView';
 import { SearchSavedView } from './components/SearchSavedView';
 import { SpotlightSearchOverlay } from './components/SpotlightSearchOverlay';
-import { AuthModal } from './components/AuthModal';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
 import { PreferencesModal } from './components/PreferencesModal';
-import { WelcomeOnboardingModal } from './components/WelcomeOnboardingModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -36,27 +35,24 @@ export default function App() {
   const {
     currentUser,
     users,
-    isSupabaseSession,
-    hasCompletedOnboarding,
+    authReady,
+    authError,
+    clearAuthError,
     login,
     register,
-    loginDemo,
-    loginWithGoogle,
     updateCurrentUserProfile,
-    completeOnboarding,
     logout,
-    resetAuthDemo,
   } = useAuthStore();
 
   const {
     articles,
+    articlesLoading,
     upvotedIds,
     savedIds,
     sourceVotes,
     pollVotes,
     dossiers,
     readHistory,
-    storageWarning,
     recordArticleRead,
     toggleUseful,
     toggleSaved,
@@ -67,8 +63,7 @@ export default function App() {
     voteCivicPoll,
     addLiveUpdate,
     publishArticle,
-    resetDemoEdition,
-  } = useArchiveStore({ currentUser, isSupabaseSession });
+  } = useArchiveStore({ currentUser });
 
   const {
     preferences,
@@ -78,7 +73,6 @@ export default function App() {
     toggleFollowAuthor,
     toggleAuthorEmailAlert,
     toggleLocationEmailAlert,
-    resetPreferences,
   } = usePreferencesStore();
 
   const { isDark, toggleTheme } = useTheme();
@@ -94,21 +88,15 @@ export default function App() {
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
-  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
-    () => !hasCompletedOnboarding && !currentUser
-  );
-
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authReason, setAuthReason] = useState('Accedi per pubblicare su Fonte Aperta');
-  const [pendingAction, setPendingAction] = useState<'write' | null>(null);
 
   const [readingProgress, setReadingProgress] = useState(0);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [dockCondensed, setDockCondensed] = useState(false);
   const lastScrollYRef = useRef(0);
 
-  // Global Cmd/Ctrl+K shortcut for Spotlight Search
+  // Global Cmd/Ctrl+K shortcut for Spotlight Search (active only when authenticated)
   useEffect(() => {
+    if (!currentUser) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -117,10 +105,11 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [currentUser]);
 
-  // Support deep links like #articolo-<id> and #dossier-<name>|<id1,id2>
+  // Support deep links like #articolo-<id> and #dossier-<name>|<id1,id2> once authenticated
   useEffect(() => {
+    if (!currentUser) return;
     const syncFromHash = () => {
       const hash = window.location.hash;
       if (hash.startsWith('#articolo-')) {
@@ -143,7 +132,7 @@ export default function App() {
     syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
     return () => window.removeEventListener('hashchange', syncFromHash);
-  }, [articles]);
+  }, [articles, currentUser]);
 
   const selectedArticle = useMemo(
     () => articles.find((a) => a.id === selectedArticleId) ?? null,
@@ -157,6 +146,7 @@ export default function App() {
 
   // Reading Progress Bar + Adaptive iOS 26/27 Scroll-Minimizing Dock & Reader Header Auto-Hide
   useEffect(() => {
+    if (!currentUser) return;
     lastScrollYRef.current = window.scrollY || 0;
 
     if (!selectedArticle) {
@@ -198,19 +188,36 @@ export default function App() {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleScroll);
     };
-  }, [selectedArticle]);
+  }, [selectedArticle, currentUser]);
 
-  const openAuthFor = (reason: string, action: 'write' | null = null) => {
-    setAuthReason(reason);
-    setPendingAction(action);
-    setAuthModalOpen(true);
-  };
+  // Session restoration splash (prevents flashing login screen during OAuth redirect)
+  if (!authReady) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 px-6 text-[#111111] dark:text-[#F5F5F5]">
+        <BrandIcon size={52} roundedClassName="rounded-[14px] shadow-md" />
+        <div className="inline-flex items-center gap-2 text-sm font-medium text-[#666666] dark:text-[#9A9A9A]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#84CC16] dark:text-[#BEF264]" />
+          <span>Verifica accesso in corso...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Mandatory Auth Gate: block all app views when unauthenticated
+  if (!currentUser) {
+    return (
+      <AuthGateView
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        externalError={authError}
+        onClearExternalError={clearAuthError}
+        onLogin={login}
+        onRegister={register}
+      />
+    );
+  }
 
   const navigateToTab = (tab: NavTab) => {
-    if (tab === 'scrivi' && !currentUser) {
-      openAuthFor('Accedi per pubblicare su Fonte Aperta', 'write');
-      return;
-    }
     setSelectedArticleId(null);
     setChromeHidden(false);
     setDockCondensed(false);
@@ -242,33 +249,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
-  const handleAuthSuccess = (_user: UserAccount) => {
-    completeOnboarding();
-    setOnboardingOpen(false);
-    setAuthModalOpen(false);
-    if (pendingAction === 'write') {
-      setPendingAction(null);
-      setSelectedArticleId(null);
-      setActiveTab('scrivi');
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    }
-  };
-
   const handlePublish = async (draft: NewArticleDraft) => {
-    if (!currentUser) {
-      openAuthFor('Accedi per pubblicare su Fonte Aperta', 'write');
-      return;
-    }
     const created = await publishArticle(draft, currentUser);
     setActiveTag('TUTTI');
     setActiveTab('prima-pagina');
     openArticle(created.id);
   };
 
-  const handleResetDemo = () => {
-    resetDemoEdition();
-    resetAuthDemo();
-    resetPreferences();
+  const handleLogout = async () => {
+    setSelectedArticleId(null);
+    setActiveTab('prima-pagina');
+    setSearchOpen(false);
+    setPrefsModalOpen(false);
+    setEditProfileOpen(false);
+    setSelectedAuthorId(null);
+    setSharedDossier(null);
+    await logout();
   };
 
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
@@ -279,24 +275,13 @@ export default function App() {
   const anySheetOpen =
     searchOpen ||
     prefsModalOpen ||
-    authModalOpen ||
     editProfileOpen ||
     Boolean(selectedAuthorId) ||
-    Boolean(sharedDossier) ||
-    onboardingOpen;
+    Boolean(sharedDossier);
 
   return (
     <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
       <OfflineIndicator />
-
-      {storageWarning && (
-        <div
-          role="alert"
-          className="bg-[#EF4444] text-white px-4 py-2 text-xs font-medium text-center"
-        >
-          {storageWarning}
-        </div>
-      )}
 
       {/* Razor-Thin Citron-Lime Reading Progress Bar */}
       {selectedArticle && (
@@ -368,89 +353,80 @@ export default function App() {
           </div>
         </header>
 
-      {/* Main Content */}
-      <main className="flex-1 pb-24 sm:pb-28">
-        {selectedArticle ? (
-          <ArticleReaderView
-            article={selectedArticle}
-            currentUser={currentUser}
-            isUpvoted={upvotedIds.includes(selectedArticle.id)}
-            isSaved={savedIds.includes(selectedArticle.id)}
-            isAuthorFollowed={preferences.followedAuthorIds.includes(selectedArticle.authorId)}
-            sourceVote={sourceVotes[selectedArticle.id]}
-            pollVoteOptionId={pollVotes[selectedArticle.id]}
-            onBack={() => {
-              setSelectedArticleId(null);
-              setChromeHidden(false);
-              window.history.replaceState(null, '', window.location.pathname);
-            }}
-            onSelectTag={handleSelectTagAndHome}
-            onOpenAuthor={setSelectedAuthorId}
-            onToggleFollowAuthor={toggleFollowAuthor}
-            onToggleUseful={toggleUseful}
-            onToggleSaved={toggleSaved}
-            onVoteSource={voteSourceVerification}
-            onVotePoll={voteCivicPoll}
-            onAddLiveUpdate={addLiveUpdate}
-          />
-        ) : activeTab === 'prima-pagina' ? (
-          <FeedView
-            articles={articles}
-            feedSort={feedSort}
-            onSelectSort={setFeedSort}
-            activeTag={activeTag}
-            onSelectTag={setActiveTag}
-            preferences={preferences}
-            onOpenPreferences={() => setPrefsModalOpen(true)}
-            onToggleLocationAlert={toggleLocationEmailAlert}
-            onOpenAuthor={setSelectedAuthorId}
-            onOpenArticle={openArticle}
-            upvotedIds={upvotedIds}
-            savedIds={savedIds}
-            onToggleUseful={toggleUseful}
-            onToggleSaved={toggleSaved}
-            onRequestWrite={() => navigateToTab('scrivi')}
-          />
-        ) : activeTab === 'scrivi' && currentUser ? (
-          <ArticleEditorView
-            currentUser={currentUser}
-            registeredUsers={users}
-            onPublish={handlePublish}
-            onCancel={() => navigateToTab('prima-pagina')}
-          />
-        ) : (
-          <SearchSavedView
-            articles={articles}
-            savedIds={savedIds}
-            dossiers={dossiers}
-            readHistory={readHistory}
-            sourceVotesCount={Object.keys(sourceVotes).length}
-            currentUser={currentUser}
-            preferences={preferences}
-            onOpenArticle={openArticle}
-            onOpenPreferences={() => setPrefsModalOpen(true)}
-            onOpenEditProfile={() => setEditProfileOpen(true)}
-            onToggleSaved={toggleSaved}
-            onCreateDossier={createDossier}
-            onDeleteDossier={deleteDossier}
-            onToggleArticleInDossier={toggleArticleInDossier}
-            onSelectTagInFeed={handleSelectTagAndHome}
-            onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
-            onLoginDemo={() => {
-              loginDemo();
-              completeOnboarding();
-            }}
-            onLoginWithGoogle={() => {
-              loginWithGoogle();
-              completeOnboarding();
-            }}
-            onLogout={() => void logout()}
-            onRequestWrite={() => navigateToTab('scrivi')}
-            onResetDemo={handleResetDemo}
-            onGoHome={() => navigateToTab('prima-pagina')}
-          />
-        )}
-      </main>
+        {/* Main Content */}
+        <main className="flex-1 pb-24 sm:pb-28">
+          {selectedArticle ? (
+            <ArticleReaderView
+              article={selectedArticle}
+              currentUser={currentUser}
+              isUpvoted={upvotedIds.includes(selectedArticle.id)}
+              isSaved={savedIds.includes(selectedArticle.id)}
+              isAuthorFollowed={preferences.followedAuthorIds.includes(selectedArticle.authorId)}
+              sourceVote={sourceVotes[selectedArticle.id]}
+              pollVoteOptionId={pollVotes[selectedArticle.id]}
+              onBack={() => {
+                setSelectedArticleId(null);
+                setChromeHidden(false);
+                window.history.replaceState(null, '', window.location.pathname);
+              }}
+              onSelectTag={handleSelectTagAndHome}
+              onOpenAuthor={setSelectedAuthorId}
+              onToggleFollowAuthor={toggleFollowAuthor}
+              onToggleUseful={toggleUseful}
+              onToggleSaved={toggleSaved}
+              onVoteSource={voteSourceVerification}
+              onVotePoll={voteCivicPoll}
+              onAddLiveUpdate={addLiveUpdate}
+            />
+          ) : activeTab === 'prima-pagina' ? (
+            <FeedView
+              articles={articles}
+              articlesLoading={articlesLoading}
+              feedSort={feedSort}
+              onSelectSort={setFeedSort}
+              activeTag={activeTag}
+              onSelectTag={setActiveTag}
+              preferences={preferences}
+              onOpenPreferences={() => setPrefsModalOpen(true)}
+              onToggleLocationAlert={toggleLocationEmailAlert}
+              onOpenAuthor={setSelectedAuthorId}
+              onOpenArticle={openArticle}
+              upvotedIds={upvotedIds}
+              savedIds={savedIds}
+              onToggleUseful={toggleUseful}
+              onToggleSaved={toggleSaved}
+              onRequestWrite={() => navigateToTab('scrivi')}
+            />
+          ) : activeTab === 'scrivi' ? (
+            <ArticleEditorView
+              currentUser={currentUser}
+              registeredUsers={users}
+              onPublish={handlePublish}
+              onCancel={() => navigateToTab('prima-pagina')}
+            />
+          ) : (
+            <SearchSavedView
+              articles={articles}
+              savedIds={savedIds}
+              dossiers={dossiers}
+              readHistory={readHistory}
+              sourceVotesCount={Object.keys(sourceVotes).length}
+              currentUser={currentUser}
+              preferences={preferences}
+              onOpenArticle={openArticle}
+              onOpenPreferences={() => setPrefsModalOpen(true)}
+              onOpenEditProfile={() => setEditProfileOpen(true)}
+              onToggleSaved={toggleSaved}
+              onCreateDossier={createDossier}
+              onDeleteDossier={deleteDossier}
+              onToggleArticleInDossier={toggleArticleInDossier}
+              onSelectTagInFeed={handleSelectTagAndHome}
+              onLogout={() => void handleLogout()}
+              onRequestWrite={() => navigateToTab('scrivi')}
+              onGoHome={() => navigateToTab('prima-pagina')}
+            />
+          )}
+        </main>
 
         {/* Quiet Desktop Footer */}
         <footer className="hidden md:block border-t border-black/8 dark:border-white/10 bg-white/55 dark:bg-[#151515]/70 backdrop-blur-xl pb-24">
@@ -692,48 +668,12 @@ export default function App() {
         onClose={() => setPrefsModalOpen(false)}
       />
 
-      {/* Native iOS Bottom Sheet: Login / Register */}
-      <AuthModal
-        open={authModalOpen}
-        reason={authReason}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setPendingAction(null);
-        }}
-        onLogin={login}
-        onRegister={register}
-        onLoginDemo={loginDemo}
-        onLoginWithGoogle={loginWithGoogle}
-        onSuccess={handleAuthSuccess}
-      />
-
       {/* Native iOS Bottom Sheet: Edit Profile Avatar & Bio */}
       <EditProfileModal
         open={editProfileOpen}
         user={currentUser}
         onSave={updateCurrentUserProfile}
         onClose={() => setEditProfileOpen(false)}
-      />
-
-      {/* Guided 3-Step Apple Liquid Glass Welcome Onboarding */}
-      <WelcomeOnboardingModal
-        open={onboardingOpen}
-        currentUser={currentUser}
-        preferences={preferences}
-        onLoginWithGoogle={loginWithGoogle}
-        onLogin={login}
-        onRegister={register}
-        onUpdateProfile={updateCurrentUserProfile}
-        onSetHomeLocation={setHomeLocation}
-        onToggleTopic={toggleTopic}
-        onComplete={() => {
-          completeOnboarding();
-          setOnboardingOpen(false);
-        }}
-        onSkip={() => {
-          completeOnboarding();
-          setOnboardingOpen(false);
-        }}
       />
     </div>
   );

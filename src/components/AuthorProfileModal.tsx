@@ -11,7 +11,6 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { SEED_AUTHORS } from '../data/seedArticles';
 import { Article, UserAccount } from '../types';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
@@ -71,15 +70,6 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
     if (!authorId) return null;
 
     const registered = users.find((u) => u.id === authorId);
-    const seed = SEED_AUTHORS[authorId];
-    if (seed) {
-      return {
-        ...seed,
-        avatarUrl: registered?.avatarUrl,
-        avatarGradient: registered?.avatarGradient,
-      };
-    }
-
     if (registered) {
       return {
         id: registered.id,
@@ -87,7 +77,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         handle: registered.handle,
         role: registered.role,
         verified: registered.verified,
-        baseFollowers: 42,
+        baseFollowers: 0,
         avatarUrl: registered.avatarUrl,
         avatarGradient: registered.avatarGradient,
       };
@@ -102,7 +92,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
           handle: fromArticle.coAuthor.handle,
           role: fromArticle.coAuthor.role,
           verified: Boolean(fromArticle.coAuthor.verified),
-          baseFollowers: 118,
+          baseFollowers: 0,
           avatarUrl: fromArticle.coAuthor.avatarUrl,
           avatarGradient: fromArticle.coAuthor.avatarGradient,
         };
@@ -113,7 +103,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         handle: fromArticle.authorHandle,
         role: fromArticle.authorRole,
         verified: Boolean(fromArticle.authorVerified),
-        baseFollowers: 120,
+        baseFollowers: 0,
         avatarUrl: fromArticle.authorAvatarUrl,
       };
     }

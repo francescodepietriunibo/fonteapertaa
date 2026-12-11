@@ -1,39 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DEMO_USER } from '../data/seedArticles';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  fetchProfileById,
+  ensureProfileForAuthUser,
+  fetchProfilesFromSupabase,
   isSupabaseConfigured,
   supabase,
   upsertUserProfile,
 } from '../lib/supabase';
 import { UserAccount } from '../types';
-
-const USERS_KEY = 'fonte_aperta_users_v2';
-const SESSION_KEY = 'fonte_aperta_session_v2';
-const ONBOARDING_KEY = 'fonte_aperta_onboarding_done_v1';
-
-const GOOGLE_PRESET_USER: UserAccount = {
-  id: 'user-google-marco',
-  name: 'Marco Bellini',
-  handle: '@m_bellini',
-  role: 'Lettore e cronista urbano',
-  email: 'marco.bellini@gmail.com',
-  password: '',
-  verified: true,
-  joinedAt: Date.now(),
-  avatarGradient: 'cobalt',
-  authProvider: 'google',
-};
-
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return (JSON.parse(raw) as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function formatSupabaseAuthError(message: string): string {
   const lower = message.toLowerCase();
@@ -71,31 +44,19 @@ export interface UpdateProfilePatch {
 }
 
 export type AuthActionResult =
-  | { ok: true; user: UserAccount }
+  | { ok: true; user?: UserAccount; notice?: string }
   | { ok: false; error: string };
 
+const MISSING_CONFIG_ERROR =
+  'Servizio di autenticazione non configurato. Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY nelle variabili d’ambiente.';
+
 export function useAuthStore() {
-  const [users, setUsers] = useState<UserAccount[]>(() => {
-    const stored = readStorage<UserAccount[]>(USERS_KEY, []);
-    if (Array.isArray(stored) && stored.length > 0) {
-      const hasDemo = stored.some((u) => u.id === DEMO_USER.id);
-      return hasDemo ? stored : [DEMO_USER, ...stored];
-    }
-    return [DEMO_USER];
-  });
-
-  const [sessionUserId, setSessionUserId] = useState<string | null>(() =>
-    readStorage<string | null>(SESSION_KEY, null)
-  );
-
-  const [supabaseUser, setSupabaseUser] = useState<UserAccount | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [users, setUsers] = useState<UserAccount[]>([]);
   const [authReady, setAuthReady] = useState<boolean>(() => !isSupabaseConfigured);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() =>
-    readStorage<boolean>(ONBOARDING_KEY, false)
-  );
-
-  // Sync active Supabase Auth session & load user record from public.profiles
+  // Restore active Supabase session and hydrate public.profiles
   useEffect(() => {
     if (!supabase) {
       setAuthReady(true);
@@ -104,48 +65,65 @@ export function useAuthStore() {
 
     let cancelled = false;
 
-    const hydrateSessionUser = async (
-      authUser: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null
+    const syncAuthSession = async (
+      sessionUser: Parameters<typeof ensureProfileForAuthUser>[0] | null
     ) => {
-      if (!authUser) {
+      if (!sessionUser) {
         if (!cancelled) {
-          setSupabaseUser(null);
+          setCurrentUser(null);
           setAuthReady(true);
         }
         return;
       }
 
-      const profile = await fetchProfileById(authUser.id, {
-        email: authUser.email,
-        metadata: authUser.user_metadata,
-      });
+      try {
+        const profile = await ensureProfileForAuthUser(sessionUser);
+        if (cancelled) return;
 
-      if (cancelled) return;
+        setCurrentUser(profile);
+        setAuthError(null);
+        setUsers((prev) => [profile, ...prev.filter((u) => u.id !== profile.id)]);
 
-      if (profile) {
-        setSupabaseUser(profile);
-        setUsers((prev) => {
-          const exists = prev.some((u) => u.id === profile.id);
-          return exists
-            ? prev.map((u) => (u.id === profile.id ? profile : u))
-            : [profile, ...prev];
-        });
-        setSessionUserId(profile.id);
+        const allProfiles = await fetchProfilesFromSupabase();
+        if (!cancelled && allProfiles.length > 0) {
+          setUsers((prev) => {
+            const byId = new Map<string, UserAccount>();
+            allProfiles.forEach((p) => byId.set(p.id, p));
+            prev.forEach((p) => byId.set(p.id, p));
+            byId.set(profile.id, profile);
+            return Array.from(byId.values());
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setAuthError('Impossibile caricare il profilo utente. Riprova ad accedere.');
+        }
+      } finally {
+        if (!cancelled) {
+          setAuthReady(true);
+        }
       }
-      setAuthReady(true);
     };
 
     void supabase.auth
       .getSession()
-      .then(({ data }) => hydrateSessionUser(data.session?.user ?? null))
+      .then(({ data, error }) => {
+        if (error && !cancelled) {
+          setAuthError(formatSupabaseAuthError(error.message));
+        }
+        return syncAuthSession(data.session?.user ?? null);
+      })
       .catch(() => {
-        if (!cancelled) setAuthReady(true);
+        if (!cancelled) {
+          setAuthError('Impossibile verificare la sessione di accesso. Riprova.');
+          setAuthReady(true);
+        }
       });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      void hydrateSessionUser(session?.user ?? null);
+      void syncAuthSession(session?.user ?? null);
     });
 
     return () => {
@@ -154,323 +132,182 @@ export function useAuthStore() {
     };
   }, []);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(USERS_KEY, JSON.stringify(users));
-    } catch {
-      // Ignore storage quota errors
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
+  const register = useCallback(async (input: RegisterInput): Promise<AuthActionResult> => {
+    const cleanName = input.name.trim();
+    const cleanEmail = input.email.trim().toLowerCase();
+    const cleanPassword = input.password.trim();
+    const rawHandle = input.handle.trim().replace(/^@+/, '').replace(/\s+/g, '_').toLowerCase();
+    const cleanRole = input.role.trim() || 'Lettore e contributore indipendente';
+
+    if (!cleanName) return { ok: false, error: 'Inserisci il tuo nome e cognome.' };
+    if (!rawHandle) return { ok: false, error: 'Scegli un handle autore (es. @nome).' };
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { ok: false, error: 'Inserisci un indirizzo email valido.' };
     }
-  }, [users]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUserId));
-    } catch {
-      // Ignore
+    if (cleanPassword.length < 6) {
+      return { ok: false, error: 'La password deve avere almeno 6 caratteri.' };
     }
-  }, [sessionUserId]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(ONBOARDING_KEY, JSON.stringify(hasCompletedOnboarding));
-    } catch {
-      // Ignore
+    if (!supabase) {
+      return { ok: false, error: MISSING_CONFIG_ERROR };
     }
-  }, [hasCompletedOnboarding]);
 
-  const currentUser = useMemo(() => {
-    if (supabaseUser) return supabaseUser;
-    return users.find((u) => u.id === sessionUserId) ?? null;
-  }, [supabaseUser, users, sessionUserId]);
+    const handle = `@${rawHandle}`;
 
-  const isSupabaseSession = Boolean(supabaseUser);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password: cleanPassword,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: {
+            name: cleanName,
+            full_name: cleanName,
+            handle,
+            role: cleanRole,
+          },
+        },
+      });
 
-  const register = useCallback(
-    async (input: RegisterInput): Promise<AuthActionResult> => {
-      const cleanName = input.name.trim();
-      const cleanEmail = input.email.trim().toLowerCase();
-      const cleanPassword = input.password.trim();
-      const rawHandle = input.handle.trim().replace(/^@+/, '').replace(/\s+/g, '_').toLowerCase();
-      const cleanRole = input.role.trim() || 'Lettore e contributore indipendente';
-
-      if (!cleanName) return { ok: false, error: 'Inserisci il tuo nome e cognome.' };
-      if (!rawHandle) return { ok: false, error: 'Scegli un handle autore (es. @nome).' };
-      if (!cleanEmail || !cleanEmail.includes('@')) {
-        return { ok: false, error: 'Inserisci un indirizzo email valido.' };
+      if (error) {
+        return { ok: false, error: formatSupabaseAuthError(error.message) };
       }
 
-      const minLength = isSupabaseConfigured ? 6 : 4;
-      if (cleanPassword.length < minLength) {
+      if (!data.user) {
         return {
           ok: false,
-          error: `La password deve avere almeno ${minLength} caratteri.`,
+          error: 'Impossibile completare la registrazione. Riprova tra poco.',
         };
       }
 
-      const handle = `@${rawHandle}`;
-
-      if (supabase) {
-        try {
-          const { data, error } = await supabase.auth.signUp({
-            email: cleanEmail,
-            password: cleanPassword,
-            options: {
-              data: {
-                name: cleanName,
-                full_name: cleanName,
-                handle,
-                role: cleanRole,
-              },
-            },
-          });
-
-          if (error) {
-            return { ok: false, error: formatSupabaseAuthError(error.message) };
-          }
-
-          if (!data.user) {
-            return {
-              ok: false,
-              error: 'Impossibile completare la registrazione. Riprova tra poco.',
-            };
-          }
-
-          const draftAccount: UserAccount = {
-            id: data.user.id,
-            name: cleanName,
-            handle,
-            role: cleanRole,
-            email: cleanEmail,
-            password: '',
-            verified: false,
-            joinedAt: Date.now(),
-            avatarGradient: 'cobalt',
-            authProvider: 'email',
-          };
-
-          if (!data.session) {
-            return {
-              ok: false,
-              error:
-                'Account creato! Controlla la tua email per confermare l’indirizzo, poi effettua l’accesso.',
-            };
-          }
-
-          const savedProfile = await upsertUserProfile(draftAccount);
-          setSupabaseUser(savedProfile);
-          setUsers((prev) => [
-            savedProfile,
-            ...prev.filter((u) => u.id !== savedProfile.id),
-          ]);
-          setSessionUserId(savedProfile.id);
-          return { ok: true, user: savedProfile };
-        } catch {
-          return {
-            ok: false,
-            error: 'Connessione al servizio di autenticazione non riuscita. Riprova.',
-          };
-        }
+      if (!data.session) {
+        return {
+          ok: true,
+          notice:
+            'Account creato! Controlla la tua casella email per confermare l’indirizzo e poi effettua l’accesso.',
+        };
       }
 
-      // Safe local preview fallback when Supabase env vars are omitted
-      if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-        return { ok: false, error: 'Esiste già un account registrato con questa email.' };
-      }
-      if (users.some((u) => u.handle.toLowerCase() === handle.toLowerCase())) {
-        return { ok: false, error: 'Questo handle è già in uso, provane un altro.' };
-      }
-
-      const newUser: UserAccount = {
-        id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      const draftAccount: UserAccount = {
+        id: data.user.id,
         name: cleanName,
         handle,
         role: cleanRole,
         email: cleanEmail,
-        password: cleanPassword,
+        password: '',
         verified: false,
         joinedAt: Date.now(),
         avatarGradient: 'cobalt',
         authProvider: 'email',
       };
 
-      setUsers((prev) => [newUser, ...prev]);
-      setSessionUserId(newUser.id);
-      return { ok: true, user: newUser };
-    },
-    [users]
-  );
+      const savedProfile = await upsertUserProfile(draftAccount);
+      setCurrentUser(savedProfile);
+      setAuthError(null);
+      setUsers((prev) => [savedProfile, ...prev.filter((u) => u.id !== savedProfile.id)]);
+      return { ok: true, user: savedProfile };
+    } catch {
+      return {
+        ok: false,
+        error: 'Connessione al servizio di autenticazione non riuscita. Riprova.',
+      };
+    }
+  }, []);
 
   const login = useCallback(
-    async (emailOrHandle: string, password: string): Promise<AuthActionResult> => {
-      const identifier = emailOrHandle.trim().toLowerCase();
+    async (emailInput: string, password: string): Promise<AuthActionResult> => {
+      const cleanEmail = emailInput.trim().toLowerCase();
       const pass = password.trim();
-      if (!identifier || !pass) {
+      if (!cleanEmail || !pass) {
         return { ok: false, error: 'Inserisci email e password.' };
       }
-
-      if (supabase) {
-        if (!identifier.includes('@')) {
-          return {
-            ok: false,
-            error: 'Inserisci il tuo indirizzo email per accedere al tuo account.',
-          };
-        }
-
-        try {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email: identifier,
-            password: pass,
-          });
-
-          if (error || !data.user) {
-            return {
-              ok: false,
-              error: formatSupabaseAuthError(error?.message || 'Invalid login credentials'),
-            };
-          }
-
-          const profile =
-            (await fetchProfileById(data.user.id, {
-              email: data.user.email,
-              metadata: data.user.user_metadata,
-            })) ?? {
-              id: data.user.id,
-              name: identifier.split('@')[0],
-              handle: `@${identifier.split('@')[0]}`,
-              role: 'Lettore e contributore indipendente',
-              email: identifier,
-              password: '',
-              verified: false,
-              joinedAt: Date.now(),
-              avatarGradient: 'cobalt',
-              authProvider: 'email' as const,
-            };
-
-          setSupabaseUser(profile);
-          setUsers((prev) => [profile, ...prev.filter((u) => u.id !== profile.id)]);
-          setSessionUserId(profile.id);
-          return { ok: true, user: profile };
-        } catch {
-          return {
-            ok: false,
-            error: 'Errore di rete durante l’accesso. Controlla la connessione e riprova.',
-          };
-        }
+      if (!cleanEmail.includes('@')) {
+        return { ok: false, error: 'Inserisci un indirizzo email valido.' };
       }
 
-      // Safe local preview fallback when Supabase env vars are omitted
-      const matched = users.find(
-        (u) =>
-          (u.email.toLowerCase() === identifier || u.handle.toLowerCase() === identifier) &&
-          u.password === pass
-      );
+      if (!supabase) {
+        return { ok: false, error: MISSING_CONFIG_ERROR };
+      }
 
-      if (!matched) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: pass,
+        });
+
+        if (error || !data.user) {
+          return {
+            ok: false,
+            error: formatSupabaseAuthError(error?.message || 'Invalid login credentials'),
+          };
+        }
+
+        const profile = await ensureProfileForAuthUser(data.user);
+        setCurrentUser(profile);
+        setAuthError(null);
+        setUsers((prev) => [profile, ...prev.filter((u) => u.id !== profile.id)]);
+        return { ok: true, user: profile };
+      } catch {
         return {
           ok: false,
-          error: 'Credenziali non valide. Controlla i dati oppure usa Continua con Google.',
+          error: 'Errore di rete durante l’accesso. Controlla la connessione e riprova.',
         };
       }
-
-      setSessionUserId(matched.id);
-      return { ok: true, user: matched };
     },
-    [users]
+    []
   );
-
-  /**
-   * Instant Google preview account bridge (keeps onboarding and iframe preview smooth).
-   */
-  const loginWithGoogle = useCallback((): UserAccount => {
-    const existing = users.find((u) => u.id === GOOGLE_PRESET_USER.id);
-    if (existing) {
-      setSessionUserId(existing.id);
-      return existing;
-    }
-    const created: UserAccount = {
-      ...GOOGLE_PRESET_USER,
-      joinedAt: Date.now(),
-    };
-    setUsers((prev) => [created, ...prev]);
-    setSessionUserId(created.id);
-    return created;
-  }, [users]);
-
-  const loginDemo = useCallback((): UserAccount => {
-    setUsers((prev) => (prev.some((u) => u.id === DEMO_USER.id) ? prev : [DEMO_USER, ...prev]));
-    setSessionUserId(DEMO_USER.id);
-    return DEMO_USER;
-  }, []);
 
   const updateCurrentUserProfile = useCallback(
     (patch: UpdateProfilePatch) => {
-      const targetId = supabaseUser?.id ?? sessionUserId;
-      if (!targetId) return;
+      if (!currentUser) return;
 
-      const applyPatch = (u: UserAccount): UserAccount => ({
-        ...u,
-        name: patch.name !== undefined && patch.name.trim() ? patch.name.trim() : u.name,
-        role: patch.role !== undefined ? patch.role.trim() || u.role : u.role,
+      const updated: UserAccount = {
+        ...currentUser,
+        name: patch.name !== undefined && patch.name.trim() ? patch.name.trim() : currentUser.name,
+        role: patch.role !== undefined ? patch.role.trim() || currentUser.role : currentUser.role,
         avatarUrl:
           patch.avatarUrl === null
             ? undefined
             : patch.avatarUrl !== undefined
             ? patch.avatarUrl
-            : u.avatarUrl,
+            : currentUser.avatarUrl,
         avatarGradient:
-          patch.avatarGradient !== undefined ? patch.avatarGradient : u.avatarGradient,
-      });
+          patch.avatarGradient !== undefined ? patch.avatarGradient : currentUser.avatarGradient,
+      };
 
-      setUsers((prev) => prev.map((u) => (u.id === targetId ? applyPatch(u) : u)));
-
-      if (supabaseUser && supabaseUser.id === targetId) {
-        const updated = applyPatch(supabaseUser);
-        setSupabaseUser(updated);
-        void upsertUserProfile(updated);
-      }
+      setCurrentUser(updated);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      void upsertUserProfile(updated);
     },
-    [sessionUserId, supabaseUser]
+    [currentUser]
   );
-
-  const completeOnboarding = useCallback(() => {
-    setHasCompletedOnboarding(true);
-  }, []);
 
   const logout = useCallback(async () => {
     if (supabase) {
       try {
         await supabase.auth.signOut();
       } catch {
-        // Proceed with local session clear even if signOut fails offline
+        // Proceed clearing local state
       }
     }
-    setSupabaseUser(null);
-    setSessionUserId(null);
-  }, []);
-
-  const resetAuthDemo = useCallback(() => {
-    if (supabase) {
-      void supabase.auth.signOut().catch(() => {});
-    }
-    setSupabaseUser(null);
-    setUsers([DEMO_USER]);
-    setSessionUserId(null);
-    setHasCompletedOnboarding(false);
+    setCurrentUser(null);
+    setAuthError(null);
   }, []);
 
   return {
     currentUser,
     users,
     authReady,
-    isSupabaseSession,
-    hasCompletedOnboarding,
+    authError,
+    isSupabaseSession: Boolean(currentUser),
+    clearAuthError,
     register,
     login,
-    loginWithGoogle,
-    loginDemo,
     updateCurrentUserProfile,
-    completeOnboarding,
     logout,
-    resetAuthDemo,
   };
 }

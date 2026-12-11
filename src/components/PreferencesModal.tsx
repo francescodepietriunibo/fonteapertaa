@@ -10,7 +10,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { SEED_AUTHORS } from '../data/seedArticles';
 import {
   Article,
   LOCAL_TAGS,
@@ -57,14 +56,6 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   const followedAuthorsList = useMemo(() => {
     return preferences.followedAuthorIds
       .map((id) => {
-        if (SEED_AUTHORS[id]) {
-          return {
-            id,
-            name: SEED_AUTHORS[id].name,
-            handle: SEED_AUTHORS[id].handle,
-            verified: SEED_AUTHORS[id].verified,
-          };
-        }
         const reg = users.find((u) => u.id === id);
         if (reg) {
           return {

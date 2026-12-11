@@ -9,15 +9,12 @@ import {
   Edit3,
   Folder,
   FolderPlus,
-  LogIn,
   LogOut,
   MapPin,
   PenSquare,
-  RotateCcw,
   Share2,
   SlidersHorizontal,
   Trash2,
-  UserCheck,
   X,
 } from 'lucide-react';
 import {
@@ -38,7 +35,7 @@ interface SearchSavedViewProps {
   dossiers: BookmarkDossier[];
   readHistory: ReadHistoryEntry[];
   sourceVotesCount: number;
-  currentUser: UserAccount | null;
+  currentUser: UserAccount;
   preferences: ReaderPreferences;
   onOpenArticle: (articleId: string) => void;
   onOpenPreferences: () => void;
@@ -48,12 +45,8 @@ interface SearchSavedViewProps {
   onDeleteDossier: (dossierId: string) => void;
   onToggleArticleInDossier: (dossierId: string, articleId: string) => void;
   onSelectTagInFeed: (tag: string) => void;
-  onRequestAuth: (reason?: string) => void;
-  onLoginWithGoogle: () => void;
-  onLoginDemo: () => void;
   onLogout: () => void;
   onRequestWrite: () => void;
-  onResetDemo: () => void;
   onGoHome: () => void;
 }
 
@@ -64,7 +57,7 @@ const RingGauge: React.FC<{
 }> = ({ progress, value, strokeClassName }) => {
   const radius = 21;
   const circumference = 2 * Math.PI * radius;
-  const clamped = Math.min(1, Math.max(0.06, progress));
+  const clamped = value <= 0 ? 0 : Math.min(1, Math.max(0.08, progress));
   const dashOffset = circumference * (1 - clamped);
 
   return (
@@ -114,12 +107,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   onDeleteDossier,
   onToggleArticleInDossier,
   onSelectTagInFeed,
-  onRequestAuth,
-  onLoginWithGoogle,
-  onLoginDemo,
   onLogout,
   onRequestWrite,
-  onResetDemo,
   onGoHome,
 }) => {
   const [profileSection, setProfileSection] = useState<'salvati' | 'pubblicati'>('salvati');
@@ -127,8 +116,6 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   const [creatingDossier, setCreatingDossier] = useState(false);
   const [newDossierName, setNewDossierName] = useState('');
   const [sharedDossierId, setSharedDossierId] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [resetDoneMessage, setResetDoneMessage] = useState(false);
 
   const savedArticles = useMemo(
     () => articles.filter((a) => savedIds.includes(a.id)),
@@ -222,22 +209,13 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
     }
   };
 
-  const handleConfirmReset = () => {
-    onResetDemo();
-    setSelectedDossierId('ALL');
-    setConfirmReset(false);
-    setResetDoneMessage(true);
-    window.setTimeout(() => setResetDoneMessage(false), 3500);
-  };
-
   const displayedList =
-    profileSection === 'pubblicati' && currentUser ? authoredArticles : filteredSavedArticles;
+    profileSection === 'pubblicati' ? authoredArticles : filteredSavedArticles;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-28 space-y-6">
       {/* Author Account Card */}
-      {currentUser ? (
-        <section className="rounded-3xl liquid-glass p-5 sm:p-6">
+      <section className="rounded-3xl liquid-glass p-5 sm:p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4">
               <UserAvatar
@@ -316,64 +294,6 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             </div>
           </div>
         </section>
-      ) : (
-        <section className="rounded-3xl liquid-glass p-6 sm:p-7 space-y-4">
-          <div className="space-y-1.5">
-            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] leading-tight text-[#111111] dark:text-[#F5F5F5]">
-              Profilo e Redazione
-            </h1>
-            <p className="text-sm sm:text-base text-[#666666] dark:text-[#9A9A9A] max-w-xl">
-              Leggere su Fonte Aperta è sempre gratuito e aperto. Accedi per personalizzare foto profilo e bio, salvare dossier e pubblicare articoli.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onLoginWithGoogle}
-              className="min-h-[46px] px-5 rounded-full bg-white dark:bg-[#1E1E1E] border border-black/10 dark:border-white/15 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
-            >
-              <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                />
-              </svg>
-              <span>Continua con Google</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onRequestAuth('Accedi per pubblicare su Fonte Aperta')}
-              className="min-h-[46px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold inline-flex items-center gap-2 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" strokeWidth={2.25} />
-              <span>Accedi con Email</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onLoginDemo}
-              className="min-h-[46px] px-4 rounded-full bg-black/5 dark:bg-white/8 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer"
-            >
-              <UserCheck className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
-              <span>Demo @g_ferretti</span>
-            </button>
-          </div>
-        </section>
-      )}
 
       {/* Apple-Fitness-Style Weekly Reading Summary Card */}
       <section className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4">
@@ -729,18 +649,14 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         <div className="rounded-3xl liquid-glass p-10 text-center space-y-3">
           <h2 className="text-lg font-bold text-[#111111] dark:text-[#F5F5F5]">
             {profileSection === 'pubblicati'
-              ? currentUser
-                ? 'Non hai ancora pubblicato articoli'
-                : 'Accedi per gestire i tuoi articoli'
+              ? 'Non hai ancora pubblicato articoli'
               : activeDossier
               ? `Il dossier «${activeDossier.name}» è vuoto`
               : 'Nessun articolo salvato'}
           </h2>
           <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-sm mx-auto">
             {profileSection === 'pubblicati'
-              ? currentUser
-                ? 'Scrivi un articolo con sezioni, foto e fonti primarie: apparirà subito in Prima Pagina.'
-                : 'Accedi con Google, crea un account o usa l’Account Demo per iniziare a scrivere.'
+              ? 'Scrivi un articolo con sezioni, foto e fonti primarie: apparirà subito in Prima Pagina.'
               : activeDossier
               ? 'Torna a «Tutti i salvati» e tocca il chip di questo dossier su qualsiasi articolo per aggiungerlo qui.'
               : 'Tocca il segnalibro su qualsiasi articolo per conservarlo qui e organizzarlo nei tuoi dossier.'}
@@ -901,58 +817,6 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
 
       {/* Dedicated "Installa App sul Telefono" Section */}
       <PWAInstallCard sectionLabel="Installa App sul Telefono" />
-
-      {/* Profile Footer: Edizione locale & Ripristina Edizione Demo */}
-      <section className="rounded-3xl liquid-glass p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
-              Edizione locale sul dispositivo
-            </h2>
-            <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-xl">
-              Articoli, profilo, dossier personali, statistiche di lettura e preferenze sono salvati sul tuo dispositivo. Puoi ripristinare in qualsiasi momento l’edizione dimostrativa iniziale.
-            </p>
-            {resetDoneMessage && (
-              <p role="status" className="pt-1 text-xs font-semibold text-[#3F6212] dark:text-[#A3E635]">
-                Edizione Demo ripristinata correttamente.
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {!confirmReset ? (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="min-h-[44px] px-4 rounded-[14px] bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" strokeWidth={2.25} />
-                <span>Ripristina Edizione Demo</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-2 rounded-full bg-white/95 dark:bg-[#1E1E1E] border border-[#EF4444]/35 p-1.5 pl-4">
-                <span className="text-xs font-semibold text-[#EF4444]">
-                  Confermi?
-                </span>
-                <button
-                  type="button"
-                  onClick={handleConfirmReset}
-                  className="min-h-[34px] px-3.5 rounded-full bg-[#EF4444] text-white text-xs font-semibold cursor-pointer"
-                >
-                  Ripristina
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
-                >
-                  Annulla
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
     </div>
   );
 };

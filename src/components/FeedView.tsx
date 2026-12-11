@@ -27,6 +27,7 @@ import { EconomiaMarketStrip } from './MarketWidgets';
 
 interface FeedViewProps {
   articles: Article[];
+  articlesLoading?: boolean;
   feedSort: FeedSort;
   onSelectSort: (sort: FeedSort) => void;
   activeTag: string;
@@ -91,6 +92,7 @@ function buildUnifiedCardTags(
 
 export const FeedView: React.FC<FeedViewProps> = ({
   articles,
+  articlesLoading = false,
   feedSort,
   onSelectSort,
   activeTag,
@@ -393,8 +395,55 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
       )}
 
-      {/* Empty State */}
-      {rankedArticles.length === 0 ? (
+      {/* Loading & Empty States */}
+      {articlesLoading && articles.length === 0 ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Caricamento articoli">
+          <div className="rounded-3xl liquid-glass p-5 sm:p-6 animate-pulse space-y-4">
+            <div className="h-48 sm:h-60 rounded-2xl bg-black/[0.06] dark:bg-white/[0.07]" />
+            <div className="h-6 w-3/4 rounded-lg bg-black/[0.06] dark:bg-white/[0.07]" />
+            <div className="h-4 w-1/2 rounded-lg bg-black/[0.05] dark:bg-white/[0.05]" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl liquid-glass p-4 animate-pulse flex items-center justify-between gap-4"
+              >
+                <div className="flex-1 space-y-2.5">
+                  <div className="h-3 w-24 rounded bg-black/[0.05] dark:bg-white/[0.06]" />
+                  <div className="h-5 w-full rounded bg-black/[0.06] dark:bg-white/[0.07]" />
+                  <div className="h-5 w-2/3 rounded bg-black/[0.06] dark:bg-white/[0.07]" />
+                </div>
+                <div className="w-[88px] h-[88px] rounded-2xl bg-black/[0.06] dark:bg-white/[0.07] shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : articles.length === 0 ? (
+        <div className="rounded-3xl liquid-glass p-8 sm:p-14 text-center space-y-4">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-[#BEF264] text-[#111111] flex items-center justify-center shadow-sm">
+            <PenSquare className="w-5 h-5" strokeWidth={2.25} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-[#111111] dark:text-[#F5F5F5]">
+              Nessun articolo pubblicato ancora
+            </h2>
+            <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-md mx-auto leading-relaxed">
+              La Prima Pagina è pronta. Scrivi il primo articolo con fonti verificate per inaugurare l’edizione.
+            </p>
+          </div>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={onRequestWrite}
+              className="min-h-[46px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm inline-flex items-center gap-2 hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+            >
+              <PenSquare className="w-4 h-4" strokeWidth={2.25} />
+              <span>Scrivi il primo articolo</span>
+            </button>
+          </div>
+        </div>
+      ) : rankedArticles.length === 0 ? (
         <div className="rounded-3xl liquid-glass p-8 sm:p-12 text-center space-y-4">
           <h2 className="text-xl font-bold text-[#111111] dark:text-[#F5F5F5]">
             Nessun articolo in questa sezione
