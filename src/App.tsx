@@ -334,8 +334,8 @@ export default function App() {
           }`}
         >
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-[60px] flex items-center justify-between gap-3">
-            {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark + Compact Date */}
-            <MastheadLogo onClick={() => navigateToTab('prima-pagina')} showDate />
+            {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark */}
+            <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
 
             {/* Right: 44x44pt Liquid Glass Spotlight Search + Light/Dark Theme Toggle */}
             <div className="flex items-center gap-2 shrink-0">
