@@ -91,7 +91,49 @@ export interface UserAccount {
   password: string;
   verified: boolean;
   joinedAt: number;
+  avatarUrl?: string;
+  avatarGradient?: string;
+  authProvider?: 'email' | 'google' | 'demo';
 }
+
+export interface AvatarGradientPreset {
+  id: string;
+  label: string;
+  className: string;
+}
+
+export const AVATAR_GRADIENT_PRESETS: AvatarGradientPreset[] = [
+  {
+    id: 'cobalt',
+    label: 'Blu Editoriale',
+    className: 'bg-gradient-to-br from-[#007AFF] via-[#2F6BFF] to-[#5856D6] text-white',
+  },
+  {
+    id: 'crimson',
+    label: 'Rosso Diretta',
+    className: 'bg-gradient-to-br from-[#FF3B30] via-[#E63946] to-[#B5174E] text-white',
+  },
+  {
+    id: 'emerald',
+    label: 'Verde Alpino',
+    className: 'bg-gradient-to-br from-[#10B981] via-[#059669] to-[#047857] text-white',
+  },
+  {
+    id: 'amber',
+    label: 'Ocra Stampa',
+    className: 'bg-gradient-to-br from-[#F59E0B] via-[#EA580C] to-[#C2410C] text-white',
+  },
+  {
+    id: 'violet',
+    label: 'Indaco Notte',
+    className: 'bg-gradient-to-br from-[#6366F1] via-[#7C3AED] to-[#4C1D95] text-white',
+  },
+  {
+    id: 'graphite',
+    label: 'Inchiostro',
+    className: 'bg-gradient-to-br from-[#2C2C32] via-[#1D1D1F] to-[#090A0D] text-white',
+  },
+];
 
 export interface AuthorProfileSummary {
   id: string;

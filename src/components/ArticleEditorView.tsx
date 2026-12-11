@@ -1,7 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   BadgeCheck,
   Camera,
+  Clock,
   FileText,
   ImagePlus,
   Link2,
@@ -23,15 +26,50 @@ import {
   TOPIC_TAGS,
   UserAccount,
 } from '../types';
-import { getInitials } from '../utils/dateUtils';
+import { estimateReadingMinutes } from '../utils/dateUtils';
 import { compressImageFile } from '../utils/imageUtils';
 import { SwissImage } from './SwissImage';
+import { UserAvatar } from './UserAvatar';
 
 interface ArticleEditorViewProps {
   currentUser: UserAccount;
   onPublish: (draft: NewArticleDraft) => void;
   onCancel: () => void;
 }
+
+interface AutoResizeTextareaProps
+  extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'> {
+  value: string;
+  onChange: (value: string) => void;
+  minHeightPx?: number;
+}
+
+const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
+  value,
+  onChange,
+  minHeightPx = 160,
+  className = '',
+  ...rest
+}) => {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(minHeightPx, el.scrollHeight)}px`;
+  }, [value, minHeightPx]);
+
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={className}
+      {...rest}
+    />
+  );
+};
 
 const makeId = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -58,7 +96,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     { id: makeId('fact'), key: 'Dato chiave', value: '' },
   ]);
 
-  const [showSourcesBuilder, setShowSourcesBuilder] = useState(true);
+  const [showSourcesBuilder, setShowSourcesBuilder] = useState(false);
   const [sources, setSources] = useState<PrimarySource[]>([
     { id: makeId('src'), label: '', url: '' },
   ]);
@@ -71,6 +109,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     },
   ]);
 
+  const [sectionUploadingId, setSectionUploadingId] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>(['Attualità']);
   const [customTagInput, setCustomTagInput] = useState('');
   const [localTags, setLocalTags] = useState<string[]>(['Italia']);
@@ -78,6 +117,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+  const sourcesSectionRef = useRef<HTMLElement | null>(null);
+
+  // Real-time word count & estimated reading time across all sections
+  const { totalWords, estimatedMinutes } = useMemo(() => {
+    const combined = [
+      title,
+      summary,
+      ...sections.map((s) => `${s.heading ?? ''} ${s.content}`),
+    ]
+      .join(' ')
+      .trim();
+    const words = combined ? combined.split(/\s+/).filter(Boolean).length : 0;
+    const mins = words === 0 ? 1 : estimateReadingMinutes(combined);
+    return { totalWords: words, estimatedMinutes: mins };
+  }, [title, summary, sections]);
 
   const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -87,7 +141,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     try {
       const result = await compressImageFile(file, 1000, 0.8);
       setCoverImage(result.dataUrl);
-      setCoverMeta(`Foto ottimizzata · ${result.width}×${result.height}px (${result.kb} KB)`);
+      setCoverMeta(`${result.width}×${result.height}px · ${result.kb} KB`);
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : 'Errore durante la compressione dell’immagine.'
@@ -104,6 +158,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setSectionUploadingId(sectionId);
     setFormError(null);
     try {
       const result = await compressImageFile(file, 1000, 0.8);
@@ -120,6 +175,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       );
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Errore nel caricamento della foto.');
+    } finally {
+      setSectionUploadingId(null);
     }
   };
 
@@ -147,7 +204,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     setSources((prev) => prev.filter((row) => row.id !== id));
   };
 
-  const addParagraphSection = () => {
+  const addSection = () => {
     setSections((prev) => [
       ...prev,
       {
@@ -158,21 +215,51 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     ]);
   };
 
-  const addPhotoSection = () => {
-    setSections((prev) => [
-      ...prev,
-      {
-        id: makeId('sec'),
-        heading: '',
-        content: '',
-        imageUrl: '',
-        imageCaption: '',
-      },
-    ]);
+  const handleToolbarAddImage = () => {
+    setSections((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.imageUrl === undefined) {
+        return prev.map((s, idx) =>
+          idx === prev.length - 1 ? { ...s, imageUrl: '', imageCaption: '' } : s
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: makeId('sec'),
+          heading: '',
+          content: '',
+          imageUrl: '',
+          imageCaption: '',
+        },
+      ];
+    });
+  };
+
+  const handleToolbarAddSource = () => {
+    if (!showSourcesBuilder) {
+      setShowSourcesBuilder(true);
+    } else {
+      addSourceRow();
+    }
+    window.setTimeout(() => {
+      sourcesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
   };
 
   const updateSection = (id: string, patch: Partial<ArticleSection>) => {
     setSections((prev) => prev.map((sec) => (sec.id === id ? { ...sec, ...patch } : sec)));
+  };
+
+  const moveSection = (index: number, direction: -1 | 1) => {
+    setSections((prev) => {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
   };
 
   const removeSection = (id: string) => {
@@ -270,370 +357,457 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-14 space-y-6"
+      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16 space-y-6"
     >
-      {/* Top Bar: Redazione & Logged-In Author Chip */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
-            Redazione
-          </h1>
-          <div className="flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
-            <span className="w-5 h-5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-[10px] font-bold flex items-center justify-center">
-              {getInitials(currentUser.name)}
-            </span>
-            <span>
-              Pubblichi come{' '}
-              <strong className="text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1">
-                {currentUser.name}
-                {currentUser.verified && (
-                  <BadgeCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
-                )}
-              </strong>{' '}
-              ({currentUser.handle})
-            </span>
+      {/* Top Utility Bar: Author Identity, Live Reading Time & Cancel */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <UserAvatar
+            name={currentUser.name}
+            avatarUrl={currentUser.avatarUrl}
+            avatarGradient={currentUser.avatarGradient}
+            sizeClassName="w-8 h-8"
+            textClassName="text-xs"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              <span className="truncate">{currentUser.name}</span>
+              {currentUser.verified && (
+                <BadgeCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                <span>~{estimatedMinutes} min di lettura</span>
+              </span>
+              {totalWords > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {totalWords} {totalWords === 1 ? 'parola' : 'parole'}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
         <button
           type="button"
           onClick={onCancel}
-          className="self-start sm:self-auto min-h-[40px] px-4 rounded-full liquid-glass text-sm font-medium text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+          className="min-h-[36px] px-3.5 rounded-full liquid-glass text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] active:scale-[0.97] transition-all cursor-pointer shrink-0"
         >
           Annulla
         </button>
       </div>
 
-      {/* Unified Editorial Switch: Optional Live Thread Toggle */}
-      <section className="rounded-3xl liquid-glass p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <span
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${
-                isLive
-                  ? 'bg-[#FF3B30]/15 dark:bg-[#FF453A]/20 text-[#FF3B30] dark:text-[#FF453A]'
-                  : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#8E8E93]'
-              }`}
-            >
-              <Radio className="w-5 h-5" />
-            </span>
-            <div className="space-y-0.5">
-              <p className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                Aggiornamenti in diretta (Live Thread)
-              </p>
-              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
-                Attiva la cronologia in tempo reale e il contrassegno «In Diretta» per pubblicare nuovi dispacci sullo stesso articolo.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isLive}
-            aria-label="Attiva aggiornamenti in diretta (Live Thread)"
-            onClick={() => {
-              const next = !isLive;
-              setIsLive(next);
-              setFormat(next ? 'flash' : 'deep-dive');
-            }}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 active:scale-[0.96] cursor-pointer ${
-              isLive ? 'bg-[#FF3B30] dark:bg-[#FF453A]' : 'bg-black/15 dark:bg-white/20'
+      {/* Slim Inline Live Thread Switch */}
+      <div className="rounded-2xl liquid-glass px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              isLive
+                ? 'bg-[#FF3B30]/15 dark:bg-[#FF453A]/20 text-[#FF3B30] dark:text-[#FF453A]'
+                : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#8E8E93]'
             }`}
           >
-            <span
-              className={`inline-block h-5.5 w-5.5 rounded-full bg-white shadow-sm transform transition-transform duration-200 ${
-                isLive ? 'translate-x-[23px]' : 'translate-x-[3px]'
-              }`}
-            />
-          </button>
+            <Radio className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
+              Aggiornamenti in diretta (Live Thread)
+            </p>
+            <p className="text-[11px] text-[#6E6E73] dark:text-[#8E8E93] truncate">
+              Contrassegna l’articolo «In Diretta» con cronologia in tempo reale
+            </p>
+          </div>
         </div>
-      </section>
 
-      {/* Headline & Lead */}
-      <section className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4">
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Titolo dell’articolo..."
-          aria-label="Titolo dell'articolo"
-          className="w-full bg-transparent text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/50 dark:placeholder:text-[#8E8E93]/50 focus:outline-none"
-        />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isLive}
+          aria-label="Attiva aggiornamenti in diretta (Live Thread)"
+          onClick={() => {
+            const next = !isLive;
+            setIsLive(next);
+            setFormat(next ? 'flash' : 'deep-dive');
+          }}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 active:scale-[0.96] cursor-pointer ${
+            isLive ? 'bg-[#FF3B30] dark:bg-[#FF453A]' : 'bg-black/15 dark:bg-white/20'
+          }`}
+        >
+          <span
+            className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transform transition-transform duration-200 ${
+              isLive ? 'translate-x-[22px]' : 'translate-x-[2px]'
+            }`}
+          />
+        </button>
+      </div>
 
-        <textarea
-          rows={2}
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-          placeholder="Sottotitolo / Lead: riassumi i fatti essenziali in 1–2 frasi chiare..."
-          aria-label="Sottotitolo o sommario"
-          className="w-full p-3.5 rounded-xl bg-white/75 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm sm:text-base leading-relaxed text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 resize-y"
-        />
-      </section>
+      {/* FULL-WIDTH NOTION / APPLE NOTES WRITING CANVAS */}
+      <div className="w-full px-1 space-y-6">
+        {/* Borderless Cover Image Strip */}
+        <div className="space-y-3">
+          {coverImage ? (
+            <div className="space-y-2">
+              <div className="relative rounded-2xl overflow-hidden border border-black/5 dark:border-white/10">
+                <SwissImage
+                  src={coverImage}
+                  alt={title || 'Copertina articolo'}
+                  aspectClassName="aspect-[16/9]"
+                  className="rounded-2xl"
+                />
+                <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                  {coverMeta && (
+                    <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md text-[11px] font-medium text-white tabular-nums-clean">
+                      {coverMeta}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoverImage('');
+                      setCoverCaption('');
+                      setCoverMeta(null);
+                    }}
+                    aria-label="Rimuovi foto di copertina"
+                    className="min-h-[32px] px-3 rounded-full bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Rimuovi</span>
+                  </button>
+                </div>
+              </div>
+              <input
+                type="text"
+                value={coverCaption}
+                onChange={(e) => setCoverCaption(e.target.value)}
+                placeholder="Didascalia e credito fotografico (opzionale)..."
+                aria-label="Didascalia immagine di copertina"
+                className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#6E6E73] dark:text-[#8E8E93] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]/50"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={coverFileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handleCoverFileChange(e)}
+                className="hidden"
+                id="news-cover-upload"
+              />
+              <label
+                htmlFor="news-cover-upload"
+                className="min-h-[34px] px-3 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-xs font-medium text-[#6E6E73] dark:text-[#A1A1A6] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {coverUploading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#007AFF]" />
+                    <span>Compressione...</span>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                    <span>Aggiungi copertina</span>
+                  </>
+                )}
+              </label>
 
-      {/* Cover Image Upload (Client-Side Canvas Compression) */}
-      <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-            Immagine di copertina
-          </h2>
-          {coverMeta && (
-            <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-              {coverMeta}
-            </span>
+              <button
+                type="button"
+                onClick={() => setShowCoverUrlInput((v) => !v)}
+                className="min-h-[34px] px-3 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-xs font-medium text-[#6E6E73] dark:text-[#A1A1A6] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>URL copertina</span>
+              </button>
+            </div>
+          )}
+
+          {showCoverUrlInput && !coverImage && (
+            <input
+              type="url"
+              value={coverImage}
+              onChange={(e) => {
+                setCoverImage(e.target.value);
+                setCoverMeta(null);
+              }}
+              placeholder="Incolla URL immagine (https://...)"
+              aria-label="URL immagine di copertina"
+              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 pb-2 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]"
+            />
           )}
         </div>
 
-        {coverImage && (
-          <div className="relative rounded-2xl overflow-hidden border border-black/5 dark:border-white/10">
-            <SwissImage
-              src={coverImage}
-              alt={title || 'Copertina articolo'}
-              aspectClassName="aspect-[16/9]"
-              className="rounded-2xl"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setCoverImage('');
-                setCoverMeta(null);
-              }}
-              aria-label="Rimuovi foto di copertina"
-              className="absolute top-3 right-3 min-h-[36px] px-3 rounded-full bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+        {/* Borderless Title & Lead */}
+        <div className="space-y-3 border-b border-black/10 dark:border-white/10 pb-5">
+          <AutoResizeTextarea
+            value={title}
+            onChange={setTitle}
+            minHeightPx={44}
+            rows={1}
+            placeholder="Titolo dell’articolo..."
+            aria-label="Titolo dell'articolo"
+            className="w-full bg-transparent text-2xl sm:text-4xl font-bold tracking-tight leading-[1.15] text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/45 dark:placeholder:text-[#8E8E93]/45 resize-none overflow-hidden focus:outline-none"
+          />
+
+          <AutoResizeTextarea
+            value={summary}
+            onChange={setSummary}
+            minHeightPx={52}
+            rows={2}
+            placeholder="Sottotitolo / Lead: riassumi i fatti essenziali in 1–2 frasi chiare..."
+            aria-label="Sottotitolo o sommario"
+            className="w-full bg-transparent text-base sm:text-lg leading-relaxed text-[#1D1D1F]/80 dark:text-[#F5F5F7]/80 placeholder:text-[#6E6E73]/55 dark:placeholder:text-[#8E8E93]/55 resize-none overflow-hidden focus:outline-none"
+          />
+        </div>
+
+        {/* Multi-Section Borderless Article Body */}
+        <section aria-label="Corpo dell'articolo" className="space-y-8">
+          {sections.map((section, idx) => (
+            <div
+              key={section.id}
+              className={`space-y-2 ${
+                idx > 0 ? 'pt-6 border-t border-black/[0.07] dark:border-white/[0.08]' : ''
+              }`}
             >
-              <X className="w-3.5 h-3.5" />
-              <span>Rimuovi</span>
-            </button>
-          </div>
-        )}
+              {/* Subtle Section Utility Controls */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]/75 dark:text-[#8E8E93]/75 tabular-nums-clean">
+                  Sezione {String(idx + 1).padStart(2, '0')}
+                </span>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={coverFileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={(e) => void handleCoverFileChange(e)}
-            className="hidden"
-            id="news-cover-upload"
-          />
-          <label
-            htmlFor="news-cover-upload"
-            className="min-h-[42px] px-4 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            {coverUploading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
-                <span>Compressione foto...</span>
-              </>
-            ) : (
-              <>
-                <Camera className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
-                <span>{coverImage ? 'Sostituisci foto' : 'Carica da fotocamera o galleria'}</span>
-              </>
-            )}
-          </label>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSection(
+                        section.id,
+                        section.imageUrl === undefined
+                          ? { imageUrl: '', imageCaption: '' }
+                          : { imageUrl: undefined, imageCaption: undefined }
+                      )
+                    }
+                    aria-label={
+                      section.imageUrl === undefined
+                        ? 'Aggiungi immagine a questa sezione'
+                        : 'Rimuovi blocco immagine'
+                    }
+                    title="Immagine della sezione"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      section.imageUrl !== undefined
+                        ? 'text-[#007AFF] dark:text-[#0A84FF] bg-[#007AFF]/10'
+                        : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/5 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                  </button>
 
-          <button
-            type="button"
-            onClick={() => setShowCoverUrlInput((v) => !v)}
-            className="min-h-[42px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-sm font-medium text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Link2 className="w-4 h-4" />
-            <span>URL immagine</span>
-          </button>
-        </div>
+                  {sections.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => moveSection(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label="Sposta sezione in alto"
+                        title="Sposta su"
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveSection(idx, 1)}
+                        disabled={idx === sections.length - 1}
+                        aria-label="Sposta sezione in basso"
+                        title="Sposta giù"
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSection(section.id)}
+                        aria-label="Elimina sezione"
+                        title="Elimina sezione"
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
 
-        {showCoverUrlInput && (
-          <input
-            type="url"
-            value={coverImage.startsWith('data:') ? '' : coverImage}
-            onChange={(e) => {
-              setCoverImage(e.target.value);
-              setCoverMeta(null);
-            }}
-            placeholder="https://esempio.it/foto-cronaca.jpg"
-            aria-label="URL immagine di copertina"
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-          />
-        )}
-
-        {(coverImage || coverCaption) && (
-          <input
-            type="text"
-            value={coverCaption}
-            onChange={(e) => setCoverCaption(e.target.value)}
-            placeholder="Didascalia e credito fotografico..."
-            aria-label="Didascalia immagine di copertina"
-            className="w-full min-h-[42px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-          />
-        )}
-      </section>
-
-      {/* Body Paragraphs & Inline Photos */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-            Corpo dell’articolo
-          </h2>
-          <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-            {sections.length} {sections.length === 1 ? 'blocco' : 'blocchi'}
-          </span>
-        </div>
-
-        {sections.map((section, idx) => (
-          <div key={section.id} className="rounded-2xl liquid-glass p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2">
+              {/* Borderless Typographic H2 Subheading Input */}
               <input
                 type="text"
                 value={section.heading ?? ''}
                 onChange={(e) => updateSection(section.id, { heading: e.target.value })}
                 placeholder={
                   idx === 0
-                    ? 'Titoletto di sezione (opzionale)'
-                    : `Titoletto paragrafo ${idx + 1} (opzionale)`
+                    ? 'Sottotitolo di sezione H2 (opzionale)'
+                    : `Sottotitolo sezione ${idx + 1} (H2)`
                 }
-                aria-label={`Titoletto blocco ${idx + 1}`}
-                className="flex-1 bg-transparent text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/60 dark:placeholder:text-[#8E8E93]/60 focus:outline-none"
+                aria-label={`Sottotitolo sezione ${idx + 1}`}
+                className="w-full text-base sm:text-lg font-semibold bg-transparent border-b border-black/10 dark:border-white/10 pb-2 mb-2 text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/50 dark:placeholder:text-[#8E8E93]/50 focus:outline-none focus:border-[#007AFF]/60 transition-colors"
               />
-              {sections.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => removeSection(section.id)}
-                  aria-label="Elimina blocco"
-                  className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+
+              {/* Full-Width Borderless Auto-Expanding Paragraph Textarea */}
+              <AutoResizeTextarea
+                value={section.content}
+                onChange={(val) => updateSection(section.id, { content: val })}
+                minHeightPx={160}
+                placeholder="Scrivi il paragrafo in modo chiaro, verificato e diretto..."
+                aria-label={`Testo del paragrafo ${idx + 1}`}
+                className="w-full min-h-[160px] text-[16px] leading-relaxed bg-transparent text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/50 dark:placeholder:text-[#8E8E93]/50 resize-none overflow-hidden focus:outline-none"
+              />
+
+              {/* Optional Inline Section Image + Caption */}
+              {section.imageUrl !== undefined && (
+                <div className="pt-2 space-y-2.5">
+                  {section.imageUrl ? (
+                    <div className="space-y-2">
+                      <div className="relative rounded-2xl overflow-hidden border border-black/5 dark:border-white/10">
+                        <SwissImage
+                          src={section.imageUrl}
+                          alt={section.imageCaption || 'Immagine della sezione'}
+                          aspectClassName="aspect-[16/10]"
+                          className="rounded-2xl"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSection(section.id, {
+                              imageUrl: undefined,
+                              imageCaption: undefined,
+                            })
+                          }
+                          aria-label="Rimuovi immagine della sezione"
+                          className="absolute top-2.5 right-2.5 min-h-[30px] px-2.5 rounded-full bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>Rimuovi</span>
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={section.imageCaption ?? ''}
+                        onChange={(e) => updateSection(section.id, { imageCaption: e.target.value })}
+                        placeholder="Didascalia della foto..."
+                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#6E6E73] dark:text-[#8E8E93] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]/50"
+                      />
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-dashed border-black/15 dark:border-white/15 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="min-h-[36px] px-3.5 rounded-full bg-white dark:bg-[#242834] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer">
+                          {sectionUploadingId === section.id ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#007AFF]" />
+                              <span>Ottimizzazione...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Camera className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                              <span>Carica foto sezione</span>
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => void handleSectionFileChange(section.id, e)}
+                            className="hidden"
+                          />
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSection(section.id, {
+                              imageUrl: undefined,
+                              imageCaption: undefined,
+                            })
+                          }
+                          className="text-xs font-medium text-[#6E6E73] hover:text-[#FF3B30] cursor-pointer"
+                        >
+                          Chiudi
+                        </button>
+                      </div>
+
+                      <input
+                        type="url"
+                        value={section.imageUrl}
+                        onChange={(e) => updateSection(section.id, { imageUrl: e.target.value })}
+                        placeholder="Oppure incolla URL immagine..."
+                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]"
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
+          ))}
+        </section>
 
-            <textarea
-              rows={format === 'flash' ? 4 : 5}
-              value={section.content}
-              onChange={(e) => updateSection(section.id, { content: e.target.value })}
-              placeholder="Scrivi il testo in modo chiaro, verificato e diretto..."
-              className="w-full p-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm sm:text-[15px] leading-relaxed text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40 resize-y"
-            />
-
-            {section.imageUrl !== undefined && (
-              <div className="rounded-xl bg-white/60 dark:bg-[#161618]/80 border border-black/5 dark:border-white/10 p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                    Foto inline nel testo
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSection(section.id, {
-                        imageUrl: undefined,
-                        imageCaption: undefined,
-                      })
-                    }
-                    className="text-xs font-medium text-[#FF3B30] dark:text-[#FF453A] hover:underline cursor-pointer"
-                  >
-                    Rimuovi
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label className="min-h-[42px] px-3.5 rounded-full bg-white dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center gap-2 cursor-pointer">
-                    <Camera className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
-                    <span>Carica foto</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => void handleSectionFileChange(section.id, e)}
-                      className="hidden"
-                    />
-                  </label>
-
-                  <input
-                    type="url"
-                    value={section.imageUrl.startsWith('data:') ? '' : section.imageUrl}
-                    onChange={(e) => updateSection(section.id, { imageUrl: e.target.value })}
-                    placeholder="Oppure incolla URL immagine..."
-                    className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                  />
-                </div>
-
-                <input
-                  type="text"
-                  value={section.imageCaption ?? ''}
-                  onChange={(e) => updateSection(section.id, { imageCaption: e.target.value })}
-                  placeholder="Didascalia della foto..."
-                  className="w-full min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-                />
-
-                {section.imageUrl && (
-                  <div className="max-w-sm rounded-xl overflow-hidden border border-black/5 dark:border-white/10">
-                    <SwissImage
-                      src={section.imageUrl}
-                      alt={section.imageCaption || 'Immagine allegata'}
-                      aspectClassName="aspect-[16/10]"
-                      className="rounded-xl"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-
-        <div className="flex flex-wrap gap-2.5">
+        {/* Sleek Compact Pill Toolbar */}
+        <div className="pt-2 flex flex-wrap items-center gap-2 border-t border-black/5 dark:border-white/10">
           <button
             type="button"
-            onClick={addParagraphSection}
-            className="min-h-[42px] px-4 rounded-full liquid-glass text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer"
+            onClick={addSection}
+            className="min-h-[38px] px-3.5 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Aggiungi paragrafo</span>
+            <Plus className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span>Aggiungi Sezione</span>
           </button>
 
           <button
             type="button"
-            onClick={addPhotoSection}
-            className="min-h-[42px] px-4 rounded-full liquid-glass text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer"
+            onClick={handleToolbarAddImage}
+            className="min-h-[38px] px-3.5 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer"
           >
-            <ImagePlus className="w-4 h-4" />
-            <span>Aggiungi foto inline</span>
+            <ImagePlus className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span>Immagine</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToolbarAddSource}
+            className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+              showSourcesBuilder
+                ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
+                : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Fonte</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowFactsBuilder((v) => !v)}
-            className={`min-h-[42px] px-4 rounded-full text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
               showFactsBuilder
-                ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
+                ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000]'
+                : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#6E6E73] dark:text-[#A1A1A6]'
             }`}
           >
-            <ListChecks className="w-4 h-4" />
-            <span>
-              {showFactsBuilder ? 'Dati / In Sintesi attivo' : 'Aggiungi Dati / In Sintesi'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowSourcesBuilder((v) => !v)}
-            className={`min-h-[42px] px-4 rounded-full text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              showSourcesBuilder
-                ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            <span>
-              {showSourcesBuilder ? 'Fonti Primarie attivo' : 'Aggiungi Fonti Primarie'}
-            </span>
+            <ListChecks className="w-3.5 h-3.5" />
+            <span>In Sintesi</span>
           </button>
         </div>
-      </section>
+      </div>
 
-      {/* Optional "Fonti & Documenti Primari" Verifiable Builder */}
+      {/* Collapsible "Fonti & Documenti Primari" Builder */}
       {showSourcesBuilder && (
-        <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
+        <section
+          ref={sourcesSectionRef}
+          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5"
+        >
+          <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
                 <FileText className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
@@ -686,18 +860,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <button
             type="button"
             onClick={addSourceRow}
-            className="min-h-[40px] px-4 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3.5 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Aggiungi fonte</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Aggiungi altra fonte</span>
           </button>
         </section>
       )}
 
-      {/* Optional "In Sintesi / Dati Chiave" Key-Value Builder */}
+      {/* Optional "In Sintesi / Dati Chiave" Builder */}
       {showFactsBuilder && (
         <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
                 Riquadro In Sintesi / Dati Chiave
@@ -749,144 +923,146 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <button
             type="button"
             onClick={addFactRow}
-            className="min-h-[40px] px-4 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3.5 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi riga</span>
           </button>
         </section>
       )}
 
-      {/* Territorio / Local Tags */}
-      <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-            <MapPin className="w-4 h-4 text-[#FF3B30] dark:text-[#FF453A]" />
-            <span>Territorio / Città</span>
-          </h2>
-          <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-            {localTags.length} selezionati
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {LOCAL_TAGS.map((loc) => {
-            const selected = localTags.some((l) => l.toLowerCase() === loc.toLowerCase());
-            return (
-              <button
-                key={loc}
-                type="button"
-                onClick={() => toggleLocalTag(loc)}
-                aria-pressed={selected}
-                className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                  selected
-                    ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white'
-                    : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
-                }`}
-              >
-                <MapPin className="w-3 h-3" />
-                <span>#{loc}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={customLocalInput}
-            onChange={(e) => setCustomLocalInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addCustomLocalTag();
-              }
-            }}
-            placeholder="Aggiungi un altro comune o regione (es. Bologna, Palermo)..."
-            aria-label="Nuovo tag territoriale"
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#FF3B30]/40"
-          />
-          <button
-            type="button"
-            onClick={addCustomLocalTag}
-            className="min-h-[44px] px-4 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold cursor-pointer whitespace-nowrap"
-          >
-            Aggiungi
-          </button>
-        </div>
-      </section>
-
-      {/* Topic #Tags */}
-      <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
-            Argomenti e Sezioni (#Tag)
-          </h2>
-          <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-            {tags.length} selezionati
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {TOPIC_TAGS.map((tag) => {
-            const selected = tags.some((t) => t.toLowerCase() === tag.toLowerCase());
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => toggleTag(tag)}
-                aria-pressed={selected}
-                className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                  selected
-                    ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                    : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
-                }`}
-              >
-                #{tag}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={customTagInput}
-            onChange={(e) => setCustomTagInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addCustomTag();
-              }
-            }}
-            placeholder="Aggiungi un #tag personalizzato (es. Clima, Mobilità)..."
-            aria-label="Nuovo tag personalizzato"
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
-          />
-          <button
-            type="button"
-            onClick={addCustomTag}
-            className="min-h-[44px] px-4 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold cursor-pointer whitespace-nowrap"
-          >
-            Aggiungi
-          </button>
-        </div>
-
-        {tags.length > 0 && (
-          <div className="pt-2 border-t border-black/5 dark:border-white/10 flex flex-wrap gap-2">
-            {tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => toggleTag(tag)}
-                className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 hover:text-[#FF3B30] cursor-pointer"
-              >
-                <span>#{tag}</span>
-                <X className="w-3.5 h-3.5" />
-              </button>
-            ))}
+      {/* Compact Tag & Territory Metadata Footer */}
+      <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-5">
+        {/* Territorio / Città */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93] inline-flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#FF3B30] dark:text-[#FF453A]" />
+              <span>Territorio / Città</span>
+            </h2>
+            <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              {localTags.length} selezionati
+            </span>
           </div>
-        )}
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap pb-0.5">
+            {LOCAL_TAGS.map((loc) => {
+              const selected = localTags.some((l) => l.toLowerCase() === loc.toLowerCase());
+              return (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => toggleLocalTag(loc)}
+                  aria-pressed={selected}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white'
+                      : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                  }`}
+                >
+                  <span>#{loc}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={customLocalInput}
+              onChange={(e) => setCustomLocalInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addCustomLocalTag();
+                }
+              }}
+              placeholder="Aggiungi comune o regione (es. Bologna)..."
+              aria-label="Nuovo tag territoriale"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#FF3B30]/40"
+            />
+            <button
+              type="button"
+              onClick={addCustomLocalTag}
+              className="min-h-[40px] px-3.5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Aggiungi
+            </button>
+          </div>
+        </div>
+
+        {/* Argomenti (#Tag) */}
+        <div className="pt-4 border-t border-black/5 dark:border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93]">
+              Argomenti (#Tag)
+            </h2>
+            <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              {tags.length} selezionati
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap pb-0.5">
+            {TOPIC_TAGS.map((tag) => {
+              const selected = tags.some((t) => t.toLowerCase() === tag.toLowerCase());
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-pressed={selected}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                      : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                  }`}
+                >
+                  #{tag}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={customTagInput}
+              onChange={(e) => setCustomTagInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addCustomTag();
+                }
+              }}
+              placeholder="Aggiungi #tag personalizzato (es. Clima)..."
+              aria-label="Nuovo tag personalizzato"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+            />
+            <button
+              type="button"
+              onClick={addCustomTag}
+              className="min-h-[40px] px-3.5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Aggiungi
+            </button>
+          </div>
+
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {tags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1 hover:text-[#FF3B30] cursor-pointer"
+                >
+                  <span>#{tag}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {formError && (

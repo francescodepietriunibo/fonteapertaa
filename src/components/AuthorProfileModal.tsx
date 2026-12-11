@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import { SEED_AUTHORS } from '../data/seedArticles';
 import { Article, UserAccount } from '../types';
-import { formatRelativeTime, getInitials } from '../utils/dateUtils';
+import { formatRelativeTime } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
+import { UserAvatar } from './UserAvatar';
 
 interface AuthorProfileModalProps {
   authorId: string | null;
@@ -31,6 +32,8 @@ interface ResolvedAuthor {
   role: string;
   verified: boolean;
   baseFollowers: number;
+  avatarUrl?: string;
+  avatarGradient?: string;
 }
 
 export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
@@ -61,10 +64,16 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
   const resolvedAuthor = useMemo<ResolvedAuthor | null>(() => {
     if (!authorId) return null;
 
-    const seed = SEED_AUTHORS[authorId];
-    if (seed) return seed;
-
     const registered = users.find((u) => u.id === authorId);
+    const seed = SEED_AUTHORS[authorId];
+    if (seed) {
+      return {
+        ...seed,
+        avatarUrl: registered?.avatarUrl,
+        avatarGradient: registered?.avatarGradient,
+      };
+    }
+
     if (registered) {
       return {
         id: registered.id,
@@ -73,6 +82,8 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         role: registered.role,
         verified: registered.verified,
         baseFollowers: 42,
+        avatarUrl: registered.avatarUrl,
+        avatarGradient: registered.avatarGradient,
       };
     }
 
@@ -180,9 +191,14 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         {/* Top Sheet Header */}
         <div className="px-5 pt-2.5 pb-4 border-b border-black/5 dark:border-white/10 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <span className="w-14 h-14 rounded-2xl bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-lg font-bold flex items-center justify-center shrink-0 shadow-sm">
-              {getInitials(resolvedAuthor.name)}
-            </span>
+            <UserAvatar
+              name={resolvedAuthor.name}
+              avatarUrl={resolvedAuthor.avatarUrl}
+              avatarGradient={resolvedAuthor.avatarGradient}
+              sizeClassName="w-14 h-14"
+              textClassName="text-lg"
+              roundedClassName="rounded-2xl shadow-sm"
+            />
             <div className="min-w-0">
               <h2
                 id="author-profile-title"

@@ -12,7 +12,6 @@ import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
 import { FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
-import { getInitials } from './utils/dateUtils';
 import { MastheadLogo } from './components/MastheadLogo';
 import { FeedView } from './components/FeedView';
 import { ArticleReaderView } from './components/ArticleReaderView';
@@ -21,6 +20,9 @@ import { SearchSavedView } from './components/SearchSavedView';
 import { AuthModal } from './components/AuthModal';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
 import { PreferencesModal } from './components/PreferencesModal';
+import { WelcomeOnboardingModal } from './components/WelcomeOnboardingModal';
+import { EditProfileModal } from './components/EditProfileModal';
+import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 export default function App() {
@@ -41,7 +43,19 @@ export default function App() {
     resetDemoEdition,
   } = useArchiveStore();
 
-  const { currentUser, users, login, register, loginDemo, logout, resetAuthDemo } = useAuthStore();
+  const {
+    currentUser,
+    users,
+    hasCompletedOnboarding,
+    login,
+    register,
+    loginDemo,
+    loginWithGoogle,
+    updateCurrentUserProfile,
+    completeOnboarding,
+    logout,
+    resetAuthDemo,
+  } = useAuthStore();
   const {
     preferences,
     setHomeLocation,
@@ -59,6 +73,10 @@ export default function App() {
 
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
+    () => !hasCompletedOnboarding && !currentUser
+  );
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authReason, setAuthReason] = useState('Accedi per pubblicare su Fonte Aperta');
@@ -167,6 +185,8 @@ export default function App() {
   };
 
   const handleAuthSuccess = (_user: UserAccount) => {
+    completeOnboarding();
+    setOnboardingOpen(false);
     setAuthModalOpen(false);
     if (pendingAction === 'write') {
       setPendingAction(null);
@@ -268,13 +288,19 @@ export default function App() {
                 onClick={() => navigateToTab('profilo')}
                 aria-label={`Apri profilo di ${currentUser.name}`}
                 title={currentUser.name}
-                className={`w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0 shadow-sm ${
+                className={`rounded-full active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0 ${
                   activeTab === 'profilo' && !selectedArticle
-                    ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white ring-2 ring-[#007AFF]/30'
-                    : 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000]'
+                    ? 'ring-2 ring-[#007AFF] ring-offset-1 ring-offset-white dark:ring-offset-[#12141C]'
+                    : ''
                 }`}
               >
-                {getInitials(currentUser.name)}
+                <UserAvatar
+                  name={currentUser.name}
+                  avatarUrl={currentUser.avatarUrl}
+                  avatarGradient={currentUser.avatarGradient}
+                  sizeClassName="w-7 h-7"
+                  textClassName="text-[11px]"
+                />
               </button>
             )}
           </div>
@@ -335,11 +361,17 @@ export default function App() {
             onOpenArticle={openArticle}
             onOpenAuthor={setSelectedAuthorId}
             onOpenPreferences={() => setPrefsModalOpen(true)}
+            onOpenEditProfile={() => setEditProfileOpen(true)}
             onToggleSaved={toggleSaved}
             onSelectTagInFeed={handleSelectTagAndHome}
             onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
             onLoginDemo={() => {
               loginDemo();
+              completeOnboarding();
+            }}
+            onLoginWithGoogle={() => {
+              loginWithGoogle();
+              completeOnboarding();
             }}
             onLogout={logout}
             onRequestWrite={() => navigateToTab('scrivi')}
@@ -362,11 +394,17 @@ export default function App() {
             onOpenArticle={openArticle}
             onOpenAuthor={setSelectedAuthorId}
             onOpenPreferences={() => setPrefsModalOpen(true)}
+            onOpenEditProfile={() => setEditProfileOpen(true)}
             onToggleSaved={toggleSaved}
             onSelectTagInFeed={handleSelectTagAndHome}
             onRequestAuth={(reason) => openAuthFor(reason ?? 'Accedi a Fonte Aperta', null)}
             onLoginDemo={() => {
               loginDemo();
+              completeOnboarding();
+            }}
+            onLoginWithGoogle={() => {
+              loginWithGoogle();
+              completeOnboarding();
             }}
             onLogout={logout}
             onRequestWrite={() => navigateToTab('scrivi')}
@@ -480,9 +518,13 @@ export default function App() {
               }`}
             >
               {currentUser ? (
-                <span className="w-[20px] h-[20px] rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-[9px] font-bold flex items-center justify-center">
-                  {getInitials(currentUser.name)}
-                </span>
+                <UserAvatar
+                  name={currentUser.name}
+                  avatarUrl={currentUser.avatarUrl}
+                  avatarGradient={currentUser.avatarGradient}
+                  sizeClassName="w-[20px] h-[20px]"
+                  textClassName="text-[9px]"
+                />
               ) : (
                 <User
                   className="w-[19px] h-[19px]"
@@ -532,7 +574,37 @@ export default function App() {
         onLogin={login}
         onRegister={register}
         onLoginDemo={loginDemo}
+        onLoginWithGoogle={loginWithGoogle}
         onSuccess={handleAuthSuccess}
+      />
+
+      {/* Native iOS Bottom Sheet: Edit Profile Avatar & Bio */}
+      <EditProfileModal
+        open={editProfileOpen}
+        user={currentUser}
+        onSave={updateCurrentUserProfile}
+        onClose={() => setEditProfileOpen(false)}
+      />
+
+      {/* Guided 3-Step Apple Liquid Glass Welcome Onboarding */}
+      <WelcomeOnboardingModal
+        open={onboardingOpen}
+        currentUser={currentUser}
+        preferences={preferences}
+        onLoginWithGoogle={loginWithGoogle}
+        onLogin={login}
+        onRegister={register}
+        onUpdateProfile={updateCurrentUserProfile}
+        onSetHomeLocation={setHomeLocation}
+        onToggleTopic={toggleTopic}
+        onComplete={() => {
+          completeOnboarding();
+          setOnboardingOpen(false);
+        }}
+        onSkip={() => {
+          completeOnboarding();
+          setOnboardingOpen(false);
+        }}
       />
     </div>
   );
