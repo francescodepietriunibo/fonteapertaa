@@ -98,7 +98,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         <div className="px-6 pt-2.5 pb-4 border-b border-black/5 dark:border-white/10 flex items-center justify-between gap-3">
           <h2
             id="edit-profile-title"
-            className="text-lg font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]"
+            className="text-lg font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5]"
           >
             Modifica Profilo
           </h2>
@@ -106,7 +106,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi modifica profilo"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] active:scale-[0.95] cursor-pointer"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.95] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -129,7 +129,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   type="button"
                   onClick={() => setAvatarUrl(undefined)}
                   aria-label="Rimuovi foto profilo"
-                  className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#FF3B30] text-white flex items-center justify-center shadow-sm active:scale-[0.95] cursor-pointer"
+                  className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-sm active:scale-[0.95] cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -146,16 +146,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             />
             <label
               htmlFor="edit-profile-avatar-upload"
-              className="min-h-[38px] px-4 rounded-full liquid-glass text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 active:scale-[0.98] cursor-pointer"
+              className="min-h-[38px] px-4 rounded-full liquid-glass text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 active:scale-[0.98] cursor-pointer"
             >
               {uploading ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#007AFF]" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16] dark:text-[#A3E635]" />
                   <span>Ottimizzazione...</span>
                 </>
               ) : (
                 <>
-                  <Camera className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                  <Camera className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
                   <span>{avatarUrl ? 'Cambia foto' : 'Carica foto profilo'}</span>
                 </>
               )}
@@ -164,7 +164,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
           {/* 6 Editorial Gradient Presets */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]">
+            <p className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]">
               Stile monogramma
             </p>
             <div className="grid grid-cols-6 gap-2">
@@ -182,7 +182,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     aria-pressed={selected}
                     className={`aspect-square rounded-2xl ${preset.className} text-xs font-bold flex items-center justify-center active:scale-[0.95] transition-all cursor-pointer ${
                       selected
-                        ? 'ring-2 ring-[#007AFF] ring-offset-2 ring-offset-white dark:ring-offset-[#161922]'
+                        ? 'ring-2 ring-[#84CC16] dark:ring-[#BEF264] ring-offset-2 ring-offset-white dark:ring-offset-[#151515]'
                         : 'opacity-80 hover:opacity-100'
                     }`}
                   >
@@ -197,7 +197,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             <div className="space-y-1">
               <label
                 htmlFor="edit-profile-name"
-                className="text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]"
+                className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]"
               >
                 Nome e cognome
               </label>
@@ -206,14 +206,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full min-h-[44px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                className="w-full min-h-[44px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
               />
             </div>
 
             <div className="space-y-1">
               <label
                 htmlFor="edit-profile-role"
-                className="text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]"
+                className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]"
               >
                 Bio / Ruolo
               </label>
@@ -223,20 +223,20 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 placeholder="es. Lettore e cronista urbano"
-                className="w-full min-h-[44px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                className="w-full min-h-[44px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
               />
             </div>
           </div>
 
           {error && (
-            <p role="alert" className="text-xs font-medium text-[#FF3B30] dark:text-[#FF453A]">
+            <p role="alert" className="text-xs font-medium text-[#EF4444]">
               {error}
             </p>
           )}
 
           <button
             type="submit"
-            className="w-full min-h-[48px] rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+            className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
           >
             Salva modifiche
           </button>

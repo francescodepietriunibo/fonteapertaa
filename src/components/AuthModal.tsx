@@ -104,11 +104,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="space-y-0.5">
             <h2
               id="auth-modal-title"
-              className="text-lg font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-snug"
+              className="text-lg font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] leading-snug"
             >
               {reason}
             </h2>
-            <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+            <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
               Account gratuito · Zero pubblicità · Zero paywall
             </p>
           </div>
@@ -117,7 +117,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi finestra accesso"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -128,7 +128,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="button"
             onClick={handleGoogleClick}
-            className="w-full min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#1E222E] border border-black/10 dark:border-white/15 shadow-sm hover:bg-black/[0.02] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-3 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] cursor-pointer"
+            className="w-full min-h-[48px] px-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-black/10 dark:border-white/15 shadow-sm hover:bg-black/[0.02] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-3 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
           >
             <svg viewBox="0 0 24 24" className="w-[18px] h-[18px] shrink-0" aria-hidden="true">
               <path
@@ -155,25 +155,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="button"
             onClick={handleDemoClick}
-            className="w-full min-h-[44px] px-4 rounded-2xl bg-[#007AFF]/10 dark:bg-[#0A84FF]/15 border border-[#007AFF]/20 dark:border-[#0A84FF]/25 text-[#007AFF] dark:text-[#0A84FF] hover:bg-[#007AFF]/15 dark:hover:bg-[#0A84FF]/25 active:scale-[0.98] transition-all duration-150 flex items-center justify-between gap-3 cursor-pointer"
+            className="w-full min-h-[44px] px-4 rounded-2xl bg-black/5 dark:bg-white/8 border border-black/10 dark:border-white/12 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/8 dark:hover:bg-white/12 active:scale-[0.98] transition-all duration-150 flex items-center justify-between gap-3 cursor-pointer"
           >
             <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
-              <UserCheck className="w-4 h-4 shrink-0" />
+              <UserCheck className="w-4 h-4 shrink-0 text-[#84CC16] dark:text-[#A3E635]" />
               <span>Account Demo</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-xs opacity-85">
+            <span className="inline-flex items-center gap-1 text-xs text-[#666666] dark:text-[#9A9A9A]">
               <span>@g_ferretti</span>
-              <BadgeCheck className="w-3.5 h-3.5" />
+              <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
             </span>
           </button>
 
-          <div className="flex items-center gap-3 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+          <div className="flex items-center gap-3 text-xs text-[#666666] dark:text-[#9A9A9A]">
             <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
             <span>oppure usa il tuo account</span>
             <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
           </div>
 
-          {/* iOS Segmented Switch */}
+          {/* Editorial Monochrome Segmented Switch */}
           <div className="grid grid-cols-2 p-1 rounded-full bg-black/5 dark:bg-white/10">
             <button
               type="button"
@@ -183,8 +183,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }}
               className={`min-h-[38px] rounded-full text-sm font-medium active:scale-[0.98] transition-all duration-150 cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-[#F5F5F7] shadow-sm'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                  ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-sm'
+                  : 'text-[#666666] dark:text-[#9A9A9A]'
               }`}
             >
               Accedi
@@ -197,8 +197,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }}
               className={`min-h-[38px] rounded-full text-sm font-medium active:scale-[0.98] transition-all duration-150 cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-[#F5F5F7] shadow-sm'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                  ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-sm'
+                  : 'text-[#666666] dark:text-[#9A9A9A]'
               }`}
             >
               Registrati
@@ -214,7 +214,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Nome e cognome (es. Luca Bianchi)"
                   aria-label="Nome e cognome"
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/80 dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -224,7 +224,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setHandle(e.target.value)}
                     placeholder="Handle (@nome)"
                     aria-label="Handle autore"
-                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/80 dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                   />
                   <input
                     type="text"
@@ -232,7 +232,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setRole(e.target.value)}
                     placeholder="Qualifica (es. Cronista)"
                     aria-label="Bio o qualifica"
-                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/80 dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                   />
                 </div>
               </>
@@ -244,7 +244,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onChange={(e) => setEmail(e.target.value)}
               placeholder={mode === 'register' ? 'Email' : 'Email o handle (es. demo@fonteaperta.it)'}
               aria-label="Email o handle"
-              className="w-full min-h-[46px] px-4 rounded-xl bg-white/80 dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+              className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />
 
             <input
@@ -253,18 +253,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password"
               aria-label="Password"
-              className="w-full min-h-[46px] px-4 rounded-xl bg-white/80 dark:bg-[#1C1C1E] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+              className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />
 
             {error && (
-              <p role="alert" className="text-xs font-medium text-[#FF3B30] dark:text-[#FF453A] px-1">
+              <p role="alert" className="text-xs font-medium text-[#EF4444] px-1">
                 {error}
               </p>
             )}
 
             <button
               type="submit"
-              className="w-full min-h-[48px] rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer mt-1"
+              className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer mt-1"
             >
               {mode === 'login' ? 'Accedi a Fonte Aperta' : 'Crea account gratuito'}
             </button>

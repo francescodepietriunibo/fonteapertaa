@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Compass,
-  Moon,
-  Newspaper,
-  PenSquare,
-  Sun,
-  User,
-} from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
 import { FeedSort, NavTab, NewArticleDraft, UserAccount } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
+import { BrandIcon } from './components/BrandMark';
+import {
+  DockExploreIcon,
+  DockHomeIcon,
+  DockProfileIcon,
+  DockWriteIcon,
+  ThemeMoonIcon,
+  ThemeSunIcon,
+} from './components/AppIcons';
 import { FeedView } from './components/FeedView';
 import { ArticleReaderView } from './components/ArticleReaderView';
 import { ArticleEditorView } from './components/ArticleEditorView';
@@ -214,19 +215,19 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col text-[#1D1D1F] dark:text-[#F5F5F7]">
+    <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
       <OfflineIndicator />
 
       {storageWarning && (
         <div
           role="alert"
-          className="bg-[#FF3B30] text-white px-4 py-2 text-xs font-medium text-center"
+          className="bg-[#EF4444] text-white px-4 py-2 text-xs font-medium text-center"
         >
           {storageWarning}
         </div>
       )}
 
-      {/* Razor-Thin iOS Reading Progress Bar (stays unobtrusively pinned to top edge when header auto-hides) */}
+      {/* Razor-Thin Citron-Lime Reading Progress Bar */}
       {selectedArticle && (
         <div
           role="progressbar"
@@ -239,7 +240,7 @@ export default function App() {
           }`}
         >
           <div
-            className="h-full w-full bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#FF3B30] transition-transform duration-75 ease-out"
+            className="h-full w-full bg-gradient-to-r from-[#84CC16] via-[#A3E635] to-[#BEF264] transition-transform duration-75 ease-out"
             style={{
               transform: `scaleX(${readingProgress})`,
               transformOrigin: 'left center',
@@ -257,52 +258,25 @@ export default function App() {
         }`}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
-          {/* Left: Pure Typographic Brand Wordmark */}
+          {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark */}
           <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
 
-          {/* Right: Compact Glass Theme Toggle + 28px User Avatar when Logged In */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Compact Icon-Only Squircle Theme Toggle */}
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Passa alla modalità chiara' : 'Passa alla modalità scura'}
               aria-pressed={isDark}
-              className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/10 border border-white/55 dark:border-white/12 text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.98] transition-all duration-150 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
+              title={isDark ? 'Modalità chiara' : 'Modalità scura'}
+              className="w-[34px] h-[34px] rounded-[10px] bg-black/6 dark:bg-white/10 border border-black/8 dark:border-white/14 text-[#111111] dark:text-[#BEF264] hover:bg-black/10 dark:hover:bg-white/16 active:scale-[0.94] transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
             >
               {isDark ? (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="hidden sm:inline">Chiaro</span>
-                </>
+                <ThemeSunIcon className="w-[18px] h-[18px]" />
               ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-[#1D1D1F] shrink-0" />
-                  <span className="hidden sm:inline">Scuro</span>
-                </>
+                <ThemeMoonIcon className="w-[17px] h-[17px]" />
               )}
             </button>
-
-            {currentUser && (
-              <button
-                type="button"
-                onClick={() => navigateToTab('profilo')}
-                aria-label={`Apri profilo di ${currentUser.name}`}
-                title={currentUser.name}
-                className={`rounded-full active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0 ${
-                  activeTab === 'profilo' && !selectedArticle
-                    ? 'ring-2 ring-[#007AFF] ring-offset-1 ring-offset-white dark:ring-offset-[#12141C]'
-                    : ''
-                }`}
-              >
-                <UserAvatar
-                  name={currentUser.name}
-                  avatarUrl={currentUser.avatarUrl}
-                  avatarGradient={currentUser.avatarGradient}
-                  sizeClassName="w-7 h-7"
-                  textClassName="text-[11px]"
-                />
-              </button>
-            )}
           </div>
         </div>
       </header>
@@ -415,12 +389,13 @@ export default function App() {
       </main>
 
       {/* Quiet Desktop Footer */}
-      <footer className="hidden md:block border-t border-black/5 dark:border-white/10 bg-white/45 dark:bg-[#10131C]/50 backdrop-blur-xl pb-24">
-        <div className="max-w-5xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
-          <div className="flex items-center gap-2">
-            <span className="tracking-tight text-sm text-[#1D1D1F] dark:text-[#F5F5F7]">
+      <footer className="hidden md:block border-t border-black/8 dark:border-white/10 bg-white/55 dark:bg-[#151515]/70 backdrop-blur-xl pb-24">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 py-5 flex items-center justify-between gap-4 text-xs text-[#666666] dark:text-[#9A9A9A]">
+          <div className="flex items-center gap-2.5">
+            <BrandIcon size={22} roundedClassName="rounded-[6px]" />
+            <span className="tracking-[-0.02em] text-sm text-[#111111] dark:text-[#F5F5F5]">
               <strong className="font-bold">Fonte</strong>{' '}
-              <span className="font-light opacity-85">Aperta</span>
+              <span className="font-normal opacity-85">Aperta</span>
             </span>
             <span aria-hidden="true">·</span>
             <span>Quotidiano collaborativo · Senza pubblicità · Senza paywall</span>
@@ -431,7 +406,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPrefsModalOpen(true)}
-              className="hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+              className="hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
             >
               Preferenze
             </button>
@@ -439,7 +414,7 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Single Unified Floating Pill-Shaped iOS Liquid Glass Bottom Dock */}
+      {/* High-Legibility Floating Pill Bottom Dock with Bold Rounded-Squircle Iconography */}
       <div
         className={`fixed bottom-3 left-3 right-3 z-40 pb-safe pointer-events-none transition-all duration-300 ease-out ${
           chromeHidden ? 'translate-y-28 opacity-0' : 'translate-y-0 opacity-100'
@@ -447,24 +422,24 @@ export default function App() {
       >
         <nav
           aria-label="Navigazione principale"
-          className="max-w-md mx-auto liquid-glass-dock rounded-full p-1.5 pointer-events-auto border-t border-white/70 dark:border-white/15"
+          className="max-w-md mx-auto liquid-glass-dock bg-white/92 dark:bg-[#141414]/92 backdrop-blur-2xl rounded-[26px] p-1.5 pointer-events-auto border border-black/10 dark:border-white/15"
         >
           <div className="grid grid-cols-4 items-center gap-1">
             <button
               type="button"
               onClick={() => navigateToTab('prima-pagina')}
               aria-current={activeTab === 'prima-pagina' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
+              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'prima-pagina' && !selectedArticle
-                  ? 'bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#007AFF] dark:text-[#0A84FF]'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
+                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
               }`}
             >
-              <Newspaper
-                className="w-[19px] h-[19px]"
-                strokeWidth={activeTab === 'prima-pagina' && !selectedArticle ? 2.25 : 1.75}
+              <DockHomeIcon
+                className="w-[20px] h-[20px]"
+                active={activeTab === 'prima-pagina' && !selectedArticle}
               />
-              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
                 Prima Pagina
               </span>
             </button>
@@ -473,17 +448,17 @@ export default function App() {
               type="button"
               onClick={() => navigateToTab('esplora')}
               aria-current={activeTab === 'esplora' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
+              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'esplora' && !selectedArticle
-                  ? 'bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#007AFF] dark:text-[#0A84FF]'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
+                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
               }`}
             >
-              <Compass
-                className="w-[19px] h-[19px]"
-                strokeWidth={activeTab === 'esplora' && !selectedArticle ? 2.25 : 1.75}
+              <DockExploreIcon
+                className="w-[20px] h-[20px]"
+                active={activeTab === 'esplora' && !selectedArticle}
               />
-              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
                 Esplora
               </span>
             </button>
@@ -492,17 +467,17 @@ export default function App() {
               type="button"
               onClick={() => navigateToTab('scrivi')}
               aria-current={activeTab === 'scrivi' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
+              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'scrivi' && !selectedArticle
-                  ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
+                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
               }`}
             >
-              <PenSquare
-                className="w-[19px] h-[19px]"
-                strokeWidth={activeTab === 'scrivi' && !selectedArticle ? 2.25 : 1.75}
+              <DockWriteIcon
+                className="w-[20px] h-[20px]"
+                active={activeTab === 'scrivi' && !selectedArticle}
               />
-              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
                 Scrivi
               </span>
             </button>
@@ -511,10 +486,10 @@ export default function App() {
               type="button"
               onClick={() => navigateToTab('profilo')}
               aria-current={activeTab === 'profilo' && !selectedArticle ? 'page' : undefined}
-              className={`min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
+              className={`min-h-[50px] rounded-[20px] flex flex-col items-center justify-center gap-1 active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                 activeTab === 'profilo' && !selectedArticle
-                  ? 'bg-[#007AFF]/14 dark:bg-[#0A84FF]/22 text-[#007AFF] dark:text-[#0A84FF]'
-                  : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                  ? 'bg-[#111111] text-[#BEF264] dark:bg-[#BEF264] dark:text-[#111111] [--dock-cutout:#111111] dark:[--dock-cutout:#BEF264] shadow-sm'
+                  : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
               }`}
             >
               {currentUser ? (
@@ -524,14 +499,15 @@ export default function App() {
                   avatarGradient={currentUser.avatarGradient}
                   sizeClassName="w-[20px] h-[20px]"
                   textClassName="text-[9px]"
+                  roundedClassName="rounded-[6px]"
                 />
               ) : (
-                <User
-                  className="w-[19px] h-[19px]"
-                  strokeWidth={activeTab === 'profilo' && !selectedArticle ? 2.25 : 1.75}
+                <DockProfileIcon
+                  className="w-[20px] h-[20px]"
+                  active={activeTab === 'profilo' && !selectedArticle}
                 />
               )}
-              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-[-0.01em] leading-none whitespace-nowrap">
                 Profilo
               </span>
             </button>

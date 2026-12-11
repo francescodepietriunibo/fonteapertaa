@@ -17,6 +17,7 @@ import {
   UserAccount,
 } from '../types';
 import { compressAvatarFile } from '../utils/imageUtils';
+import { BrandIcon } from './BrandMark';
 import { UserAvatar } from './UserAvatar';
 
 interface WelcomeOnboardingModalProps {
@@ -189,16 +190,13 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-3">
-            {/* Pure Typographic Wordmark */}
-            <div className="inline-flex items-baseline gap-1">
-              <span className="text-base tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+            {/* Brand Squircle + Wordmark */}
+            <div className="inline-flex items-center gap-2">
+              <BrandIcon size={26} roundedClassName="rounded-[7px]" />
+              <span className="text-base tracking-[-0.02em] text-[#111111] dark:text-[#F5F5F5]">
                 <span className="font-bold">Fonte</span>
-                <span className="font-light opacity-85"> Aperta</span>
+                <span className="font-normal opacity-85"> Aperta</span>
               </span>
-              <span
-                aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] self-center -translate-y-[2px]"
-              />
             </div>
 
             {/* 3-Step Indicator */}
@@ -208,9 +206,9 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                   key={num}
                   className={`h-1.5 rounded-full transition-all duration-300 ${
                     num === step
-                      ? 'w-7 bg-[#007AFF] dark:bg-[#0A84FF]'
+                      ? 'w-7 bg-[#84CC16] dark:bg-[#BEF264]'
                       : num < step
-                      ? 'w-3 bg-[#007AFF]/45 dark:bg-[#0A84FF]/45'
+                      ? 'w-3 bg-[#84CC16]/45 dark:bg-[#BEF264]/45'
                       : 'w-3 bg-black/10 dark:bg-white/15'
                   }`}
                 />
@@ -225,18 +223,18 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
           {step === 1 && (
             <div className="space-y-5">
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+                <p className="text-xs font-semibold text-[#4D7C0F] dark:text-[#A3E635]">
                   Passaggio 1 di 3
                 </p>
                 <h2
                   id="onboarding-title"
-                  className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-tight"
+                  className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] leading-tight"
                 >
                   {authMode === 'register'
                     ? 'Benvenuto su Fonte Aperta'
                     : 'Bentornato su Fonte Aperta'}
                 </h2>
-                <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] leading-relaxed">
+                <p className="text-sm text-[#666666] dark:text-[#9A9A9A] leading-relaxed">
                   Informazione libera, zero pubblicità e zero paywall. Crea il tuo account gratuito per seguire autori, proporre Note di Contesto e pubblicare.
                 </p>
               </div>
@@ -245,13 +243,13 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={handleGoogleContinue}
-                className="w-full min-h-[50px] px-4 rounded-2xl bg-white dark:bg-[#1E222E] border border-black/10 dark:border-white/15 shadow-sm hover:bg-black/[0.02] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-3 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] cursor-pointer"
+                className="w-full min-h-[50px] px-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-black/10 dark:border-white/15 shadow-sm hover:bg-black/[0.02] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-3 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
               >
                 <GoogleLogoIcon />
                 <span>Continua con Google</span>
               </button>
 
-              <div className="flex items-center gap-3 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+              <div className="flex items-center gap-3 text-xs text-[#666666] dark:text-[#9A9A9A]">
                 <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
                 <span>oppure con email</span>
                 <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
@@ -266,7 +264,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Nome e cognome"
                       aria-label="Nome e cognome"
-                      className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                      className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                     />
                     <input
                       type="text"
@@ -274,7 +272,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                       onChange={(e) => setHandle(e.target.value)}
                       placeholder="@handle"
                       aria-label="Handle autore"
-                      className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                      className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                     />
                   </div>
                 )}
@@ -289,7 +287,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                       : 'Email o @handle (es. demo@fonteaperta.it)'
                   }
                   aria-label="Email"
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
 
                 <input
@@ -298,18 +296,18 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Password (min. 4 caratteri)"
                   aria-label="Password"
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
 
                 {error && (
-                  <p role="alert" className="text-xs font-medium text-[#FF3B30] dark:text-[#FF453A]">
+                  <p role="alert" className="text-xs font-medium text-[#EF4444]">
                     {error}
                   </p>
                 )}
 
                 <button
                   type="submit"
-                  className="w-full min-h-[48px] rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>{authMode === 'register' ? 'Crea account e continua' : 'Accedi'}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -323,7 +321,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                     setAuthMode((m) => (m === 'register' ? 'login' : 'register'));
                     setError(null);
                   }}
-                  className="text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#3F6212] dark:text-[#A3E635] hover:underline cursor-pointer"
                 >
                   {authMode === 'register'
                     ? 'Hai già un account? Accedi'
@@ -337,16 +335,16 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
           {step === 2 && (
             <div className="space-y-6">
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+                <p className="text-xs font-semibold text-[#4D7C0F] dark:text-[#A3E635]">
                   Passaggio 2 di 3
                 </p>
                 <h2
                   id="onboarding-title"
-                  className="text-2xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]"
+                  className="text-2xl font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5]"
                 >
                   Scegli la tua Foto Profilo
                 </h2>
-                <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93]">
+                <p className="text-sm text-[#666666] dark:text-[#9A9A9A]">
                   Carica una foto dalla galleria oppure scegli uno stile editoriale per la tua firma su Fonte Aperta.
                 </p>
               </div>
@@ -367,7 +365,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                       type="button"
                       onClick={() => setAvatarUrl(undefined)}
                       aria-label="Rimuovi foto caricata"
-                      className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#FF3B30] text-white flex items-center justify-center shadow-sm active:scale-[0.95] cursor-pointer"
+                      className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-sm active:scale-[0.95] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -384,16 +382,16 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                 />
                 <label
                   htmlFor="onboarding-avatar-upload"
-                  className="min-h-[40px] px-4 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all duration-150 cursor-pointer"
                 >
                   {uploadingAvatar ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#84CC16] dark:text-[#A3E635]" />
                       <span>Ottimizzazione foto...</span>
                     </>
                   ) : (
                     <>
-                      <Camera className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+                      <Camera className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
                       <span>{avatarUrl ? 'Cambia foto profilo' : 'Carica foto da fotocamera o galleria'}</span>
                     </>
                   )}
@@ -402,7 +400,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
 
               {/* 6 Curated Modern Editorial Gradient/Monogram Presets */}
               <div className="space-y-2.5">
-                <p className="text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]">
+                <p className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]">
                   Oppure scegli un monogramma editoriale
                 </p>
                 <div className="grid grid-cols-6 gap-2.5">
@@ -420,7 +418,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                         aria-pressed={isSelected}
                         className={`relative aspect-square rounded-2xl ${preset.className} font-bold text-xs flex items-center justify-center active:scale-[0.94] transition-all duration-150 cursor-pointer ${
                           isSelected
-                            ? 'ring-2 ring-[#007AFF] ring-offset-2 ring-offset-white dark:ring-offset-[#161922] scale-[1.03]'
+                            ? 'ring-2 ring-[#84CC16] dark:ring-[#BEF264] ring-offset-2 ring-offset-white dark:ring-offset-[#151515] scale-[1.03]'
                             : 'opacity-85 hover:opacity-100'
                         }`}
                       >
@@ -447,7 +445,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="onboarding-bio"
-                  className="text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]"
+                  className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]"
                 >
                   Breve bio o ruolo (visibile accanto ai tuoi contributi)
                 </label>
@@ -457,12 +455,12 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                   value={bioRole}
                   onChange={(e) => setBioRole(e.target.value)}
                   placeholder="es. Lettore e cronista urbano"
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#181B24] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
               </div>
 
               {error && (
-                <p role="alert" className="text-xs font-medium text-[#FF3B30] dark:text-[#FF453A]">
+                <p role="alert" className="text-xs font-medium text-[#EF4444]">
                   {error}
                 </p>
               )}
@@ -471,7 +469,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="min-h-[46px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
+                  className="min-h-[46px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Indietro</span>
@@ -480,7 +478,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={handleStep2Continue}
-                  className="flex-1 min-h-[46px] px-6 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 min-h-[46px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>Continua</span>
                   <ArrowRight className="w-4 h-4" />
@@ -493,24 +491,24 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
           {step === 3 && (
             <div className="space-y-6">
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+                <p className="text-xs font-semibold text-[#4D7C0F] dark:text-[#A3E635]">
                   Passaggio 3 di 3
                 </p>
                 <h2
                   id="onboarding-title"
-                  className="text-2xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]"
+                  className="text-2xl font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5]"
                 >
                   Personalizza la tua Prima Pagina
                 </h2>
-                <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93]">
+                <p className="text-sm text-[#666666] dark:text-[#9A9A9A]">
                   Scegli la tua città o regione e i temi che ti interessano: li useremo per comporre il tuo feed «Per Te».
                 </p>
               </div>
 
               {/* Home City / Region */}
               <div className="space-y-2.5">
-                <p className="text-xs font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#FF3B30] dark:text-[#FF453A]" />
+                <p className="text-xs font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#666666] dark:text-[#9A9A9A]" />
                   <span>La tua Città o Regione</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -524,8 +522,8 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                         aria-pressed={isSelected}
                         className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] transition-all duration-150 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white shadow-sm'
-                            : 'bg-white/85 dark:bg-[#242834] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                            ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                            : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                         }`}
                       >
                         {isSelected && <Check className="w-3.5 h-3.5" />}
@@ -538,8 +536,8 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
 
               {/* Favorite Topics */}
               <div className="space-y-2.5">
-                <p className="text-xs font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                <p className="text-xs font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
                   <span>Temi preferiti</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -553,8 +551,8 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                         aria-pressed={isSelected}
                         className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] transition-all duration-150 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-                            : 'bg-white/85 dark:bg-[#242834] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                            ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                            : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                         }`}
                       >
                         {isSelected && <Check className="w-3.5 h-3.5" />}
@@ -569,7 +567,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="min-h-[48px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
+                  className="min-h-[48px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Indietro</span>
@@ -578,7 +576,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
                 <button
                   type="button"
                   onClick={onComplete}
-                  className="flex-1 min-h-[48px] px-6 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                  className="flex-1 min-h-[48px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
                 >
                   Entra in Prima Pagina
                 </button>
@@ -592,7 +590,7 @@ export const WelcomeOnboardingModal: React.FC<WelcomeOnboardingModalProps> = ({
           <button
             type="button"
             onClick={onSkip}
-            className="text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] transition-colors cursor-pointer"
+            className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
           >
             Salta e leggi subito
           </button>

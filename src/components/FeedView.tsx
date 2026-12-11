@@ -20,6 +20,7 @@ import {
   getInitials,
 } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
+import { PWAInstallCard } from './PWAInstallButton';
 
 interface FeedViewProps {
   articles: Article[];
@@ -166,35 +167,35 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const renderStoryMetaBadge = (article: Article) => {
     if (article.format === 'flash' && article.isLive) {
       return (
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#FF3B30] dark:text-[#FF453A]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] animate-pulse shrink-0" />
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#EF4444]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-pulse shrink-0" />
           <span>IN DIRETTA</span>
         </span>
       );
     }
     if (article.format === 'flash') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#FF3B30] dark:text-[#FF453A]">
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#EF4444]">
           <span>ULTIMA ORA</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-        <Clock className="w-3 h-3 shrink-0" />
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+        <Clock className="w-3 h-3 shrink-0" strokeWidth={2.25} />
         <span>{article.readMinutes ?? 5} min di lettura</span>
       </span>
     );
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-10 space-y-5">
-      {/* Clean Editorial Title */}
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-5">
+      {/* Clean Editorial Title — Apple HIG Large Title */}
       <section className="space-y-1">
-        <p className="text-xs sm:text-sm font-semibold text-[#6E6E73] dark:text-[#8E8E93]">
+        <p className="text-xs sm:text-sm font-semibold text-[#666666] dark:text-[#9A9A9A]">
           {mastheadDate}
         </p>
-        <h1 className="text-3xl sm:text-[42px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-none">
+        <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.025em] leading-tight text-[#111111] dark:text-[#F5F5F5]">
           Prima Pagina
         </h1>
       </section>
@@ -213,11 +214,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
             onClick={() => onSelectSort('per-te')}
             className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] duration-150 cursor-pointer whitespace-nowrap ${
               feedSort === 'per-te'
-                ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] shadow-sm'
-                : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
+                ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm'
+                : 'text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <Sparkles
+              className="w-3.5 h-3.5 shrink-0"
+              strokeWidth={2.25}
+              fill={feedSort === 'per-te' ? 'currentColor' : 'none'}
+            />
             <span>Per Te</span>
           </button>
 
@@ -228,8 +233,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
             onClick={() => onSelectSort('recenti')}
             className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] duration-150 cursor-pointer whitespace-nowrap ${
               feedSort === 'recenti'
-                ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] shadow-sm'
-                : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
+                ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm'
+                : 'text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
             <span>Ultime</span>
@@ -239,14 +244,19 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <button
           type="button"
           onClick={onOpenPreferences}
-          className="min-h-[40px] px-4 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[40px] pl-2 pr-3.5 rounded-[14px] liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+          <span className="w-6 h-6 rounded-[8px] bg-black/[0.06] dark:bg-white/[0.1] flex items-center justify-center shrink-0">
+            <SlidersHorizontal
+              className="w-3.5 h-3.5 text-[#111111] dark:text-[#BEF264]"
+              strokeWidth={2.25}
+            />
+          </span>
           <span>Preferenze</span>
         </button>
       </div>
 
-      {/* Streamlined Section Pills */}
+      {/* Unified Monochrome & Citron-Lime Section Pills */}
       <div
         role="tablist"
         aria-label="Sezioni editoriali"
@@ -257,10 +267,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
           role="tab"
           aria-selected={activeTag === 'TUTTI'}
           onClick={() => onSelectTag('TUTTI')}
-          className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-medium transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`min-h-[36px] px-4 rounded-full text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
             activeTag === 'TUTTI'
-              ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-              : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7] hover:opacity-85'
+              ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+              : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
           }`}
         >
           Tutte
@@ -275,19 +285,18 @@ export const FeedView: React.FC<FeedViewProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectTag(label)}
-              className={`min-h-[36px] px-3.5 rounded-full text-xs sm:text-sm font-medium transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
+              className={`min-h-[36px] px-3.5 rounded-full text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
                 isActive
-                  ? isLocal
-                    ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white shadow-sm'
-                    : 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-                  : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7] hover:opacity-85'
+                  ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                  : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
               }`}
             >
               {isLocal && (
                 <MapPin
                   className={`w-3 h-3 shrink-0 ${
-                    isActive ? 'text-white' : 'text-[#FF3B30] dark:text-[#FF453A]'
+                    isActive ? 'text-[#111111]' : 'text-[#666666] dark:text-[#9A9A9A]'
                   }`}
+                  strokeWidth={2.25}
                 />
               )}
               <span>#{label}</span>
@@ -299,26 +308,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
       {/* Empty State */}
       {rankedArticles.length === 0 ? (
         <div className="rounded-3xl liquid-glass p-8 sm:p-12 text-center space-y-4">
-          <h2 className="text-xl font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+          <h2 className="text-xl font-bold text-[#111111] dark:text-[#F5F5F5]">
             Nessun articolo in questa sezione
           </h2>
-          <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] max-w-md mx-auto">
+          <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-md mx-auto">
             Prova a rimuovere il filtro attivo oppure pubblica tu il primo aggiornamento su #{activeTag}.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => onSelectTag('TUTTI')}
-              className="min-h-[44px] px-5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+              className="min-h-[44px] px-5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-semibold active:scale-[0.98] transition-transform duration-150 cursor-pointer"
             >
               Mostra tutte
             </button>
             <button
               type="button"
               onClick={onRequestWrite}
-              className="min-h-[44px] px-5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+              className="min-h-[44px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
             >
-              <PenSquare className="w-4 h-4" />
+              <PenSquare className="w-4 h-4" strokeWidth={2.25} />
               <span>Scrivi un articolo</span>
             </button>
           </div>
@@ -353,12 +362,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       <div className="flex items-center flex-wrap gap-2">
                         {renderStoryMetaBadge(heroItem.article)}
 
-                        <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+                        <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                           · {formatRelativeTime(heroItem.article.publishedAt)}
                         </span>
 
                         {heroItem.reasonBadge && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#007AFF]/10 dark:bg-[#0A84FF]/18 text-[11px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D9F99D] text-[11px] font-semibold text-[#111111]">
                             <span>{heroItem.reasonBadge}</span>
                           </span>
                         )}
@@ -372,14 +381,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                             ? `Rimuovi ${heroItem.article.title} dai salvati`
                             : `Salva ${heroItem.article.title}`
                         }
-                        className={`min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center transition-all active:scale-[0.95] duration-150 cursor-pointer shrink-0 ${
+                        className={`w-[36px] h-[36px] rounded-[10px] flex items-center justify-center transition-all active:scale-[0.95] duration-150 cursor-pointer shrink-0 ${
                           savedIds.includes(heroItem.article.id)
-                            ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                            : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
+                            ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                            : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                         }`}
                       >
                         <Bookmark
                           className="w-4 h-4"
+                          strokeWidth={2.25}
                           fill={savedIds.includes(heroItem.article.id) ? 'currentColor' : 'none'}
                         />
                       </button>
@@ -391,16 +401,16 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       onClick={() => onOpenArticle(heroItem.article.id)}
                       className="block text-left cursor-pointer"
                     >
-                      <h2 className="text-2xl sm:text-[27px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-[1.16] text-balance group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors">
+                      <h2 className="text-2xl sm:text-[27px] font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] leading-snug text-balance group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-4 transition-colors">
                         {heroItem.article.title}
                       </h2>
                     </button>
 
-                    <p className="text-sm sm:text-[15px] leading-relaxed text-[#6E6E73] dark:text-[#A1A1A6] line-clamp-3">
+                    <p className="text-sm sm:text-[15px] leading-relaxed text-[#666666] dark:text-[#A1A1A6] line-clamp-3">
                       {heroItem.article.summary}
                     </p>
 
-                    {/* Tags */}
+                    {/* Unified Monochrome Tags */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                       {heroItem.article.localTags
                         .filter((l) => l !== 'Italia')
@@ -410,9 +420,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
                             key={`loc-${loc}`}
                             type="button"
                             onClick={() => onSelectTag(loc)}
-                            className="px-2.5 py-0.5 rounded-full bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-xs font-medium text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+                            className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
                           >
-                            <MapPin className="w-3 h-3" />
+                            <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />
                             <span>#{loc}</span>
                           </button>
                         ))}
@@ -421,7 +431,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           key={tag}
                           type="button"
                           onClick={() => onSelectTag(tag)}
-                          className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#007AFF] dark:hover:text-[#0A84FF] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                          className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
                         >
                           #{tag}
                         </button>
@@ -430,23 +440,26 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   </div>
 
                   {/* Clickable Author & Consiglia */}
-                  <div className="pt-3 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-3">
+                  <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={() => onOpenAuthor(heroItem.article.authorId)}
                       className="flex items-center gap-2.5 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
                     >
-                      <span className="w-8 h-8 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs font-bold flex items-center justify-center shrink-0">
+                      <span className="w-8 h-8 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center shrink-0">
                         {getInitials(heroItem.article.authorName)}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover/author:text-[#007AFF] dark:group-hover/author:text-[#0A84FF] transition-colors inline-flex items-center gap-1 truncate max-w-full">
+                        <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate max-w-full">
                           <span className="truncate">{heroItem.article.authorName}</span>
                           {heroItem.article.authorVerified && (
-                            <BadgeCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+                            <BadgeCheck
+                              className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
+                              strokeWidth={2.25}
+                            />
                           )}
                         </p>
-                        <p className="text-[11px] text-[#6E6E73] dark:text-[#8E8E93] truncate">
+                        <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
                           {heroItem.article.authorHandle}
                         </p>
                       </div>
@@ -456,14 +469,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       type="button"
                       onClick={() => onToggleUseful(heroItem.article.id)}
                       aria-pressed={upvotedIds.includes(heroItem.article.id)}
-                      className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean whitespace-nowrap shrink-0 ${
+                      className={`min-h-[36px] px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean whitespace-nowrap shrink-0 ${
                         upvotedIds.includes(heroItem.article.id)
-                          ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                          : 'bg-black/5 dark:bg-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-black/10 dark:hover:bg-white/15'
+                          ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                          : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                       }`}
                     >
                       <Heart
                         className="w-3.5 h-3.5"
+                        strokeWidth={2.25}
                         fill={upvotedIds.includes(heroItem.article.id) ? 'currentColor' : 'none'}
                       />
                       <span>{heroItem.article.upvotes}</span>
@@ -493,11 +507,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         {/* Compact Status & Time Line */}
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {renderStoryMetaBadge(article)}
-                          <span className="text-[11px] text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+                          <span className="text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                             · {formatRelativeTime(article.publishedAt)}
                           </span>
                           {reasonBadge && (
-                            <span className="text-[10.5px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+                            <span className="text-[10.5px] font-semibold text-[#4D7C0F] dark:text-[#A3E635]">
                               · {reasonBadge.replace('Per te · ', '')}
                             </span>
                           )}
@@ -509,20 +523,20 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           onClick={() => onOpenArticle(article.id)}
                           className="block text-left cursor-pointer"
                         >
-                          <h3 className="text-[16px] sm:text-[17px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-snug line-clamp-3 group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors">
+                          <h3 className="text-[16px] sm:text-[17px] font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] leading-snug line-clamp-3 group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-2 transition-colors">
                             {article.title}
                           </h3>
                         </button>
 
-                        {/* Compact Inline Tags */}
+                        {/* Unified Monochrome Inline Tags */}
                         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                           {primaryCity && (
                             <button
                               type="button"
                               onClick={() => onSelectTag(primaryCity)}
-                              className="px-2 py-0.5 rounded-full bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-[11px] font-medium text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-0.5 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+                              className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer"
                             >
-                              <MapPin className="w-2.5 h-2.5" />
+                              <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
                               <span>#{primaryCity}</span>
                             </button>
                           )}
@@ -531,7 +545,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                               key={tag}
                               type="button"
                               onClick={() => onSelectTag(tag)}
-                              className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-[11px] font-medium text-[#6E6E73] dark:text-[#A1A1A6] hover:text-[#007AFF] dark:hover:text-[#0A84FF] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                              className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-medium text-[#666666] dark:text-[#A1A1A6] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
                             >
                               #{tag}
                             </button>
@@ -543,7 +557,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenArticle(article.id)}
-                        className="w-[88px] h-[88px] sm:w-24 sm:h-24 rounded-2xl overflow-hidden shrink-0 cursor-pointer block border border-black/5 dark:border-white/10"
+                        className="w-[88px] h-[88px] sm:w-24 sm:h-24 rounded-2xl overflow-hidden shrink-0 cursor-pointer block border border-black/8 dark:border-white/10"
                       >
                         <SwissImage
                           src={article.coverImage}
@@ -555,19 +569,22 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     </div>
 
                     {/* Subtle Footer Row: Author + Quick Actions */}
-                    <div className="pt-2.5 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2">
+                    <div className="pt-2.5 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onOpenAuthor(article.authorId)}
                         className="flex items-center gap-2 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
                       >
-                        <span className="w-6 h-6 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-[10px] font-bold flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-[8px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center shrink-0">
                           {getInitials(article.authorName)}
                         </span>
-                        <span className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover/author:text-[#007AFF] dark:group-hover/author:text-[#0A84FF] transition-colors inline-flex items-center gap-1 truncate">
+                        <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate">
                           <span className="truncate">{article.authorName}</span>
                           {article.authorVerified && (
-                            <BadgeCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+                            <BadgeCheck
+                              className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
+                              strokeWidth={2.25}
+                            />
                           )}
                         </span>
                       </button>
@@ -577,14 +594,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           type="button"
                           onClick={() => onToggleUseful(article.id)}
                           aria-pressed={isUpvoted}
-                          className={`min-h-[32px] px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 active:scale-[0.96] transition-all duration-150 cursor-pointer tabular-nums-clean ${
+                          className={`min-h-[32px] px-2.5 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1 active:scale-[0.96] transition-all duration-150 cursor-pointer tabular-nums-clean ${
                             isUpvoted
-                              ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                              : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#A1A1A6] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
+                              ? 'bg-[#BEF264] text-[#111111]'
+                              : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                           }`}
                         >
                           <Heart
                             className="w-3.5 h-3.5"
+                            strokeWidth={2.25}
                             fill={isUpvoted ? 'currentColor' : 'none'}
                           />
                           <span>{article.upvotes}</span>
@@ -598,14 +616,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                               ? `Rimuovi ${article.title} dai salvati`
                               : `Salva ${article.title}`
                           }
-                          className={`min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center active:scale-[0.95] transition-all duration-150 cursor-pointer ${
+                          className={`w-[32px] h-[32px] rounded-[10px] flex items-center justify-center active:scale-[0.95] transition-all duration-150 cursor-pointer ${
                             isSaved
-                              ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                              : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#A1A1A6] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
+                              ? 'bg-[#BEF264] text-[#111111]'
+                              : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                           }`}
                         >
                           <Bookmark
                             className="w-3.5 h-3.5"
+                            strokeWidth={2.25}
                             fill={isSaved ? 'currentColor' : 'none'}
                           />
                         </button>
@@ -618,6 +637,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
           )}
         </div>
       )}
+
+      {/* Dismissible Apple Liquid Glass Install Card */}
+      <div className="pt-2">
+        <PWAInstallCard dismissible />
+      </div>
     </div>
   );
 };

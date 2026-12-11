@@ -1,4 +1,5 @@
 import React from 'react';
+import { BrandIcon } from './BrandMark';
 
 interface MastheadLogoProps {
   onClick?: () => void;
@@ -10,16 +11,13 @@ export const MastheadLogo: React.FC<MastheadLogoProps> = ({ onClick }) => {
       type="button"
       onClick={onClick}
       aria-label="Fonte Aperta — Torna a Prima Pagina"
-      className="inline-flex items-baseline gap-1 whitespace-nowrap shrink-0 cursor-pointer group active:scale-[0.98] transition-transform duration-150 text-left"
+      className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group active:scale-[0.98] transition-transform duration-150 text-left"
     >
-      <span className="text-[19px] sm:text-[20px] tracking-tight leading-none text-[#1D1D1F] dark:text-[#F5F5F7]">
+      <BrandIcon size={30} roundedClassName="rounded-[8px]" />
+      <span className="text-[19px] sm:text-[20px] tracking-[-0.02em] leading-none text-[#111111] dark:text-[#F5F5F5]">
         <span className="font-bold">Fonte</span>
-        <span className="font-light opacity-85"> Aperta</span>
+        <span className="font-normal opacity-85"> Aperta</span>
       </span>
-      <span
-        aria-hidden="true"
-        className="w-1.5 h-1.5 rounded-full bg-[#FF3B30] dark:bg-[#FF453A] shrink-0 self-center -translate-y-[3px]"
-      />
     </button>
   );
 };

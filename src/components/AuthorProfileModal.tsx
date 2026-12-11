@@ -202,14 +202,14 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
             <div className="min-w-0">
               <h2
                 id="author-profile-title"
-                className="text-xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 max-w-full"
+                className="text-xl font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 max-w-full"
               >
                 <span className="truncate">{resolvedAuthor.name}</span>
                 {resolvedAuthor.verified && (
-                  <BadgeCheck className="w-5 h-5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+                  <BadgeCheck className="w-5 h-5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
                 )}
               </h2>
-              <p className="text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] truncate">
+              <p className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] truncate">
                 {resolvedAuthor.handle}
               </p>
             </div>
@@ -219,7 +219,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi profilo autore"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -229,21 +229,21 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         <div className="overflow-y-auto px-5 py-5 space-y-5">
           {/* Bio & Follow CTA Row */}
           <div className="space-y-3.5">
-            <p className="text-sm leading-relaxed text-[#1D1D1F]/90 dark:text-[#F5F5F7]/90">
+            <p className="text-sm leading-relaxed text-[#111111]/90 dark:text-[#F5F5F5]/90">
               {resolvedAuthor.role}
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-4 text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              <div className="flex items-center gap-4 text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                 <span>
-                  <strong className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                  <strong className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
                     {followerCount.toLocaleString('it-IT')}
                   </strong>{' '}
                   follower
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                  <strong className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
                     {authoredArticles.length}
                   </strong>{' '}
                   {authoredArticles.length === 1 ? 'articolo' : 'articoli'}
@@ -252,7 +252,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                   <>
                     <span aria-hidden="true">·</span>
                     <span>
-                      <strong className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                      <strong className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
                         {totalUpvotes}
                       </strong>{' '}
                       consigli
@@ -267,13 +267,13 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                 aria-pressed={isFollowing}
                 className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
                   isFollowing
-                    ? 'bg-black/8 dark:bg-white/14 text-[#1D1D1F] dark:text-[#F5F5F7]'
-                    : 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm hover:opacity-95'
+                    ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                    : 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm hover:opacity-90'
                 }`}
               >
                 {isFollowing ? (
                   <>
-                    <UserCheck className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+                    <UserCheck className="w-4 h-4" />
                     <span>Seguito</span>
                   </>
                 ) : (
@@ -288,8 +288,8 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
 
           {/* Automatic Expertise Badges */}
           <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/5 dark:border-white/10 p-3.5 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93]">
-              <Award className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#666666] dark:text-[#9A9A9A]">
+              <Award className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
               <span>Badge di Competenza</span>
             </div>
 
@@ -297,13 +297,9 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
               {expertiseBadges.map((badge) => (
                 <span
                   key={badge.label}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold ${
-                    badge.kind === 'local'
-                      ? 'bg-[#FF3B30]/10 dark:bg-[#FF453A]/18 text-[#FF3B30] dark:text-[#FF453A]'
-                      : 'bg-[#007AFF]/10 dark:bg-[#0A84FF]/18 text-[#007AFF] dark:text-[#0A84FF]'
-                  }`}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]"
                 >
-                  {badge.kind === 'local' && <MapPin className="w-3 h-3" />}
+                  {badge.kind === 'local' && <MapPin className="w-3 h-3 text-[#666666] dark:text-[#9A9A9A]" />}
                   <span>{badge.label}</span>
                 </span>
               ))}
@@ -312,12 +308,12 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
 
           {/* Published Articles List */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
               Articoli pubblicati su Fonte Aperta
             </h3>
 
             {authoredArticles.length === 0 ? (
-              <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] p-4">
+              <p className="text-sm text-[#666666] dark:text-[#9A9A9A] rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] p-4">
                 Questo lettore contribuisce con Note di Contesto e verifiche della community, ma non ha ancora pubblicato articoli firmati.
               </p>
             ) : (
@@ -343,24 +339,24 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 text-[11px] font-bold">
                         {art.format === 'flash' ? (
-                          <span className="text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1">
+                          <span className="text-[#EF4444] inline-flex items-center gap-1">
                             <Radio className="w-3 h-3" />
                             <span>{art.isLive ? 'IN DIRETTA' : 'NOTIZIA'}</span>
                           </span>
                         ) : (
-                          <span className="text-[#007AFF] dark:text-[#0A84FF]">
+                          <span className="text-[#4D7C0F] dark:text-[#A3E635]">
                             APPROFONDIMENTO
                           </span>
                         )}
-                        <span className="text-[#6E6E73] dark:text-[#8E8E93] font-medium tabular-nums-clean">
+                        <span className="text-[#666666] dark:text-[#9A9A9A] font-medium tabular-nums-clean">
                           · {formatRelativeTime(art.publishedAt)}
                         </span>
                       </div>
-                      <p className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors line-clamp-2 leading-snug">
+                      <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] group-hover:underline decoration-[#84CC16] underline-offset-2 transition-colors line-clamp-2 leading-snug">
                         {art.title}
                       </p>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#6E6E73] dark:text-[#8E8E93] shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A] shrink-0" />
                   </button>
                 ))}
               </div>

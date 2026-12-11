@@ -357,10 +357,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16 space-y-6"
+      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-6"
     >
-      {/* Top Utility Bar: Author Identity, Live Reading Time & Cancel */}
-      <div className="flex items-center justify-between gap-3">
+      {/* Native iOS Top Action Bar: Author Identity, Live Reading Time, Annulla + Pubblica */}
+      <div className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <UserAvatar
             name={currentUser.name}
@@ -370,21 +370,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             textClassName="text-xs"
           />
           <div className="min-w-0">
-            <div className="flex items-center gap-1 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+            <div className="flex items-center gap-1 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
               <span className="truncate">{currentUser.name}</span>
               {currentUser.verified && (
-                <BadgeCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+                <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
               )}
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
-              <span className="inline-flex items-center gap-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <Clock className="w-3 h-3" />
-                <span>~{estimatedMinutes} min di lettura</span>
+                <span>~{estimatedMinutes} min</span>
               </span>
               {totalWords > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>
+                  <span className="whitespace-nowrap">
                     {totalWords} {totalWords === 1 ? 'parola' : 'parole'}
                   </span>
                 </>
@@ -393,13 +393,22 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onCancel}
-          className="min-h-[36px] px-3.5 rounded-full liquid-glass text-xs font-semibold text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] active:scale-[0.97] transition-all cursor-pointer shrink-0"
-        >
-          Annulla
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+          >
+            Annulla
+          </button>
+
+          <button
+            type="submit"
+            className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+          >
+            {isLive ? 'Pubblica live' : 'Pubblica'}
+          </button>
+        </div>
       </div>
 
       {/* Slim Inline Live Thread Switch */}
@@ -408,17 +417,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <span
             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
               isLive
-                ? 'bg-[#FF3B30]/15 dark:bg-[#FF453A]/20 text-[#FF3B30] dark:text-[#FF453A]'
-                : 'bg-black/5 dark:bg-white/10 text-[#6E6E73] dark:text-[#8E8E93]'
+                ? 'bg-[#EF4444]/15 text-[#EF4444]'
+                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A]'
             }`}
           >
             <Radio className="w-4 h-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
+            <p className="text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
               Aggiornamenti in diretta (Live Thread)
             </p>
-            <p className="text-[11px] text-[#6E6E73] dark:text-[#8E8E93] truncate">
+            <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
               Contrassegna l’articolo «In Diretta» con cronologia in tempo reale
             </p>
           </div>
@@ -435,7 +444,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             setFormat(next ? 'flash' : 'deep-dive');
           }}
           className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 active:scale-[0.96] cursor-pointer ${
-            isLive ? 'bg-[#FF3B30] dark:bg-[#FF453A]' : 'bg-black/15 dark:bg-white/20'
+            isLive ? 'bg-[#EF4444]' : 'bg-black/15 dark:bg-white/20'
           }`}
         >
           <span
@@ -452,7 +461,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         <div className="space-y-3">
           {coverImage ? (
             <div className="space-y-2">
-              <div className="relative rounded-2xl overflow-hidden border border-black/5 dark:border-white/10">
+              <div className="relative rounded-2xl overflow-hidden border border-black/8 dark:border-white/10">
                 <SwissImage
                   src={coverImage}
                   alt={title || 'Copertina articolo'}
@@ -486,7 +495,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 onChange={(e) => setCoverCaption(e.target.value)}
                 placeholder="Didascalia e credito fotografico (opzionale)..."
                 aria-label="Didascalia immagine di copertina"
-                className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#6E6E73] dark:text-[#8E8E93] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]/50"
+                className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
               />
             </div>
           ) : (
@@ -501,16 +510,16 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               />
               <label
                 htmlFor="news-cover-upload"
-                className="min-h-[34px] px-3 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-xs font-medium text-[#6E6E73] dark:text-[#A1A1A6] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/8 hover:bg-black/10 dark:hover:bg-white/14 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 {coverUploading ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#007AFF]" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16]" />
                     <span>Compressione...</span>
                   </>
                 ) : (
                   <>
-                    <Camera className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                    <Camera className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
                     <span>Aggiungi copertina</span>
                   </>
                 )}
@@ -519,7 +528,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCoverUrlInput((v) => !v)}
-                className="min-h-[34px] px-3 rounded-full bg-black/[0.04] dark:bg-white/[0.07] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-xs font-medium text-[#6E6E73] dark:text-[#A1A1A6] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/8 hover:bg-black/10 dark:hover:bg-white/14 text-xs font-medium text-[#666666] dark:text-[#A1A1A6] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Link2 className="w-3.5 h-3.5" />
                 <span>URL copertina</span>
@@ -537,7 +546,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               }}
               placeholder="Incolla URL immagine (https://...)"
               aria-label="URL immagine di copertina"
-              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 pb-2 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]"
+              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 pb-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
             />
           )}
         </div>
@@ -551,7 +560,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             rows={1}
             placeholder="Titolo dell’articolo..."
             aria-label="Titolo dell'articolo"
-            className="w-full bg-transparent text-2xl sm:text-4xl font-bold tracking-tight leading-[1.15] text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/45 dark:placeholder:text-[#8E8E93]/45 resize-none overflow-hidden focus:outline-none"
+            className="w-full bg-transparent text-[28px] sm:text-[36px] font-bold tracking-[-0.015em] leading-snug text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/45 dark:placeholder:text-[#9A9A9A]/45 resize-none overflow-hidden focus:outline-none"
           />
 
           <AutoResizeTextarea
@@ -561,7 +570,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             rows={2}
             placeholder="Sottotitolo / Lead: riassumi i fatti essenziali in 1–2 frasi chiare..."
             aria-label="Sottotitolo o sommario"
-            className="w-full bg-transparent text-base sm:text-lg leading-relaxed text-[#1D1D1F]/80 dark:text-[#F5F5F7]/80 placeholder:text-[#6E6E73]/55 dark:placeholder:text-[#8E8E93]/55 resize-none overflow-hidden focus:outline-none"
+            className="w-full bg-transparent text-[17px] leading-[1.55] tracking-[-0.005em] text-[#111111]/80 dark:text-[#F5F5F5]/80 placeholder:text-[#666666]/55 dark:placeholder:text-[#9A9A9A]/55 resize-none overflow-hidden focus:outline-none"
           />
         </div>
 
@@ -571,16 +580,16 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             <div
               key={section.id}
               className={`space-y-2 ${
-                idx > 0 ? 'pt-6 border-t border-black/[0.07] dark:border-white/[0.08]' : ''
+                idx > 0 ? 'pt-6 border-t border-black/[0.08] dark:border-white/[0.08]' : ''
               }`}
             >
               {/* Subtle Section Utility Controls */}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]/75 dark:text-[#8E8E93]/75 tabular-nums-clean">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]/75 dark:text-[#9A9A9A]/75 tabular-nums-clean">
                   Sezione {String(idx + 1).padStart(2, '0')}
                 </span>
 
-                <div className="flex items-center gap-0.5">
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() =>
@@ -597,13 +606,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         : 'Rimuovi blocco immagine'
                     }
                     title="Immagine della sezione"
-                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-8 h-8 rounded-[10px] flex items-center justify-center transition-colors cursor-pointer ${
                       section.imageUrl !== undefined
-                        ? 'text-[#007AFF] dark:text-[#0A84FF] bg-[#007AFF]/10'
-                        : 'text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/5 dark:hover:bg-white/10'
+                        ? 'bg-[#BEF264] text-[#111111]'
+                        : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                     }`}
                   >
-                    <ImagePlus className="w-3.5 h-3.5" />
+                    <ImagePlus className="w-3.5 h-3.5" strokeWidth={2.25} />
                   </button>
 
                   {sections.length > 1 && (
@@ -614,9 +623,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         disabled={idx === 0}
                         aria-label="Sposta sezione in alto"
                         title="Sposta su"
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-[10px] bg-black/5 dark:bg-white/8 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                       >
-                        <ArrowUp className="w-3.5 h-3.5" />
+                        <ArrowUp className="w-3.5 h-3.5" strokeWidth={2.25} />
                       </button>
                       <button
                         type="button"
@@ -624,18 +633,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         disabled={idx === sections.length - 1}
                         aria-label="Sposta sezione in basso"
                         title="Sposta giù"
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-[10px] bg-black/5 dark:bg-white/8 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                       >
-                        <ArrowDown className="w-3.5 h-3.5" />
+                        <ArrowDown className="w-3.5 h-3.5" strokeWidth={2.25} />
                       </button>
                       <button
                         type="button"
                         onClick={() => removeSection(section.id)}
                         aria-label="Elimina sezione"
                         title="Elimina sezione"
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-[10px] bg-black/5 dark:bg-white/8 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={2.25} />
                       </button>
                     </>
                   )}
@@ -653,7 +662,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                     : `Sottotitolo sezione ${idx + 1} (H2)`
                 }
                 aria-label={`Sottotitolo sezione ${idx + 1}`}
-                className="w-full text-base sm:text-lg font-semibold bg-transparent border-b border-black/10 dark:border-white/10 pb-2 mb-2 text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/50 dark:placeholder:text-[#8E8E93]/50 focus:outline-none focus:border-[#007AFF]/60 transition-colors"
+                className="w-full text-[19px] font-bold tracking-[-0.015em] bg-transparent border-b border-black/10 dark:border-white/10 pb-2 mb-2 text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/50 dark:placeholder:text-[#9A9A9A]/50 focus:outline-none focus:border-[#84CC16] transition-colors"
               />
 
               {/* Full-Width Borderless Auto-Expanding Paragraph Textarea */}
@@ -663,7 +672,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 minHeightPx={160}
                 placeholder="Scrivi il paragrafo in modo chiaro, verificato e diretto..."
                 aria-label={`Testo del paragrafo ${idx + 1}`}
-                className="w-full min-h-[160px] text-[16px] leading-relaxed bg-transparent text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/50 dark:placeholder:text-[#8E8E93]/50 resize-none overflow-hidden focus:outline-none"
+                className="w-full min-h-[160px] text-[17px] leading-[1.65] tracking-[-0.005em] bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/50 dark:placeholder:text-[#9A9A9A]/50 resize-none overflow-hidden focus:outline-none"
               />
 
               {/* Optional Inline Section Image + Caption */}
@@ -671,7 +680,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 <div className="pt-2 space-y-2.5">
                   {section.imageUrl ? (
                     <div className="space-y-2">
-                      <div className="relative rounded-2xl overflow-hidden border border-black/5 dark:border-white/10">
+                      <div className="relative rounded-2xl overflow-hidden border border-black/8 dark:border-white/10">
                         <SwissImage
                           src={section.imageUrl}
                           alt={section.imageCaption || 'Immagine della sezione'}
@@ -687,9 +696,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                             })
                           }
                           aria-label="Rimuovi immagine della sezione"
-                          className="absolute top-2.5 right-2.5 min-h-[30px] px-2.5 rounded-full bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                          className="absolute top-2.5 right-2.5 min-h-[30px] px-2.5 rounded-[10px] bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-3.5 h-3.5" strokeWidth={2.25} />
                           <span>Rimuovi</span>
                         </button>
                       </div>
@@ -698,21 +707,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         value={section.imageCaption ?? ''}
                         onChange={(e) => updateSection(section.id, { imageCaption: e.target.value })}
                         placeholder="Didascalia della foto..."
-                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#6E6E73] dark:text-[#8E8E93] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]/50"
+                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
                       />
                     </div>
                   ) : (
                     <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-dashed border-black/15 dark:border-white/15 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="min-h-[36px] px-3.5 rounded-full bg-white dark:bg-[#242834] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer">
+                        <label className="min-h-[36px] px-3.5 rounded-[10px] bg-white dark:bg-[#1E1E1E] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer">
                           {sectionUploadingId === section.id ? (
                             <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#007AFF]" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16]" strokeWidth={2.25} />
                               <span>Ottimizzazione...</span>
                             </>
                           ) : (
                             <>
-                              <Camera className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                              <Camera className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
                               <span>Carica foto sezione</span>
                             </>
                           )}
@@ -732,7 +741,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                               imageCaption: undefined,
                             })
                           }
-                          className="text-xs font-medium text-[#6E6E73] hover:text-[#FF3B30] cursor-pointer"
+                          className="text-xs font-medium text-[#666666] hover:text-[#EF4444] cursor-pointer"
                         >
                           Chiudi
                         </button>
@@ -743,7 +752,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         value={section.imageUrl}
                         onChange={(e) => updateSection(section.id, { imageUrl: e.target.value })}
                         placeholder="Oppure incolla URL immagine..."
-                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73]/60 focus:outline-none focus:border-[#007AFF]"
+                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
                       />
                     </div>
                   )}
@@ -753,49 +762,69 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           ))}
         </section>
 
-        {/* Sleek Compact Pill Toolbar */}
-        <div className="pt-2 flex flex-wrap items-center gap-2 border-t border-black/5 dark:border-white/10">
+        {/* Sleek Squircle-Icon Toolbar */}
+        <div className="pt-3 flex flex-wrap items-center gap-2 border-t border-black/8 dark:border-white/10">
           <button
             type="button"
             onClick={addSection}
-            className="min-h-[38px] px-3.5 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer"
+            className="min-h-[40px] pl-2 pr-3.5 rounded-[12px] liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span className="w-6 h-6 rounded-[7px] bg-[#111111] dark:bg-[#BEF264] text-[#BEF264] dark:text-[#111111] inline-flex items-center justify-center shrink-0">
+              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+            </span>
             <span>Aggiungi Sezione</span>
           </button>
 
           <button
             type="button"
             onClick={handleToolbarAddImage}
-            className="min-h-[38px] px-3.5 rounded-full liquid-glass text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer"
+            className="min-h-[40px] pl-2 pr-3.5 rounded-[12px] liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
           >
-            <ImagePlus className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span className="w-6 h-6 rounded-[7px] bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#BEF264] inline-flex items-center justify-center shrink-0">
+              <ImagePlus className="w-3.5 h-3.5" strokeWidth={2.25} />
+            </span>
             <span>Immagine</span>
           </button>
 
           <button
             type="button"
             onClick={handleToolbarAddSource}
-            className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
               showSourcesBuilder
-                ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-                : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
+                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                : 'liquid-glass text-[#111111] dark:text-[#F5F5F5]'
             }`}
           >
-            <FileText className="w-3.5 h-3.5" />
+            <span
+              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
+                showSourcesBuilder
+                  ? 'bg-[#111111] text-[#BEF264]'
+                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#BEF264]'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" strokeWidth={2.25} />
+            </span>
             <span>Fonte</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowFactsBuilder((v) => !v)}
-            className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 active:scale-[0.97] transition-all cursor-pointer ${
+            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
               showFactsBuilder
-                ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000]'
-                : 'bg-black/[0.04] dark:bg-white/[0.07] text-[#6E6E73] dark:text-[#A1A1A6]'
+                ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111]'
+                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6]'
             }`}
           >
-            <ListChecks className="w-3.5 h-3.5" />
+            <span
+              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
+                showFactsBuilder
+                  ? 'bg-[#BEF264] text-[#111111]'
+                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5" strokeWidth={2.25} />
+            </span>
             <span>In Sintesi</span>
           </button>
         </div>
@@ -809,18 +838,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
                 <span>Fonti &amp; Documenti Primari</span>
               </h2>
-              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
                 Allega comunicati ufficiali, delibere, studi o dataset verificabili dai lettori.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowSourcesBuilder(false)}
-              className="text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] cursor-pointer"
+              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
             >
               Nascondi
             </button>
@@ -835,7 +864,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   onChange={(e) => updateSourceRow(src.id, 'label', e.target.value)}
                   placeholder="Titolo fonte (es. Bollettino RFI)"
                   aria-label="Titolo fonte primaria"
-                  className="col-span-12 sm:col-span-5 min-h-[42px] px-3 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="col-span-12 sm:col-span-5 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
                 <input
                   type="url"
@@ -843,13 +872,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   onChange={(e) => updateSourceRow(src.id, 'url', e.target.value)}
                   placeholder="https://www.esempio.it/documento"
                   aria-label="URL fonte primaria"
-                  className="col-span-11 sm:col-span-6 min-h-[42px] px-3 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="col-span-11 sm:col-span-6 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
                 <button
                   type="button"
                   onClick={() => removeSourceRow(src.id)}
                   aria-label="Rimuovi fonte"
-                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] cursor-pointer"
+                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -860,7 +889,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <button
             type="button"
             onClick={addSourceRow}
-            className="min-h-[38px] px-3.5 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi altra fonte</span>
@@ -873,17 +902,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
                 Riquadro In Sintesi / Dati Chiave
               </h2>
-              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
                 Inserisci luoghi, cifre, date o punti chiave per aiutare il lettore a orientarsi.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowFactsBuilder(false)}
-              className="text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] cursor-pointer"
+              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
             >
               Nascondi
             </button>
@@ -898,7 +927,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   onChange={(e) => updateFactRow(row.id, 'key', e.target.value)}
                   placeholder="Etichetta (es. Luogo)"
                   aria-label="Etichetta dato"
-                  className="col-span-5 sm:col-span-4 min-h-[42px] px-3 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#6E6E73] dark:text-[#A1A1A6] focus:text-[#1D1D1F] dark:focus:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="col-span-5 sm:col-span-4 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] focus:text-[#111111] dark:focus:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
                 <input
                   type="text"
@@ -906,13 +935,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   onChange={(e) => updateFactRow(row.id, 'value', e.target.value)}
                   placeholder="Valore (es. Milano, Porta Garibaldi)"
                   aria-label="Valore dato"
-                  className="col-span-6 sm:col-span-7 min-h-[42px] px-3 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-sm text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+                  className="col-span-6 sm:col-span-7 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
                 <button
                   type="button"
                   onClick={() => removeFactRow(row.id)}
                   aria-label="Rimuovi riga"
-                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#6E6E73] dark:text-[#8E8E93] hover:text-[#FF3B30] cursor-pointer"
+                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -923,7 +952,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <button
             type="button"
             onClick={addFactRow}
-            className="min-h-[38px] px-3.5 rounded-full bg-white/90 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi riga</span>
@@ -936,11 +965,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         {/* Territorio / Città */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93] inline-flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#FF3B30] dark:text-[#FF453A]" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 opacity-75" />
               <span>Territorio / Città</span>
             </h2>
-            <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+            <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
               {localTags.length} selezionati
             </span>
           </div>
@@ -956,8 +985,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aria-pressed={selected}
                   className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white'
-                      : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                      ? 'bg-[#BEF264] text-[#111111]'
+                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                   }`}
                 >
                   <span>#{loc}</span>
@@ -979,12 +1008,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               }}
               placeholder="Aggiungi comune o regione (es. Bologna)..."
               aria-label="Nuovo tag territoriale"
-              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#FF3B30]/40"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />
             <button
               type="button"
               onClick={addCustomLocalTag}
-              className="min-h-[40px] px-3.5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               Aggiungi
             </button>
@@ -992,12 +1021,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         </div>
 
         {/* Argomenti (#Tag) */}
-        <div className="pt-4 border-t border-black/5 dark:border-white/10 space-y-3">
+        <div className="pt-4 border-t border-black/8 dark:border-white/10 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93]">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
               Argomenti (#Tag)
             </h2>
-            <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+            <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
               {tags.length} selezionati
             </span>
           </div>
@@ -1013,8 +1042,8 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aria-pressed={selected}
                   className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
-                      : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                      ? 'bg-[#BEF264] text-[#111111]'
+                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                   }`}
                 >
                   #{tag}
@@ -1036,12 +1065,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               }}
               placeholder="Aggiungi #tag personalizzato (es. Clima)..."
               aria-label="Nuovo tag personalizzato"
-              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/80 dark:bg-[#161618] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />
             <button
               type="button"
               onClick={addCustomTag}
-              className="min-h-[40px] px-3.5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               Aggiungi
             </button>
@@ -1054,7 +1083,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   key={tag}
                   type="button"
                   onClick={() => toggleTag(tag)}
-                  className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1 hover:text-[#FF3B30] cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-[#D9F99D] text-xs font-semibold text-[#111111] inline-flex items-center gap-1 hover:opacity-85 cursor-pointer"
                 >
                   <span>#{tag}</span>
                   <X className="w-3 h-3" />
@@ -1068,20 +1097,20 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       {formError && (
         <div
           role="alert"
-          className="rounded-2xl bg-[#FF3B30]/10 border border-[#FF3B30]/25 px-4 py-3 text-sm font-medium text-[#FF3B30] dark:text-[#FF453A]"
+          className="rounded-2xl bg-[#EF4444]/10 border border-[#EF4444]/25 px-4 py-3 text-sm font-medium text-[#EF4444]"
         >
           {formError}
         </div>
       )}
 
       <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+        <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
           L’articolo sarà pubblicato immediatamente in Prima Pagina a tuo nome.
         </p>
 
         <button
           type="submit"
-          className="min-h-[50px] px-8 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
+          className="min-h-[50px] px-8 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap"
         >
           {isLive ? 'Pubblica in diretta' : 'Pubblica articolo'}
         </button>

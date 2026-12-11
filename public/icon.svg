@@ -1,9 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#111111" />
-  <rect x="40" y="40" width="432" height="432" fill="none" stroke="#FFFFFF" stroke-width="8" />
-  <line x1="40" y1="340" x2="472" y2="340" stroke="#FFFFFF" stroke-width="6" />
-  <line x1="340" y1="340" x2="340" y2="472" stroke="#FFFFFF" stroke-width="6" />
-  <rect x="343" y="343" width="125" height="125" fill="#E60000" />
-  <text x="84" y="275" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="220" letter-spacing="-10" fill="#FFFFFF">FA</text>
-  <text x="84" y="425" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="44" letter-spacing="8" fill="#FFFFFF">01.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="116" fill="#D1F98E" />
+  <path
+    d="M196 154c19-10 38 7 25 27-14 22-31 40-35 52-3 9 2 14 14 16 25 4 42 23 42 52v14c0 29-22 50-51 50h-53c-28 0-48-20-48-48v-47c0-54 32-89 106-116Z"
+    fill="#111111"
+  />
+  <path
+    d="M316 358c-19 10-38-7-25-27 14-22 31-40 35-52 3-9-2-14-14-16-25-4-42-23-42-52v-14c0-29 22-50 51-50h53c28 0 48 20 48 48v47c0 54-32 89-106 116Z"
+    fill="#111111"
+  />
 </svg>

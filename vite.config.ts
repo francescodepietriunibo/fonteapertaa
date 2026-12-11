@@ -12,15 +12,23 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'app-icon.png',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'Fonte Aperta — Giornalismo Collaborativo',
-          short_name: 'FonteAperta',
-          description: 'Quotidiano digitale collaborativo senza pubblicità e senza paywall: notizie in tempo reale e approfondimenti.',
+          name: 'Fonte Aperta',
+          short_name: 'Fonte Aperta',
+          description:
+            'Quotidiano digitale collaborativo senza pubblicità e senza paywall: notizie in tempo reale, approfondimenti e fonti verificabili.',
           lang: 'it',
-          theme_color: '#F5F5F7',
-          background_color: '#F5F5F7',
+          theme_color: '#0A0A0A',
+          background_color: '#0A0A0A',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -34,6 +42,12 @@ export default defineConfig(() => {
             },
             {
               src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/app-icon.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',

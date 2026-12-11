@@ -20,7 +20,7 @@ import { Article, ReaderPreferences, UserAccount } from '../types';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
-import { PWAInstallButton } from './PWAInstallButton';
+import { PWAInstallCard } from './PWAInstallButton';
 
 interface SearchSavedViewProps {
   mode: 'esplora' | 'profilo';
@@ -158,51 +158,58 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   // VIEW: ESPLORA — Compact & Slim Above-the-Fold Mobile-Native Discovery
   if (mode === 'esplora') {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-12 space-y-4">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] leading-none">
+          <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.025em] leading-tight text-[#111111] dark:text-[#F5F5F5]">
             Esplora
           </h1>
 
           <button
             type="button"
             onClick={onOpenPreferences}
-            className="min-h-[36px] px-3.5 rounded-full liquid-glass text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
+            className="min-h-[38px] pl-2 pr-3.5 rounded-[14px] liquid-glass text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+            <span className="w-6 h-6 rounded-[8px] bg-black/[0.06] dark:bg-white/[0.1] flex items-center justify-center shrink-0">
+              <SlidersHorizontal
+                className="w-3.5 h-3.5 text-[#111111] dark:text-[#BEF264]"
+                strokeWidth={2.25}
+              />
+            </span>
             <span>Preferenze</span>
           </button>
         </div>
 
-        {/* Liquid Glass Spotlight Search Bar */}
-        <div className="relative flex items-center rounded-2xl liquid-glass focus-within:ring-2 focus-within:ring-[#007AFF]/40">
-          <Search className="w-4 h-4 text-[#6E6E73] dark:text-[#8E8E93] ml-4 shrink-0" />
+        {/* Frosted Spotlight Search Bar */}
+        <div className="relative flex items-center rounded-2xl liquid-glass focus-within:ring-2 focus-within:ring-[#84CC16]/50">
+          <span className="w-8 h-8 rounded-[10px] bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center ml-2.5 shrink-0">
+            <Search className="w-4 h-4 text-[#111111] dark:text-[#F5F5F5]" strokeWidth={2.35} />
+          </span>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cerca notizie, città, firme o fonti primarie..."
             aria-label="Cerca su Fonte Aperta"
-            className="w-full min-h-[46px] px-3 text-sm sm:text-base text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#6E6E73] dark:placeholder:text-[#8E8E93] bg-transparent focus:outline-none"
+            className="w-full min-h-[48px] px-3 text-sm sm:text-base text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] bg-transparent focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Cancella ricerca"
-              className="mr-2 w-7 h-7 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center text-[#1D1D1F] dark:text-[#F5F5F7] active:scale-[0.95] cursor-pointer shrink-0"
+              className="mr-2.5 w-7 h-7 rounded-[10px] bg-black/10 dark:bg-white/15 flex items-center justify-center text-[#111111] dark:text-[#F5F5F5] active:scale-[0.95] cursor-pointer shrink-0"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" strokeWidth={2.35} />
             </button>
           )}
         </div>
 
-        {/* Two Slim Single-Row Horizontal Swipeable Pill Strips (No Heavy Card Containers) */}
+        {/* Two Slim Single-Row Horizontal Swipeable Monochrome Pill Strips */}
         <div className="space-y-2.5 pt-0.5">
           {/* Strip 1: Città e Territori */}
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93] inline-flex items-center gap-1 px-0.5">
-              <MapPin className="w-3 h-3 text-[#FF3B30] dark:text-[#FF453A]" />
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1 px-0.5">
+              <MapPin className="w-3 h-3 opacity-75" strokeWidth={2.25} />
               <span>Città e Territori</span>
             </p>
             <div className="flex items-center flex-nowrap gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
@@ -215,8 +222,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                     onClick={() => setQuery(isSelected ? '' : loc)}
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 cursor-pointer tabular-nums-clean ${
                       isSelected
-                        ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white shadow-sm'
-                        : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                     }`}
                   >
                     <span>#{loc}</span>
@@ -229,7 +236,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
 
           {/* Strip 2: Temi e sezioni */}
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73] dark:text-[#8E8E93] px-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] px-0.5">
               Temi e sezioni
             </p>
             <div className="flex items-center flex-nowrap gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
@@ -242,8 +249,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                     onClick={() => setQuery(isSelected ? '' : tag)}
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-150 cursor-pointer tabular-nums-clean ${
                       isSelected
-                        ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-                        : 'liquid-glass text-[#1D1D1F] dark:text-[#F5F5F7]'
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                     }`}
                   >
                     <span>#{tag}</span>
@@ -258,32 +265,32 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         {/* Immediate Above-the-Fold Article Stream */}
         <div className="pt-1 space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+            <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
               {query.trim() ? `Risultati per «${query.trim()}»` : 'Tutti gli articoli'}
             </h2>
-            <span className="text-xs text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+            <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
               {searchResults.length} {searchResults.length === 1 ? 'articolo' : 'articoli'}
             </span>
           </div>
 
           {searchResults.length === 0 ? (
             <div className="rounded-3xl liquid-glass p-8 text-center space-y-3">
-              <p className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              <p className="text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
                 Nessun articolo trovato
               </p>
-              <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93]">
+              <p className="text-sm text-[#666666] dark:text-[#9A9A9A]">
                 Prova con un’altra parola chiave oppure seleziona uno dei tag qui sopra.
               </p>
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="mt-1 min-h-[42px] px-5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold active:scale-[0.98] cursor-pointer"
+                className="mt-1 min-h-[42px] px-5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
               >
                 Mostra tutta l’edizione
               </button>
             </div>
           ) : (
-            <div className="rounded-3xl liquid-glass divide-y divide-black/5 dark:divide-white/10 overflow-hidden">
+            <div className="rounded-3xl liquid-glass divide-y divide-black/8 dark:divide-white/10 overflow-hidden">
               {searchResults.map((article) => (
                 <div
                   key={article.id}
@@ -292,16 +299,16 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                       {article.format === 'flash' && article.isLive ? (
-                        <span className="text-[#FF3B30] dark:text-[#FF453A] inline-flex items-center gap-1">
-                          <Radio className="w-3 h-3" />
+                        <span className="text-[#EF4444] inline-flex items-center gap-1">
+                          <Radio className="w-3 h-3" strokeWidth={2.25} />
                           <span>IN DIRETTA</span>
                         </span>
                       ) : (
-                        <span className="text-[#6E6E73] dark:text-[#8E8E93] font-semibold">
+                        <span className="text-[#666666] dark:text-[#9A9A9A] font-semibold">
                           {article.readMinutes ?? 5} min di lettura
                         </span>
                       )}
-                      <span className="text-[#6E6E73] dark:text-[#8E8E93] font-medium tabular-nums-clean">
+                      <span className="text-[#666666] dark:text-[#9A9A9A] font-medium tabular-nums-clean">
                         · {formatRelativeTime(article.publishedAt)}
                       </span>
                     </div>
@@ -311,16 +318,16 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                       onClick={() => onOpenArticle(article.id)}
                       className="block text-left cursor-pointer"
                     >
-                      <h3 className="text-[15px] sm:text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors line-clamp-2 leading-snug">
+                      <h3 className="text-[15px] sm:text-base font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-2 transition-colors line-clamp-2 leading-snug">
                         {article.title}
                       </h3>
                     </button>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#666666] dark:text-[#9A9A9A]">
                       <button
                         type="button"
                         onClick={() => onOpenAuthor(article.authorId)}
-                        className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors cursor-pointer"
+                        className="font-semibold text-[#111111] dark:text-[#F5F5F5] hover:underline decoration-[#84CC16] underline-offset-2 transition-colors cursor-pointer"
                       >
                         {article.authorName}
                       </button>
@@ -334,7 +341,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenArticle(article.id)}
-                    className="w-[74px] h-[74px] sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 cursor-pointer block border border-black/5 dark:border-white/10"
+                    className="w-[74px] h-[74px] sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 cursor-pointer block border border-black/8 dark:border-white/10"
                   >
                     <SwissImage
                       src={article.coverImage}
@@ -348,9 +355,9 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                     type="button"
                     onClick={() => onOpenArticle(article.id)}
                     aria-label={`Leggi ${article.title}`}
-                    className="hidden sm:flex p-1.5 text-[#6E6E73] dark:text-[#8E8E93] shrink-0 group-hover:translate-x-0.5 transition-transform cursor-pointer"
+                    className="hidden sm:flex p-1.5 text-[#666666] dark:text-[#9A9A9A] shrink-0 group-hover:translate-x-0.5 transition-transform cursor-pointer"
                   >
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4" strokeWidth={2.25} />
                   </button>
                 </div>
               ))}
@@ -366,7 +373,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
     profileSection === 'pubblicati' && currentUser ? authoredArticles : savedArticles;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-14 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-28 space-y-6">
       {/* Author Account Card */}
       {currentUser ? (
         <section className="rounded-3xl liquid-glass p-5 sm:p-6">
@@ -381,25 +388,28 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                 roundedClassName="rounded-2xl shadow-sm"
               />
               <div className="space-y-0.5 min-w-0">
-                <h1 className="text-2xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 max-w-full">
+                <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-tight text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 max-w-full">
                   <span className="truncate">{currentUser.name}</span>
                   {currentUser.verified && (
-                    <BadgeCheck className="w-5 h-5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
+                    <BadgeCheck
+                      className="w-5 h-5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
+                      strokeWidth={2.25}
+                    />
                   )}
                 </h1>
-                <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] truncate">
+                <p className="text-sm text-[#666666] dark:text-[#9A9A9A] truncate">
                   {currentUser.role} · {currentUser.handle}
                 </p>
-                <div className="flex items-center gap-3 pt-1 text-xs font-medium text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+                <div className="flex items-center gap-3 pt-1 text-xs font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                   <span>
-                    <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">
+                    <strong className="text-[#111111] dark:text-[#F5F5F5]">
                       {authoredArticles.length}
                     </strong>{' '}
                     pubblicati
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">
+                    <strong className="text-[#111111] dark:text-[#F5F5F5]">
                       {savedArticles.length}
                     </strong>{' '}
                     salvati
@@ -412,27 +422,27 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenEditProfile}
-                className="min-h-[42px] px-4 rounded-full bg-white/85 dark:bg-[#242834] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="min-h-[42px] px-4 rounded-[14px] bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 hover:bg-black/10 dark:hover:bg-white/14 active:scale-[0.98] transition-all duration-150 cursor-pointer"
               >
-                <Edit3 className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                <Edit3 className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
                 <span>Modifica profilo</span>
               </button>
 
               <button
                 type="button"
                 onClick={onRequestWrite}
-                className="min-h-[42px] px-4 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="min-h-[42px] px-4 rounded-[14px] bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
               >
-                <PenSquare className="w-3.5 h-3.5" />
+                <PenSquare className="w-3.5 h-3.5" strokeWidth={2.25} />
                 <span>Scrivi</span>
               </button>
 
               <button
                 type="button"
                 onClick={onLogout}
-                className="min-h-[42px] px-3.5 rounded-full bg-black/5 dark:bg-white/10 text-xs sm:text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5 hover:text-[#FF3B30] dark:hover:text-[#FF453A] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="min-h-[42px] px-3.5 rounded-[14px] bg-black/5 dark:bg-white/8 text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 hover:text-[#EF4444] active:scale-[0.98] transition-all duration-150 cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5" strokeWidth={2.25} />
                 <span>Esci</span>
               </button>
             </div>
@@ -441,10 +451,10 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
       ) : (
         <section className="rounded-3xl liquid-glass p-6 sm:p-7 space-y-4">
           <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.025em] leading-tight text-[#111111] dark:text-[#F5F5F5]">
               Profilo e Redazione
             </h1>
-            <p className="text-sm sm:text-base text-[#6E6E73] dark:text-[#8E8E93] max-w-xl">
+            <p className="text-sm sm:text-base text-[#666666] dark:text-[#9A9A9A] max-w-xl">
               Leggere su Fonte Aperta è sempre gratuito e aperto. Accedi per personalizzare foto profilo e bio, pubblicare articoli e proporre Note di Contesto.
             </p>
           </div>
@@ -453,7 +463,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             <button
               type="button"
               onClick={onLoginWithGoogle}
-              className="min-h-[46px] px-5 rounded-full bg-white dark:bg-[#1E222E] border border-black/10 dark:border-white/15 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2.5 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+              className="min-h-[46px] px-5 rounded-full bg-white dark:bg-[#1E1E1E] border border-black/10 dark:border-white/15 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
               <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
                 <path
@@ -479,36 +489,41 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             <button
               type="button"
               onClick={() => onRequestAuth('Accedi per pubblicare su Fonte Aperta')}
-              className="min-h-[46px] px-5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+              className="min-h-[46px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold inline-flex items-center gap-2 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
-              <LogIn className="w-4 h-4" />
+              <LogIn className="w-4 h-4" strokeWidth={2.25} />
               <span>Accedi con Email</span>
             </button>
 
             <button
               type="button"
               onClick={onLoginDemo}
-              className="min-h-[46px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+              className="min-h-[46px] px-4 rounded-full bg-black/5 dark:bg-white/8 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
-              <UserCheck className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+              <UserCheck className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
               <span>Demo @g_ferretti</span>
             </button>
           </div>
         </section>
       )}
 
-      {/* Reader Preferences Summary Card ("Le tue Preferenze · Città e Temi") */}
+      {/* Reader Preferences Summary Card */}
       <section className="rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
-          <h2 className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+          <h2 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-[9px] bg-[#BEF264]/35 dark:bg-[#BEF264]/15 flex items-center justify-center shrink-0">
+              <SlidersHorizontal
+                className="w-4 h-4 text-[#111111] dark:text-[#BEF264]"
+                strokeWidth={2.25}
+              />
+            </span>
             <span>Le tue Preferenze · Città e Temi</span>
           </h2>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {preferences.homeLocation && (
-              <span className="px-2.5 py-1 rounded-full bg-[#FF3B30]/12 dark:bg-[#FF453A]/20 text-[#FF3B30] dark:text-[#FF453A] text-xs font-semibold inline-flex items-center gap-1">
-                <MapPin className="w-3 h-3" />
+              <span className="px-2.5 py-1 rounded-full bg-[#BEF264] text-[#111111] text-xs font-semibold inline-flex items-center gap-1">
+                <MapPin className="w-3 h-3" strokeWidth={2.25} />
                 <span>Città principale: #{preferences.homeLocation}</span>
               </span>
             )}
@@ -517,7 +532,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               .map((loc) => (
                 <span
                   key={loc}
-                  className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7]"
+                  className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5]"
                 >
                   #{loc}
                 </span>
@@ -525,7 +540,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             {preferences.followedTopics.map((topic) => (
               <span
                 key={topic}
-                className="px-2.5 py-1 rounded-full bg-[#007AFF]/10 dark:bg-[#0A84FF]/18 text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]"
+                className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5]"
               >
                 #{topic}
               </span>
@@ -536,7 +551,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         <button
           type="button"
           onClick={onOpenPreferences}
-          className="self-start md:self-auto min-h-[42px] px-5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-xs sm:text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          className="self-start md:self-auto min-h-[42px] px-5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs sm:text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
         >
           Modifica preferenze
         </button>
@@ -550,8 +565,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             onClick={() => setProfileSection('salvati')}
             className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
               profileSection === 'salvati'
-                ? 'bg-[#1D1D1F] text-white dark:bg-[#F5F5F7] dark:text-[#000000] shadow-sm'
-                : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-sm'
+                : 'text-[#666666] dark:text-[#9A9A9A]'
             }`}
           >
             Salvati ({savedArticles.length})
@@ -562,8 +577,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             onClick={() => setProfileSection('pubblicati')}
             className={`min-h-[38px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
               profileSection === 'pubblicati'
-                ? 'bg-[#1D1D1F] text-white dark:bg-[#F5F5F7] dark:text-[#000000] shadow-sm'
-                : 'text-[#6E6E73] dark:text-[#8E8E93]'
+                ? 'bg-[#111111] text-white dark:bg-[#F5F5F5] dark:text-[#111111] shadow-sm'
+                : 'text-[#666666] dark:text-[#9A9A9A]'
             }`}
           >
             I miei articoli ({authoredArticles.length})
@@ -574,14 +589,14 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
       {/* Article Cards Grid for Selected Profile Section */}
       {displayedList.length === 0 ? (
         <div className="rounded-3xl liquid-glass p-10 text-center space-y-3">
-          <h2 className="text-lg font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+          <h2 className="text-lg font-bold text-[#111111] dark:text-[#F5F5F5]">
             {profileSection === 'pubblicati'
               ? currentUser
                 ? 'Non hai ancora pubblicato articoli'
                 : 'Accedi per gestire i tuoi articoli'
               : 'Nessun articolo salvato'}
           </h2>
-          <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] max-w-sm mx-auto">
+          <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-sm mx-auto">
             {profileSection === 'pubblicati'
               ? currentUser
                 ? 'Scrivi un articolo con sezioni, foto e fonti primarie: apparirà subito in Prima Pagina.'
@@ -593,7 +608,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               <button
                 type="button"
                 onClick={onRequestWrite}
-                className="min-h-[44px] px-5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold active:scale-[0.98] cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
               >
                 Scrivi il primo articolo
               </button>
@@ -601,7 +616,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               <button
                 type="button"
                 onClick={onGoHome}
-                className="min-h-[44px] px-5 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-sm font-semibold active:scale-[0.98] cursor-pointer"
+                className="min-h-[44px] px-5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
               >
                 Torna a Prima Pagina
               </button>
@@ -636,7 +651,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                       onClick={() => onOpenArticle(article.id)}
                       className="text-left group cursor-pointer"
                     >
-                      <h3 className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7] group-hover:text-[#007AFF] dark:group-hover:text-[#0A84FF] transition-colors leading-snug line-clamp-2">
+                      <h3 className="text-base font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-2 transition-colors leading-snug line-clamp-2">
                         {article.title}
                       </h3>
                     </button>
@@ -646,27 +661,27 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                         type="button"
                         onClick={() => onToggleSaved(article.id)}
                         aria-label={`Rimuovi ${article.title} dai salvati`}
-                        className="min-w-[36px] min-h-[36px] rounded-full bg-[#007AFF]/12 text-[#007AFF] dark:text-[#0A84FF] flex items-center justify-center hover:bg-[#007AFF] hover:text-white active:scale-[0.95] transition-all cursor-pointer shrink-0"
+                        className="w-[34px] h-[34px] rounded-[10px] bg-[#BEF264] text-[#111111] flex items-center justify-center hover:opacity-85 active:scale-[0.95] transition-all cursor-pointer shrink-0 shadow-sm"
                       >
-                        <Bookmark className="w-4 h-4" fill="currentColor" />
+                        <Bookmark className="w-4 h-4" strokeWidth={2.25} fill="currentColor" />
                       </button>
                     )}
                   </div>
 
-                  <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93] line-clamp-2">
+                  <p className="text-xs text-[#666666] dark:text-[#9A9A9A] line-clamp-2">
                     {article.summary}
                   </p>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
                   {article.localTags.map((loc) => (
                     <button
                       key={`loc-${loc}`}
                       type="button"
                       onClick={() => onSelectTagInFeed(loc)}
-                      className="px-2 py-0.5 rounded-full bg-[#FF3B30]/10 dark:bg-[#FF453A]/15 text-xs font-medium text-[#FF3B30] dark:text-[#FF453A] cursor-pointer"
+                      className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] cursor-pointer"
                     >
                       #{loc}
                     </button>
@@ -676,7 +691,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => onSelectTagInFeed(tag)}
-                      className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#6E6E73] dark:text-[#A1A1A6] hover:text-[#007AFF] cursor-pointer"
+                      className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#666666] dark:text-[#A1A1A6] hover:bg-[#BEF264] hover:text-[#111111] cursor-pointer"
                     >
                       #{tag}
                     </button>
@@ -686,10 +701,10 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenArticle(article.id)}
-                  className="text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF] inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+                  className="text-xs font-semibold text-[#111111] dark:text-[#BEF264] inline-flex items-center gap-1 hover:underline decoration-[#84CC16] cursor-pointer shrink-0"
                 >
                   <span>Leggi</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.25} />
                 </button>
               </div>
             </article>
@@ -697,51 +712,52 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </div>
       )}
 
-      {/* Profile Footer: PWA Install & Ripristina Edizione Demo */}
+      {/* Dedicated "Installa App sul Telefono" Section */}
+      <PWAInstallCard sectionLabel="Installa App sul Telefono" />
+
+      {/* Profile Footer: Edizione locale & Ripristina Edizione Demo */}
       <section className="rounded-3xl liquid-glass p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
-              Edizione locale e app sul dispositivo
+            <h2 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
+              Edizione locale sul dispositivo
             </h2>
-            <p className="text-sm text-[#6E6E73] dark:text-[#8E8E93] max-w-xl">
+            <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-xl">
               Articoli, profilo, preferenze territoriali e segnalibri sono salvati sul tuo dispositivo. Puoi ripristinare in qualsiasi momento l’edizione dimostrativa iniziale.
             </p>
             {resetDoneMessage && (
-              <p role="status" className="pt-1 text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF]">
+              <p role="status" className="pt-1 text-xs font-semibold text-[#3F6212] dark:text-[#A3E635]">
                 Edizione Demo ripristinata correttamente.
               </p>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <PWAInstallButton />
-
             {!confirmReset ? (
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="min-h-[44px] px-4 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/10 dark:border-white/10 text-sm font-medium text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all cursor-pointer"
+                className="min-h-[44px] px-4 rounded-[14px] bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4" strokeWidth={2.25} />
                 <span>Ripristina Edizione Demo</span>
               </button>
             ) : (
-              <div className="flex items-center gap-2 rounded-full bg-white/95 dark:bg-[#2C2C2E] border border-[#FF3B30]/35 p-1.5 pl-4">
-                <span className="text-xs font-semibold text-[#FF3B30] dark:text-[#FF453A]">
+              <div className="flex items-center gap-2 rounded-full bg-white/95 dark:bg-[#1E1E1E] border border-[#EF4444]/35 p-1.5 pl-4">
+                <span className="text-xs font-semibold text-[#EF4444]">
                   Confermi?
                 </span>
                 <button
                   type="button"
                   onClick={handleConfirmReset}
-                  className="min-h-[34px] px-3.5 rounded-full bg-[#FF3B30] text-white text-xs font-semibold cursor-pointer"
+                  className="min-h-[34px] px-3.5 rounded-full bg-[#EF4444] text-white text-xs font-semibold cursor-pointer"
                 >
                   Ripristina
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] cursor-pointer"
+                  className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                 >
                   Annulla
                 </button>

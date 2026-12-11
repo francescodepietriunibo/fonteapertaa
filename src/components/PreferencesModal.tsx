@@ -114,12 +114,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <div className="space-y-1">
             <h2
               id="preferences-modal-title"
-              className="text-xl font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-2"
+              className="text-xl font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2"
             >
-              <SlidersHorizontal className="w-5 h-5 text-[#007AFF] dark:text-[#0A84FF]" />
+              <SlidersHorizontal className="w-5 h-5 text-[#84CC16] dark:text-[#A3E635]" />
               <span>Le tue Preferenze</span>
             </h2>
-            <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+            <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
               Personalizza il feed «Per Te» scegliendo città, territori e temi che vuoi seguire.
             </p>
           </div>
@@ -128,7 +128,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi preferenze"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -139,11 +139,11 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           {/* 1. Home City / Region */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-[#FF3B30] dark:text-[#FF453A]" />
+              <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A]" />
                 <span>Città o Regione principale</span>
               </h3>
-              <span className="text-[11px] font-medium text-[#6E6E73] dark:text-[#8E8E93]">
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A]">
                 Priorità massima in «Per Te»
               </span>
             </div>
@@ -155,8 +155,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 aria-pressed={preferences.homeLocation === null}
                 className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   preferences.homeLocation === null
-                    ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] shadow-sm'
-                    : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                    ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                    : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                 }`}
               >
                 {preferences.homeLocation === null && <Check className="w-3.5 h-3.5" />}
@@ -173,8 +173,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     aria-pressed={isHome}
                     className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                       isHome
-                        ? 'bg-[#FF3B30] dark:bg-[#FF453A] text-white shadow-sm'
-                        : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                     }`}
                   >
                     {isHome && <Check className="w-3.5 h-3.5" />}
@@ -188,14 +188,14 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           {/* 2. Additional Followed Territories */}
           <section className="space-y-2.5 pt-4 border-t border-black/5 dark:border-white/10">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+              <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
                 Territori e città seguiti
               </h3>
-              <span className="text-[11px] font-medium text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                 {preferences.followedLocations.length} attivi
               </span>
             </div>
-            <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+            <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
               Le cronache locali di altre città non selezionate saranno mostrate in fondo al feed «Per Te».
             </p>
 
@@ -210,8 +210,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     aria-pressed={selected}
                     className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                       selected
-                        ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-                        : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                     }`}
                   >
                     <MapPin className="w-3 h-3" />
@@ -225,11 +225,11 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           {/* 3. Followed Topics */}
           <section className="space-y-2.5 pt-4 border-t border-black/5 dark:border-white/10">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-                <Compass className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+              <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
                 <span>Argomenti preferiti</span>
               </h3>
-              <span className="text-[11px] font-medium text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                 {preferences.followedTopics.length} selezionati
               </span>
             </div>
@@ -245,8 +245,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     aria-pressed={selected}
                     className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                       selected
-                        ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white shadow-sm'
-                        : 'bg-white/80 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-[#1D1D1F] dark:text-[#F5F5F7]'
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                     }`}
                   >
                     {selected && <Check className="w-3.5 h-3.5" />}
@@ -260,17 +260,17 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           {/* 4. Followed Authors */}
           <section className="space-y-2.5 pt-4 border-t border-black/5 dark:border-white/10">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#1D1D1F] dark:text-[#F5F5F7] inline-flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+              <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
                 <span>Autori seguiti</span>
               </h3>
-              <span className="text-[11px] font-medium text-[#6E6E73] dark:text-[#8E8E93] tabular-nums-clean">
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                 {followedAuthorsList.length}
               </span>
             </div>
 
             {followedAuthorsList.length === 0 ? (
-              <p className="text-xs text-[#6E6E73] dark:text-[#8E8E93]">
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
                 Tocca il nome di qualsiasi giornalista o contributore negli articoli per seguirlo.
               </p>
             ) : (
@@ -278,22 +278,22 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 {followedAuthorsList.map((author) => (
                   <div
                     key={author.id}
-                    className="inline-flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/5 dark:border-white/10 text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]"
+                    className="inline-flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]"
                   >
-                    <span className="w-6 h-6 rounded-full bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#000000] text-[10px] font-bold flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center">
                       {getInitials(author.name)}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       {author.name}
                       {author.verified && (
-                        <BadgeCheck className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                        <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
                       )}
                     </span>
                     <button
                       type="button"
                       onClick={() => onToggleFollowAuthor(author.id)}
                       aria-label={`Smetti di seguire ${author.name}`}
-                      className="w-5 h-5 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#6E6E73] hover:text-[#FF3B30] cursor-pointer"
+                      className="w-5 h-5 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -309,7 +309,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-6 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] text-white text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+            className="min-h-[44px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
           >
             Salva e aggiorna «Per Te»
           </button>
