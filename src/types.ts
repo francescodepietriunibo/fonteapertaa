@@ -48,13 +48,6 @@ export interface CoAuthorInfo {
   avatarGradient?: string;
 }
 
-export interface BookmarkDossier {
-  id: string;
-  name: string;
-  articleIds: string[];
-  createdAt: number;
-}
-
 export interface ReadHistoryEntry {
   articleId: string;
   readAt: number;

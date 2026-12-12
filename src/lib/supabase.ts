@@ -2,7 +2,6 @@ import { createClient, SupabaseClient, User as SupabaseAuthUser } from '@supabas
 import {
   Article,
   ArticleSection,
-  BookmarkDossier,
   CivicPoll,
   CoAuthorInfo,
   FactRow,
@@ -1115,14 +1114,12 @@ interface BookmarkRow {
   id?: string;
   user_id?: string;
   article_id?: string;
-  dossier_name?: string | null;
-  dossier?: string | null;
   created_at?: string | null;
 }
 
 export async function fetchUserBookmarksFromSupabase(
   userId: string
-): Promise<{ savedIds: string[]; dossiers: BookmarkDossier[] } | null> {
+): Promise<string[] | null> {
   if (!supabase) return null;
 
   try {
@@ -1133,44 +1130,19 @@ export async function fetchUserBookmarksFromSupabase(
 
     const { data, error } = await supabase
       .from('bookmarks')
-      .select('*')
+      .select('article_id, created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
     if (error || !Array.isArray(data)) return null;
 
     const savedSet = new Set<string>();
-    const dossierMap = new Map<string, BookmarkDossier>();
-
     (data as BookmarkRow[]).forEach((row) => {
       const articleId = row.article_id ? String(row.article_id) : '';
-      if (!articleId) return;
-      savedSet.add(articleId);
-
-      const dossierName = (row.dossier_name ?? row.dossier ?? '').trim();
-      if (dossierName) {
-        const key = dossierName.toLowerCase();
-        const existing = dossierMap.get(key);
-        const createdAt = row.created_at ? Date.parse(row.created_at) : Date.now();
-        if (existing) {
-          if (!existing.articleIds.includes(articleId)) {
-            existing.articleIds.push(articleId);
-          }
-        } else {
-          dossierMap.set(key, {
-            id: `dossier-${key.replace(/[^a-z0-9]+/g, '-')}`,
-            name: dossierName,
-            articleIds: [articleId],
-            createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
-          });
-        }
-      }
+      if (articleId) savedSet.add(articleId);
     });
 
-    return {
-      savedIds: Array.from(savedSet),
-      dossiers: Array.from(dossierMap.values()),
-    };
+    return Array.from(savedSet);
   } catch {
     return null;
   }
@@ -1178,8 +1150,7 @@ export async function fetchUserBookmarksFromSupabase(
 
 export async function saveBookmarkInSupabase(
   userId: string,
-  articleId: string,
-  dossierName?: string | null
+  articleId: string
 ): Promise<boolean> {
   if (!supabase) return false;
 
@@ -1189,40 +1160,21 @@ export async function saveBookmarkInSupabase(
     } = await supabase.auth.getUser();
     if (!user || user.id !== userId) return false;
 
-    const cleanDossier = dossierName?.trim() || null;
-
-    let existingQuery = supabase
+    const existing = await supabase
       .from('bookmarks')
       .select('id')
       .eq('user_id', user.id)
-      .eq('article_id', articleId);
+      .eq('article_id', articleId)
+      .limit(1);
 
-    if (cleanDossier) {
-      existingQuery = existingQuery.eq('dossier_name', cleanDossier);
-    }
-
-    const existing = await existingQuery.limit(1);
     if (!existing.error && existing.data && existing.data.length > 0) {
       return true;
     }
 
-    const payload: Record<string, unknown> = {
+    const { error } = await supabase.from('bookmarks').insert({
       user_id: user.id,
       article_id: articleId,
-    };
-    if (cleanDossier) {
-      payload.dossier_name = cleanDossier;
-    }
-
-    let { error } = await supabase.from('bookmarks').insert(payload);
-
-    if (error && (error.code === 'PGRST204' || error.code === '42703') && cleanDossier) {
-      const retry = await supabase.from('bookmarks').insert({
-        user_id: user.id,
-        article_id: articleId,
-      });
-      error = retry.error;
-    }
+    });
 
     return !error;
   } catch {
@@ -1232,39 +1184,9 @@ export async function saveBookmarkInSupabase(
 
 export async function removeBookmarkInSupabase(
   userId: string,
-  articleId: string,
-  dossierName?: string | null
+  articleId: string
 ): Promise<boolean> {
   if (!supabase) return false;
-
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user || user.id !== userId) return false;
-
-    let query = supabase
-      .from('bookmarks')
-      .delete()
-      .eq('user_id', user.id)
-      .eq('article_id', articleId);
-
-    if (dossierName?.trim()) {
-      query = query.eq('dossier_name', dossierName.trim());
-    }
-
-    const { error } = await query;
-    return !error;
-  } catch {
-    return false;
-  }
-}
-
-export async function deleteDossierInSupabase(
-  userId: string,
-  dossierName: string
-): Promise<boolean> {
-  if (!supabase || !dossierName.trim()) return false;
 
   try {
     const {
@@ -1276,7 +1198,7 @@ export async function deleteDossierInSupabase(
       .from('bookmarks')
       .delete()
       .eq('user_id', user.id)
-      .eq('dossier_name', dossierName.trim());
+      .eq('article_id', articleId);
 
     return !error;
   } catch {

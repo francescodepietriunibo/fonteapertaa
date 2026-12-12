@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Folder, Loader2, Search, X } from 'lucide-react';
+import { Check, Loader2, Search } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
@@ -27,11 +27,6 @@ import { DeleteArticleModal } from './components/DeleteArticleModal';
 import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
-interface SharedDossierPayload {
-  name: string;
-  articleIds: string[];
-}
-
 export default function App() {
   const {
     currentUser,
@@ -55,14 +50,9 @@ export default function App() {
     savedIds,
     sourceVotes,
     pollVotes,
-    dossiers,
-    readHistory,
     recordArticleRead,
     toggleUseful,
     toggleSaved,
-    createDossier,
-    deleteDossier,
-    toggleArticleInDossier,
     voteSourceVerification,
     voteCivicPoll,
     addLiveUpdate,
@@ -91,7 +81,6 @@ export default function App() {
   const [activeTag, setActiveTag] = useState<string>('TUTTI');
 
   const [searchOpen, setSearchOpen] = useState(false);
-  const [sharedDossier, setSharedDossier] = useState<SharedDossierPayload | null>(null);
 
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
@@ -130,7 +119,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentUser]);
 
-  // Support deep links like #articolo-<id> and #dossier-<name>|<id1,id2> once authenticated
+  // Support deep links like #articolo-<id> once authenticated
   useEffect(() => {
     if (!currentUser) return;
     const syncFromHash = () => {
@@ -139,17 +128,7 @@ export default function App() {
         const id = hash.replace('#articolo-', '');
         if (articles.some((a) => a.id === id)) {
           setSelectedArticleId(id);
-          setSharedDossier(null);
         }
-      } else if (hash.startsWith('#dossier-')) {
-        const raw = hash.replace('#dossier-', '');
-        const [encodedName, idsPart] = raw.split('|');
-        const name = decodeURIComponent(encodedName || 'Dossier condiviso');
-        const ids = (idsPart || '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-        setSharedDossier({ name, articleIds: ids });
       }
     };
     syncFromHash();
@@ -164,11 +143,6 @@ export default function App() {
       null,
     [articles, myArticles, selectedArticleId]
   );
-
-  const sharedDossierArticles = useMemo(() => {
-    if (!sharedDossier) return [];
-    return articles.filter((a) => sharedDossier.articleIds.includes(a.id));
-  }, [articles, sharedDossier]);
 
   // Reading Progress Bar + Adaptive iOS 26/27 Scroll-Minimizing Dock & Reader Header Auto-Hide
   useEffect(() => {
@@ -264,7 +238,6 @@ export default function App() {
     }
     setSelectedArticleId(articleId);
     setEditingArticle(null);
-    setSharedDossier(null);
     setChromeHidden(false);
     window.history.replaceState(null, '', `#articolo-${articleId}`);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -342,7 +315,6 @@ export default function App() {
     setPrefsModalOpen(false);
     setEditProfileOpen(false);
     setSelectedAuthorId(null);
-    setSharedDossier(null);
     await logout();
   };
 
@@ -386,8 +358,7 @@ export default function App() {
     prefsModalOpen ||
     editProfileOpen ||
     Boolean(articleToDelete) ||
-    Boolean(selectedAuthorId) ||
-    Boolean(sharedDossier);
+    Boolean(selectedAuthorId);
 
   return (
     <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
@@ -524,18 +495,12 @@ export default function App() {
               myArticles={myArticles}
               myArticlesLoading={myArticlesLoading}
               savedIds={savedIds}
-              dossiers={dossiers}
-              readHistory={readHistory}
-              sourceVotesCount={Object.keys(sourceVotes).length}
               currentUser={currentUser}
               preferences={preferences}
               onOpenArticle={openArticle}
               onOpenPreferences={() => setPrefsModalOpen(true)}
               onOpenEditProfile={() => setEditProfileOpen(true)}
               onToggleSaved={toggleSaved}
-              onCreateDossier={createDossier}
-              onDeleteDossier={deleteDossier}
-              onToggleArticleInDossier={toggleArticleInDossier}
               onSelectTagInFeed={handleSelectTagAndHome}
               onRequestEditArticle={handleStartEditArticle}
               onRequestDeleteArticle={setArticleToDelete}
@@ -678,86 +643,6 @@ export default function App() {
         onSelectTagInFeed={handleSelectTagAndHome}
         onClose={() => setSearchOpen(false)}
       />
-
-      {/* Shared Dossier Viewer Modal (when opened via #dossier-... link) */}
-      {sharedDossier && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="shared-dossier-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md ios-backdrop-enter"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setSharedDossier(null);
-              window.history.replaceState(null, '', window.location.pathname);
-            }
-          }}
-        >
-          <div className="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden pb-safe">
-            <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-              <span aria-hidden="true" className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25" />
-            </div>
-
-            <div className="px-5 pt-2 pb-4 border-b border-black/8 dark:border-white/10 flex items-start justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-2xl bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
-                  <Folder className="w-5 h-5" strokeWidth={2.25} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#4D7C0F] dark:text-[#A3E635]">
-                    Dossier condiviso
-                  </p>
-                  <h2
-                    id="shared-dossier-title"
-                    className="text-lg font-bold text-[#111111] dark:text-[#F5F5F5] truncate"
-                  >
-                    {sharedDossier.name}
-                  </h2>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSharedDossier(null);
-                  window.history.replaceState(null, '', window.location.pathname);
-                }}
-                aria-label="Chiudi dossier condiviso"
-                className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="overflow-y-auto p-5 space-y-2.5">
-              {sharedDossierArticles.length === 0 ? (
-                <p className="text-sm text-[#666666] dark:text-[#9A9A9A] text-center py-6">
-                  Nessun articolo disponibile in questo dossier condiviso.
-                </p>
-              ) : (
-                sharedDossierArticles.map((art) => (
-                  <button
-                    key={art.id}
-                    type="button"
-                    onClick={() => openArticle(art.id)}
-                    className="w-full text-left p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] line-clamp-2 leading-snug">
-                        {art.title}
-                      </p>
-                      <p className="text-xs text-[#666666] dark:text-[#9A9A9A] mt-0.5 truncate">
-                        {art.authorName} · {art.tags.map((t) => `#${t}`).join(' ')}
-                      </p>
-                    </div>
-                    <ArrowUpRight className="w-4 h-4 text-[#84CC16] dark:text-[#BEF264] shrink-0" />
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Native iOS Bottom Sheet: Public Author Profile */}
       <AuthorProfileModal

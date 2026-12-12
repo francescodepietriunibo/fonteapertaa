@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   deleteArticleFromSupabase,
-  deleteDossierInSupabase,
   fetchArticlesFromSupabase,
   fetchUserArticlesFromSupabase,
   fetchUserBookmarksFromSupabase,
@@ -14,7 +13,6 @@ import {
 } from '../lib/supabase';
 import {
   Article,
-  BookmarkDossier,
   NewArticleDraft,
   ReadHistoryEntry,
   SourceVote,
@@ -67,8 +65,6 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
   const [pollVotes, setPollVotes] = useState<Record<string, string>>(() =>
     readStorage<Record<string, string>>(POLL_VOTES_KEY, {})
   );
-
-  const [dossiers, setDossiers] = useState<BookmarkDossier[]>([]);
 
   const [readHistory, setReadHistory] = useState<ReadHistoryEntry[]>(() =>
     readStorage<ReadHistoryEntry[]>(READ_HISTORY_KEY, [])
@@ -124,19 +120,17 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     };
   }, [activeUserId]);
 
-  // Load user's saved bookmarks & dossiers exclusively from Supabase public.bookmarks
+  // Load user's saved bookmarks exclusively from Supabase public.bookmarks
   useEffect(() => {
     if (!isSupabaseConfigured || !activeUserId) {
       setSavedIds([]);
-      setDossiers([]);
       return;
     }
 
     let cancelled = false;
-    void fetchUserBookmarksFromSupabase(activeUserId).then((remote) => {
-      if (cancelled || !remote) return;
-      setSavedIds(remote.savedIds);
-      setDossiers(remote.dossiers);
+    void fetchUserBookmarksFromSupabase(activeUserId).then((remoteSavedIds) => {
+      if (cancelled || !remoteSavedIds) return;
+      setSavedIds(remoteSavedIds);
     });
 
     return () => {
@@ -213,12 +207,6 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       setSavedIds((prev) => {
         const exists = prev.includes(articleId);
         if (exists) {
-          setDossiers((curr) =>
-            curr.map((d) => ({
-              ...d,
-              articleIds: d.articleIds.filter((id) => id !== articleId),
-            }))
-          );
           void removeBookmarkInSupabase(activeUserId, articleId);
           return prev.filter((id) => id !== articleId);
         }
@@ -226,57 +214,6 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         void saveBookmarkInSupabase(activeUserId, articleId);
         return [articleId, ...prev];
       });
-    },
-    [activeUserId]
-  );
-
-  const createDossier = useCallback((name: string): BookmarkDossier | null => {
-    const clean = name.trim();
-    if (!clean) return null;
-    const created: BookmarkDossier = {
-      id: `dossier-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: clean,
-      articleIds: [],
-      createdAt: Date.now(),
-    };
-    setDossiers((prev) => [created, ...prev]);
-    return created;
-  }, []);
-
-  const deleteDossier = useCallback(
-    (dossierId: string) => {
-      setDossiers((prev) => {
-        const target = prev.find((d) => d.id === dossierId);
-        if (target && activeUserId) {
-          void deleteDossierInSupabase(activeUserId, target.name);
-        }
-        return prev.filter((d) => d.id !== dossierId);
-      });
-    },
-    [activeUserId]
-  );
-
-  const toggleArticleInDossier = useCallback(
-    (dossierId: string, articleId: string) => {
-      if (!activeUserId) return;
-      setSavedIds((prev) => (prev.includes(articleId) ? prev : [articleId, ...prev]));
-      setDossiers((prev) =>
-        prev.map((d) => {
-          if (d.id !== dossierId) return d;
-          const has = d.articleIds.includes(articleId);
-          if (has) {
-            void removeBookmarkInSupabase(activeUserId, articleId, d.name);
-          } else {
-            void saveBookmarkInSupabase(activeUserId, articleId, d.name);
-          }
-          return {
-            ...d,
-            articleIds: has
-              ? d.articleIds.filter((id) => id !== articleId)
-              : [articleId, ...d.articleIds],
-          };
-        })
-      );
     },
     [activeUserId]
   );
@@ -516,12 +453,6 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       setMyArticles((prev) => prev.filter((a) => a.id !== article.id));
       setSavedIds((prev) => prev.filter((id) => id !== article.id));
       setUpvotedIds((prev) => prev.filter((id) => id !== article.id));
-      setDossiers((prev) =>
-        prev.map((d) => ({
-          ...d,
-          articleIds: d.articleIds.filter((id) => id !== article.id),
-        }))
-      );
       setReadHistory((prev) => prev.filter((entry) => entry.articleId !== article.id));
     },
     []
@@ -536,14 +467,10 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     savedIds,
     sourceVotes,
     pollVotes,
-    dossiers,
     readHistory,
     recordArticleRead,
     toggleUseful,
     toggleSaved,
-    createDossier,
-    deleteDossier,
-    toggleArticleInDossier,
     voteSourceVerification,
     voteCivicPoll,
     addLiveUpdate,
