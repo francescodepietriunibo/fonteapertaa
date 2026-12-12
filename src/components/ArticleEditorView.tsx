@@ -28,6 +28,7 @@ import {
   searchMarketCatalog,
 } from '../services/marketDataService';
 import {
+  Article,
   ArticleFormat,
   ArticleSection,
   CoAuthorInfo,
@@ -46,7 +47,9 @@ import { UserAvatar } from './UserAvatar';
 interface ArticleEditorViewProps {
   currentUser: UserAccount;
   registeredUsers: UserAccount[];
+  editingArticle?: Article | null;
   onPublish: (draft: NewArticleDraft) => void | Promise<void>;
+  onSaveEdit?: (article: Article, draft: NewArticleDraft) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -90,61 +93,177 @@ const makeId = (prefix: string) =>
 export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   currentUser,
   registeredUsers,
+  editingArticle = null,
   onPublish,
+  onSaveEdit,
   onCancel,
 }) => {
-  const [format, setFormat] = useState<ArticleFormat>('deep-dive');
-  const [isLive, setIsLive] = useState(false);
-  const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
+  const isEditMode = Boolean(editingArticle);
 
-  const [coAuthor, setCoAuthor] = useState<CoAuthorInfo | null>(null);
+  const [format, setFormat] = useState<ArticleFormat>(editingArticle?.format ?? 'deep-dive');
+  const [isLive, setIsLive] = useState(Boolean(editingArticle?.isLive));
+  const [title, setTitle] = useState(editingArticle?.title ?? '');
+  const [summary, setSummary] = useState(editingArticle?.summary ?? '');
+
+  const [coAuthor, setCoAuthor] = useState<CoAuthorInfo | null>(editingArticle?.coAuthor ?? null);
   const [showCoAuthorPicker, setShowCoAuthorPicker] = useState(false);
   const [coAuthorQuery, setCoAuthorQuery] = useState('');
 
-  const [coverImage, setCoverImage] = useState('');
-  const [coverCaption, setCoverCaption] = useState('');
+  const [coverImage, setCoverImage] = useState(editingArticle?.coverImage ?? '');
+  const [coverCaption, setCoverCaption] = useState(editingArticle?.coverCaption ?? '');
   const [coverMeta, setCoverMeta] = useState<string | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
 
-  const [showFactsBuilder, setShowFactsBuilder] = useState(false);
-  const [facts, setFacts] = useState<FactRow[]>([
-    { id: makeId('fact'), key: 'Luogo', value: '' },
-    { id: makeId('fact'), key: 'Dato chiave', value: '' },
-  ]);
+  const [showFactsBuilder, setShowFactsBuilder] = useState(
+    Boolean(editingArticle?.facts && editingArticle.facts.length > 0)
+  );
+  const [facts, setFacts] = useState<FactRow[]>(
+    editingArticle?.facts && editingArticle.facts.length > 0
+      ? editingArticle.facts.map((f) => ({ ...f }))
+      : [
+          { id: makeId('fact'), key: 'Luogo', value: '' },
+          { id: makeId('fact'), key: 'Dato chiave', value: '' },
+        ]
+  );
 
-  const [showSourcesBuilder, setShowSourcesBuilder] = useState(false);
-  const [sources, setSources] = useState<PrimarySource[]>([
-    { id: makeId('src'), label: '', url: '' },
-  ]);
+  const [showSourcesBuilder, setShowSourcesBuilder] = useState(
+    Boolean(editingArticle?.sources && editingArticle.sources.length > 0)
+  );
+  const [sources, setSources] = useState<PrimarySource[]>(
+    editingArticle?.sources && editingArticle.sources.length > 0
+      ? editingArticle.sources.map((s) => ({ ...s }))
+      : [{ id: makeId('src'), label: '', url: '' }]
+  );
 
-  const [showPollBuilder, setShowPollBuilder] = useState(false);
-  const [pollQuestion, setPollQuestion] = useState('');
-  const [pollOptions, setPollOptions] = useState<{ id: string; label: string }[]>([
-    { id: makeId('opt'), label: '' },
-    { id: makeId('opt'), label: '' },
-  ]);
+  const [showPollBuilder, setShowPollBuilder] = useState(Boolean(editingArticle?.poll));
+  const [pollQuestion, setPollQuestion] = useState(editingArticle?.poll?.question ?? '');
+  const [pollOptions, setPollOptions] = useState<{ id: string; label: string }[]>(
+    editingArticle?.poll && editingArticle.poll.options.length >= 2
+      ? editingArticle.poll.options.map((o) => ({ id: o.id, label: o.label }))
+      : [
+          { id: makeId('opt'), label: '' },
+          { id: makeId('opt'), label: '' },
+        ]
+  );
 
-  const [showMarketPicker, setShowMarketPicker] = useState(false);
+  const [showMarketPicker, setShowMarketPicker] = useState(
+    Boolean(editingArticle?.marketTickers && editingArticle.marketTickers.length > 0)
+  );
   const [marketQuery, setMarketQuery] = useState('');
-  const [attachedTickers, setAttachedTickers] = useState<string[]>([]);
+  const [attachedTickers, setAttachedTickers] = useState<string[]>(
+    editingArticle?.marketTickers ? [...editingArticle.marketTickers] : []
+  );
 
-  const [sections, setSections] = useState<ArticleSection[]>([
-    {
-      id: makeId('sec'),
-      heading: '',
-      content: '',
-    },
-  ]);
+  const [sections, setSections] = useState<ArticleSection[]>(
+    editingArticle?.sections && editingArticle.sections.length > 0
+      ? editingArticle.sections.map((s) => ({ ...s }))
+      : [
+          {
+            id: makeId('sec'),
+            heading: '',
+            content: '',
+          },
+        ]
+  );
 
   const [sectionUploadingId, setSectionUploadingId] = useState<string | null>(null);
-  const [tags, setTags] = useState<string[]>(['Attualità']);
+  const [tags, setTags] = useState<string[]>(
+    editingArticle?.tags && editingArticle.tags.length > 0 ? [...editingArticle.tags] : ['Attualità']
+  );
   const [customTagInput, setCustomTagInput] = useState('');
-  const [localTags, setLocalTags] = useState<string[]>(['Italia']);
+  const [localTags, setLocalTags] = useState<string[]>(
+    editingArticle?.localTags && editingArticle.localTags.length > 0
+      ? [...editingArticle.localTags]
+      : ['Italia']
+  );
   const [customLocalInput, setCustomLocalInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+
+  // Sync form fields if editingArticle changes while editor stays mounted
+  useEffect(() => {
+    setFormError(null);
+    if (editingArticle) {
+      setFormat(editingArticle.format);
+      setIsLive(Boolean(editingArticle.isLive));
+      setTitle(editingArticle.title);
+      setSummary(editingArticle.summary);
+      setCoAuthor(editingArticle.coAuthor ?? null);
+      setCoverImage(editingArticle.coverImage ?? '');
+      setCoverCaption(editingArticle.coverCaption ?? '');
+      setCoverMeta(null);
+      setShowCoverUrlInput(false);
+      setShowFactsBuilder(Boolean(editingArticle.facts && editingArticle.facts.length > 0));
+      setFacts(
+        editingArticle.facts && editingArticle.facts.length > 0
+          ? editingArticle.facts.map((f) => ({ ...f }))
+          : [
+              { id: makeId('fact'), key: 'Luogo', value: '' },
+              { id: makeId('fact'), key: 'Dato chiave', value: '' },
+            ]
+      );
+      setShowSourcesBuilder(Boolean(editingArticle.sources && editingArticle.sources.length > 0));
+      setSources(
+        editingArticle.sources && editingArticle.sources.length > 0
+          ? editingArticle.sources.map((s) => ({ ...s }))
+          : [{ id: makeId('src'), label: '', url: '' }]
+      );
+      setShowPollBuilder(Boolean(editingArticle.poll));
+      setPollQuestion(editingArticle.poll?.question ?? '');
+      setPollOptions(
+        editingArticle.poll && editingArticle.poll.options.length >= 2
+          ? editingArticle.poll.options.map((o) => ({ id: o.id, label: o.label }))
+          : [
+              { id: makeId('opt'), label: '' },
+              { id: makeId('opt'), label: '' },
+            ]
+      );
+      setShowMarketPicker(
+        Boolean(editingArticle.marketTickers && editingArticle.marketTickers.length > 0)
+      );
+      setAttachedTickers(
+        editingArticle.marketTickers ? [...editingArticle.marketTickers] : []
+      );
+      setSections(
+        editingArticle.sections.length > 0
+          ? editingArticle.sections.map((s) => ({ ...s }))
+          : [{ id: makeId('sec'), heading: '', content: '' }]
+      );
+      setTags(editingArticle.tags.length > 0 ? [...editingArticle.tags] : ['Attualità']);
+      setLocalTags(
+        editingArticle.localTags.length > 0 ? [...editingArticle.localTags] : ['Italia']
+      );
+    } else {
+      setFormat('deep-dive');
+      setIsLive(false);
+      setTitle('');
+      setSummary('');
+      setCoAuthor(null);
+      setCoverImage('');
+      setCoverCaption('');
+      setCoverMeta(null);
+      setShowCoverUrlInput(false);
+      setShowFactsBuilder(false);
+      setFacts([
+        { id: makeId('fact'), key: 'Luogo', value: '' },
+        { id: makeId('fact'), key: 'Dato chiave', value: '' },
+      ]);
+      setShowSourcesBuilder(false);
+      setSources([{ id: makeId('src'), label: '', url: '' }]);
+      setShowPollBuilder(false);
+      setPollQuestion('');
+      setPollOptions([
+        { id: makeId('opt'), label: '' },
+        { id: makeId('opt'), label: '' },
+      ]);
+      setShowMarketPicker(false);
+      setAttachedTickers([]);
+      setSections([{ id: makeId('sec'), heading: '', content: '' }]);
+      setTags(['Attualità']);
+      setLocalTags(['Italia']);
+    }
+  }, [editingArticle?.id]);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const sourcesSectionRef = useRef<HTMLElement | null>(null);
@@ -486,28 +605,45 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           }
         : undefined;
 
+    const draftPayload: NewArticleDraft = {
+      format,
+      isLive: format === 'flash' ? isLive : false,
+      title: title.trim(),
+      summary: summary.trim(),
+      coverImage: coverImage.trim(),
+      coverCaption: coverCaption.trim() || title.trim(),
+      tags: tags.length > 0 ? tags : ['Attualità'],
+      localTags: localTags.length > 0 ? localTags : ['Italia'],
+      facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
+      sources: showSourcesBuilder
+        ? sources.filter((s) => s.label.trim() && s.url.trim())
+        : [],
+      sections: validSections,
+      coAuthor: coAuthor ?? undefined,
+      poll: pollPayload,
+      marketTickers: allSelectedTickers.length > 0 ? allSelectedTickers : undefined,
+    };
+
     setPublishing(true);
     try {
-      await onPublish({
-        format,
-        isLive: format === 'flash' ? isLive : false,
-        title: title.trim(),
-        summary: summary.trim(),
-        coverImage: coverImage.trim(),
-        coverCaption: coverCaption.trim() || title.trim(),
-        tags: tags.length > 0 ? tags : ['Attualità'],
-        localTags: localTags.length > 0 ? localTags : ['Italia'],
-        facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
-        sources: showSourcesBuilder
-          ? sources.filter((s) => s.label.trim() && s.url.trim())
-          : [],
-        sections: validSections,
-        coAuthor: coAuthor ?? undefined,
-        poll: pollPayload,
-        marketTickers: allSelectedTickers.length > 0 ? allSelectedTickers : undefined,
-      });
-    } catch {
-      setFormError('Impossibile completare la pubblicazione. Riprova tra poco.');
+      if (editingArticle && onSaveEdit) {
+        await onSaveEdit(editingArticle, draftPayload);
+      } else {
+        await onPublish(draftPayload);
+      }
+    } catch (err: unknown) {
+      const errObj = err as { message?: unknown; details?: unknown } | null;
+      const realMessage =
+        errObj && typeof errObj.message === 'string' && errObj.message.trim()
+          ? errObj.message.trim()
+          : err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : String(err || 'Errore sconosciuto durante la pubblicazione.');
+      const realDetails =
+        errObj && typeof errObj.details === 'string' && errObj.details.trim()
+          ? errObj.details.trim()
+          : '';
+      setFormError(realDetails ? `${realMessage} — ${realDetails}` : realMessage);
     } finally {
       setPublishing(false);
     }
@@ -583,10 +719,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               {publishing ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Pubblicazione...</span>
+                  <span>{isEditMode ? 'Salvataggio...' : 'Pubblicazione...'}</span>
                 </>
               ) : (
-                <span>{isLive ? 'Pubblica live' : 'Pubblica'}</span>
+                <span>
+                  {isEditMode ? 'Salva modifiche' : isLive ? 'Pubblica live' : 'Pubblica'}
+                </span>
               )}
             </button>
           </div>
@@ -1667,23 +1805,44 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
       <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-          L’articolo sarà pubblicato immediatamente in Prima Pagina a tuo nome.
+          {isEditMode
+            ? 'Le modifiche saranno salvate su Supabase e aggiornate subito in Prima Pagina.'
+            : 'L’articolo sarà pubblicato immediatamente in Prima Pagina a tuo nome.'}
         </p>
 
-        <button
-          type="submit"
-          disabled={publishing}
-          className="min-h-[50px] px-8 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-65 disabled:pointer-events-none transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-        >
-          {publishing ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Pubblicazione in corso...</span>
-            </>
-          ) : (
-            <span>{isLive ? 'Pubblica in diretta' : 'Pubblica articolo'}</span>
+        <div className="flex items-center justify-end gap-2.5">
+          {isEditMode && (
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={onCancel}
+              className="min-h-[50px] px-6 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/15 disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
+            >
+              Annulla
+            </button>
           )}
-        </button>
+
+          <button
+            type="submit"
+            disabled={publishing}
+            className="min-h-[50px] px-8 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-65 disabled:pointer-events-none transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            {publishing ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{isEditMode ? 'Salvataggio modifiche...' : 'Pubblicazione in corso...'}</span>
+              </>
+            ) : (
+              <span>
+                {isEditMode
+                  ? 'Salva modifiche'
+                  : isLive
+                  ? 'Pubblica in diretta'
+                  : 'Pubblica articolo'}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
     </form>
   );

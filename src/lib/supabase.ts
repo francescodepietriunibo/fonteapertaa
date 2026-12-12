@@ -425,13 +425,17 @@ interface ArticleRow {
   format?: string | null;
   is_live?: boolean | null;
   title?: string | null;
+  subtitle?: string | null;
   summary?: string | null;
   content?: string | null;
+  category?: string | null;
+  cover_url?: string | null;
   cover_image?: string | null;
   cover_image_url?: string | null;
   cover_caption?: string | null;
   tags?: string[] | null;
   local_tags?: string[] | null;
+  location_tags?: string[] | null;
   location_tag?: string | null;
   author_id?: string | null;
   author_name?: string | null;
@@ -441,10 +445,12 @@ interface ArticleRow {
   co_author?: CoAuthorInfo | null;
   created_at?: string | null;
   published_at?: string | number | null;
+  read_time?: number | string | null;
   read_minutes?: number | null;
   upvotes?: number | null;
   facts?: FactRow[] | null;
   sources?: PrimarySource[] | null;
+  verified_sources?: unknown;
   source_trust_count?: number | null;
   source_flag_count?: number | null;
   live_updates?: LiveUpdate[] | null;
@@ -452,6 +458,28 @@ interface ArticleRow {
   market_tickers?: string[] | null;
   sections?: ArticleSection[] | null;
   profiles?: ProfileRow | ProfileRow[] | null;
+}
+
+function formatSupabaseError(error: unknown, fallback = 'Errore sconosciuto di Supabase'): string {
+  if (!error) return fallback;
+  if (typeof error === 'object') {
+    const errObj = error as { message?: unknown; details?: unknown; hint?: unknown };
+    const message =
+      typeof errObj.message === 'string' && errObj.message.trim() ? errObj.message.trim() : '';
+    const details =
+      typeof errObj.details === 'string' && errObj.details.trim() ? errObj.details.trim() : '';
+    const hint =
+      typeof errObj.hint === 'string' && errObj.hint.trim() ? errObj.hint.trim() : '';
+
+    if (message) {
+      const extra = [details, hint].filter(Boolean).join(' · ');
+      return extra ? `${message} (${extra})` : message;
+    }
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  return String(error) || fallback;
 }
 
 function normalizeSections(raw: unknown, fallbackContent?: string | null): ArticleSection[] {
@@ -479,10 +507,38 @@ function normalizeSections(raw: unknown, fallbackContent?: string | null): Artic
   }
 
   if (fallbackContent && fallbackContent.trim()) {
+    const trimmed = fallbackContent.trim();
+    if (/^##\s+/m.test(trimmed)) {
+      const blocks = trimmed
+        .split(/(?=^##\s+)/m)
+        .map((block) => block.trim())
+        .filter(Boolean);
+      const parsed = blocks
+        .map((block, idx): ArticleSection | null => {
+          const headingMatch = /^##\s+(.+?)(?:\n+([\s\S]*))?$/.exec(block);
+          if (headingMatch) {
+            const heading = headingMatch[1].trim();
+            const body = (headingMatch[2] ?? '').trim();
+            if (!heading && !body) return null;
+            return {
+              id: `sec-${idx + 1}`,
+              heading: heading || undefined,
+              content: body,
+            };
+          }
+          return {
+            id: `sec-${idx + 1}`,
+            content: block,
+          };
+        })
+        .filter((s): s is ArticleSection => Boolean(s));
+      if (parsed.length > 0) return parsed;
+    }
+
     return [
       {
         id: 'sec-1',
-        content: fallbackContent.trim(),
+        content: trimmed,
       },
     ];
   }
@@ -494,6 +550,15 @@ function normalizeSources(raw: unknown): PrimarySource[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item, idx): PrimarySource | null => {
+      if (typeof item === 'string') {
+        const url = item.trim();
+        if (!isSafeHttpUrl(url)) return null;
+        return {
+          id: `src-${idx + 1}`,
+          label: url,
+          url,
+        };
+      }
       if (!item || typeof item !== 'object') return null;
       const obj = item as Record<string, unknown>;
       const label = typeof obj.label === 'string' ? obj.label.trim() : '';
@@ -506,6 +571,20 @@ function normalizeSources(raw: unknown): PrimarySource[] {
       };
     })
     .filter((s): s is PrimarySource => Boolean(s));
+}
+
+function parseReadMinutes(raw: number | string | null | undefined): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return Math.round(raw);
+  }
+  if (typeof raw === 'string') {
+    const match = /\d+/.exec(raw);
+    if (match) {
+      const parsed = Number.parseInt(match[0], 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return null;
 }
 
 export function mapArticleRowToArticle(row: ArticleRow): Article | null {
@@ -543,8 +622,13 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   const authorAvatarUrl = sanitizeImageUrl(joinedProfile?.avatar_url) || undefined;
 
   const sections = normalizeSections(row.sections, row.content);
-  const summary = (row.summary ?? sections[0]?.content.slice(0, 180) ?? title).trim();
-  const coverImage = sanitizeImageUrl(row.cover_image || row.cover_image_url);
+  const summary = (
+    row.subtitle ??
+    row.summary ??
+    sections[0]?.content.slice(0, 180) ??
+    title
+  ).trim();
+  const coverImage = sanitizeImageUrl(row.cover_url || row.cover_image || row.cover_image_url);
 
   const rawTime = row.published_at ?? row.created_at;
   const parsedTime =
@@ -556,24 +640,27 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   const publishedAt = Number.isFinite(parsedTime) ? parsedTime : Date.now();
 
   const combinedText = [summary, ...sections.map((s) => s.content)].join(' ');
+  const parsedReadMinutes =
+    parseReadMinutes(row.read_time) ?? parseReadMinutes(row.read_minutes);
   const readMinutes =
-    typeof row.read_minutes === 'number' && row.read_minutes > 0
-      ? row.read_minutes
-      : Math.max(1, estimateReadingMinutes(combinedText));
+    parsedReadMinutes ?? Math.max(1, estimateReadingMinutes(combinedText));
 
+  const rawTags = Array.isArray(row.tags)
+    ? row.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    : [];
+  const category = typeof row.category === 'string' ? row.category.trim() : '';
   const tags =
-    Array.isArray(row.tags) && row.tags.length > 0
-      ? row.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-      : ['Attualità'];
+    rawTags.length > 0 ? rawTags : category ? [category] : ['Attualità'];
 
   const mergedLocalTags = sanitizeLocationList([
     ...(row.location_tag ? [row.location_tag] : []),
+    ...(Array.isArray(row.location_tags) ? row.location_tags : []),
     ...(Array.isArray(row.local_tags) ? row.local_tags : []),
   ]);
   const localTags = mergedLocalTags.length > 0 ? mergedLocalTags : ['Italia'];
 
   const format = row.format === 'flash' || row.is_live ? 'flash' : 'deep-dive';
-  const sources = normalizeSources(row.sources);
+  const sources = normalizeSources(row.verified_sources ?? row.sources);
 
   return {
     id: String(row.id),
@@ -652,18 +739,48 @@ export async function fetchArticlesFromSupabase(): Promise<Article[]> {
   }
 }
 
+export async function fetchUserArticlesFromSupabase(userId: string): Promise<Article[]> {
+  if (!supabase || !userId) return [];
+
+  try {
+    let { data, error } = await supabase
+      .from('articles')
+      .select('*, profiles(*)')
+      .eq('author_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      const retry = await supabase
+        .from('articles')
+        .select('*')
+        .eq('author_id', userId)
+        .order('created_at', { ascending: false });
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !Array.isArray(data)) return [];
+
+    return data
+      .map((row) => mapArticleRowToArticle(row as ArticleRow))
+      .filter((a): a is Article => Boolean(a));
+  } catch {
+    return [];
+  }
+}
+
 export async function uploadArticleCover(
   userId: string,
   coverImage: string,
   slugBase: string
-): Promise<string> {
+): Promise<string | null> {
   const trimmed = coverImage.trim();
-  if (!trimmed) return '';
+  if (!trimmed) return null;
   if (isSafeHttpUrl(trimmed)) return trimmed;
-  if (!supabase) return sanitizeImageUrl(trimmed);
+  if (!supabase) return null;
 
   const parsed = parseAllowedImageDataUrl(trimmed);
-  if (!parsed) return '';
+  if (!parsed) return null;
 
   const safeSlug = (slugBase || 'cover').replace(/[^a-z0-9-]/gi, '').slice(0, 32) || 'cover';
   const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'author';
@@ -679,110 +796,318 @@ export async function uploadArticleCover(
       });
 
     if (error) {
-      return trimmed;
+      return null;
     }
 
     const { data } = supabase.storage.from(ARTICLE_COVERS_BUCKET).getPublicUrl(objectPath);
-    return isSafeHttpUrl(data?.publicUrl) ? data.publicUrl : trimmed;
+    return isSafeHttpUrl(data?.publicUrl) ? data.publicUrl : null;
   } catch {
-    return trimmed;
+    return null;
   }
 }
 
 export async function insertArticleToSupabase(
   article: Article,
   expectedUserId: string
-): Promise<Article | null> {
-  if (!supabase) return null;
-
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user || user.id !== expectedUserId) {
-      return null;
-    }
-
-    const uploadedCoverUrl = await uploadArticleCover(
-      user.id,
-      article.coverImage,
-      article.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .slice(0, 32)
+): Promise<Article> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase non configurato. Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.'
     );
+  }
 
-    const safeSources = (article.sources ?? []).filter((s) => isSafeHttpUrl(s.url));
-    const cleanedLocalTags = sanitizeLocationList(article.localTags);
-    const primaryLocationTag =
-      cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
-      cleanedLocalTags[0] ??
-      'Italia';
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
-    const fullPayload = {
-      title: article.title,
-      summary: article.summary,
-      format: article.format,
-      is_live: Boolean(article.isLive),
-      cover_image: uploadedCoverUrl,
-      cover_caption: article.coverCaption,
-      tags: article.tags,
-      local_tags: cleanedLocalTags.length > 0 ? cleanedLocalTags : ['Italia'],
-      location_tag: primaryLocationTag,
-      author_id: user.id,
-      read_minutes: article.readMinutes ?? 3,
-      upvotes: article.upvotes,
-      facts: article.facts ?? [],
-      sources: safeSources,
-      source_trust_count: article.sourceTrustCount,
-      source_flag_count: article.sourceFlagCount,
-      live_updates: article.liveUpdates ?? null,
-      poll: article.poll ?? null,
-      market_tickers: article.marketTickers ?? null,
-      sections: article.sections,
-    };
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+  if (!user || user.id !== expectedUserId) {
+    throw new Error('Sessione utente non valida o scaduta. Effettua nuovamente l’accesso.');
+  }
 
-    let { data, error } = await supabase
-      .from('articles')
-      .insert(fullPayload)
-      .select('*, profiles(*)')
+  // Ensure author profile row exists in public.profiles before inserting article
+  const { error: profileUpsertError } = await supabase
+    .from('profiles')
+    .upsert({ id: user.id }, { onConflict: 'id' });
+
+  if (profileUpsertError) {
+    const { data: existingProfile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
       .maybeSingle();
 
-    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
-      const compactPayload = {
-        title: article.title,
-        summary: article.summary,
-        cover_image: uploadedCoverUrl,
-        tags: article.tags,
-        location_tag: primaryLocationTag,
-        sections: article.sections,
-        author_id: user.id,
-      };
-      const retry = await supabase
-        .from('articles')
-        .insert(compactPayload)
-        .select('*, profiles(*)')
-        .maybeSingle();
-      data = retry.data;
-      error = retry.error;
+    if (!existingProfile) {
+      throw new Error(formatSupabaseError(profileUpsertError));
     }
+  }
 
-    if (error || !data) {
-      return uploadedCoverUrl !== article.coverImage
-        ? { ...article, coverImage: uploadedCoverUrl }
-        : null;
-    }
+  // Upload cover image if present; proceed with cover_url: null if absent or upload fails
+  const uploadedCoverUrl = article.coverImage.trim()
+    ? await uploadArticleCover(
+        user.id,
+        article.coverImage,
+        article.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .slice(0, 32)
+      )
+    : null;
 
-    const mapped = mapArticleRowToArticle(data as ArticleRow);
-    return mapped
-      ? {
-          ...article,
-          ...mapped,
-          coverImage: mapped.coverImage || uploadedCoverUrl,
-        }
-      : { ...article, coverImage: uploadedCoverUrl };
+  const safeSources = (article.sources ?? []).filter((s) => isSafeHttpUrl(s.url));
+  const cleanedTags = article.tags.map((t) => t.trim()).filter(Boolean);
+  const cleanedLocalTags = sanitizeLocationList(article.localTags);
+  const primaryLocationTag =
+    cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
+    cleanedLocalTags[0] ??
+    null;
+
+  const serializedContent = article.sections
+    .map((sec) => {
+      const parts: string[] = [];
+      if (sec.heading?.trim()) parts.push(`## ${sec.heading.trim()}`);
+      if (sec.content.trim()) parts.push(sec.content.trim());
+      return parts.join('\n\n');
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  const insertPayload: Record<string, unknown> = {
+    author_id: user.id,
+    title: article.title.trim(),
+    cover_url: uploadedCoverUrl,
+  };
+
+  if (article.summary.trim()) {
+    insertPayload.subtitle = article.summary.trim();
+  }
+  if (serializedContent) {
+    insertPayload.content = serializedContent;
+  }
+  if (cleanedTags.length > 0) {
+    insertPayload.category = cleanedTags[0];
+    insertPayload.tags = cleanedTags;
+  }
+  if (primaryLocationTag) {
+    insertPayload.location_tag = primaryLocationTag;
+  }
+  if (cleanedLocalTags.length > 0) {
+    insertPayload.location_tags = cleanedLocalTags;
+  }
+  if (typeof article.readMinutes === 'number' && article.readMinutes > 0) {
+    insertPayload.read_time = article.readMinutes;
+  }
+  if (safeSources.length > 0) {
+    insertPayload.verified_sources = safeSources;
+  }
+
+  const { data, error } = await supabase
+    .from('articles')
+    .insert(insertPayload)
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(formatSupabaseError(error));
+  }
+
+  if (!data) {
+    throw new Error('Inserimento completato senza dati restituiti dal database.');
+  }
+
+  const mapped = mapArticleRowToArticle(data as ArticleRow);
+  return mapped
+    ? {
+        ...article,
+        ...mapped,
+        authorName: article.authorName,
+        authorHandle: article.authorHandle,
+        authorRole: article.authorRole,
+        authorVerified: article.authorVerified,
+        authorAvatarUrl: article.authorAvatarUrl,
+        coverImage: mapped.coverImage || uploadedCoverUrl || '',
+      }
+    : { ...article, coverImage: uploadedCoverUrl || '' };
+}
+
+export async function updateArticleInSupabase(
+  articleId: string,
+  article: Article,
+  expectedUserId: string
+): Promise<Article> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase non configurato. Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+  if (!user || user.id !== expectedUserId || user.id !== article.authorId) {
+    throw new Error('Puoi modificare esclusivamente gli articoli pubblicati con il tuo account.');
+  }
+
+  const rawCover = article.coverImage.trim();
+  const resolvedCoverUrl = rawCover
+    ? await uploadArticleCover(
+        user.id,
+        rawCover,
+        article.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .slice(0, 32)
+      )
+    : null;
+
+  const cleanedTags = article.tags.map((t) => t.trim()).filter(Boolean);
+  const cleanedLocalTags = sanitizeLocationList(article.localTags);
+  const primaryLocationTag =
+    cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
+    cleanedLocalTags[0] ??
+    'Italia';
+
+  const serializedContent = article.sections
+    .map((sec) => {
+      const parts: string[] = [];
+      if (sec.heading?.trim()) parts.push(`## ${sec.heading.trim()}`);
+      if (sec.content.trim()) parts.push(sec.content.trim());
+      return parts.join('\n\n');
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  const basePayload: Record<string, unknown> = {
+    title: article.title.trim(),
+    subtitle: article.summary.trim() || null,
+    content: serializedContent,
+    category: cleanedTags[0] || 'Attualità',
+    tags: cleanedTags.length > 0 ? cleanedTags : ['Attualità'],
+    location_tag: primaryLocationTag,
+    location_tags: cleanedLocalTags.length > 0 ? cleanedLocalTags : ['Italia'],
+    cover_url: resolvedCoverUrl,
+  };
+
+  let { data, error } = await supabase
+    .from('articles')
+    .update({
+      ...basePayload,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', articleId)
+    .eq('author_id', user.id)
+    .select('*')
+    .maybeSingle();
+
+  // Graceful retry if the table schema does not include an updated_at column
+  if (
+    error &&
+    (error.code === 'PGRST204' || error.code === '42703') &&
+    `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes('updated_at')
+  ) {
+    const retry = await supabase
+      .from('articles')
+      .update(basePayload)
+      .eq('id', articleId)
+      .eq('author_id', user.id)
+      .select('*')
+      .maybeSingle();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    throw new Error(formatSupabaseError(error));
+  }
+
+  if (!data) {
+    throw new Error('Aggiornamento non riuscito: articolo non trovato o permessi insufficienti.');
+  }
+
+  const mapped = mapArticleRowToArticle(data as ArticleRow);
+  return mapped
+    ? {
+        ...article,
+        ...mapped,
+        authorName: article.authorName,
+        authorHandle: article.authorHandle,
+        authorRole: article.authorRole,
+        authorVerified: article.authorVerified,
+        authorAvatarUrl: article.authorAvatarUrl,
+        coverImage: resolvedCoverUrl ?? '',
+      }
+    : { ...article, coverImage: resolvedCoverUrl ?? '' };
+}
+
+function extractArticleCoverStoragePath(coverUrl: string | null | undefined): string | null {
+  if (!coverUrl) return null;
+  const trimmed = coverUrl.trim();
+  if (!isSafeHttpUrl(trimmed)) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    const marker = `/storage/v1/object/public/${ARTICLE_COVERS_BUCKET}/`;
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    const rawPath = decodeURIComponent(parsed.pathname.slice(idx + marker.length)).replace(
+      /^\/+/,
+      ''
+    );
+    if (!rawPath || rawPath.includes('..')) return null;
+    return rawPath;
   } catch {
     return null;
+  }
+}
+
+export async function deleteArticleFromSupabase(
+  article: Pick<Article, 'id' | 'authorId' | 'coverImage'>,
+  expectedUserId: string
+): Promise<void> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase non configurato. Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+  if (!user || user.id !== expectedUserId || user.id !== article.authorId) {
+    throw new Error('Puoi eliminare esclusivamente gli articoli pubblicati con il tuo account.');
+  }
+
+  const { error } = await supabase
+    .from('articles')
+    .delete()
+    .eq('id', article.id)
+    .eq('author_id', user.id);
+
+  if (error) {
+    throw new Error(formatSupabaseError(error));
+  }
+
+  // Best-effort removal of cover image from article-covers Storage bucket
+  const storagePath = extractArticleCoverStoragePath(article.coverImage);
+  if (storagePath) {
+    try {
+      await supabase.storage.from(ARTICLE_COVERS_BUCKET).remove([storagePath]);
+    } catch {
+      // Ignore storage cleanup errors after successful article deletion
+    }
   }
 }
 

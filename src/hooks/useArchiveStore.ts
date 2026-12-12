@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  deleteArticleFromSupabase,
   deleteDossierInSupabase,
   fetchArticlesFromSupabase,
+  fetchUserArticlesFromSupabase,
   fetchUserBookmarksFromSupabase,
   insertArticleToSupabase,
   isSafeHttpUrl,
   isSupabaseConfigured,
   removeBookmarkInSupabase,
   saveBookmarkInSupabase,
+  updateArticleInSupabase,
 } from '../lib/supabase';
 import {
   Article,
@@ -44,6 +47,10 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
   const [articles, setArticles] = useState<Article[]>([]);
   const [articlesLoading, setArticlesLoading] = useState<boolean>(
+    () => isSupabaseConfigured && Boolean(activeUserId)
+  );
+  const [myArticles, setMyArticles] = useState<Article[]>([]);
+  const [myArticlesLoading, setMyArticlesLoading] = useState<boolean>(
     () => isSupabaseConfigured && Boolean(activeUserId)
   );
 
@@ -85,6 +92,31 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       })
       .finally(() => {
         if (!cancelled) setArticlesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUserId]);
+
+  // Load authenticated user's own articles (author_id === user.id) ordered newest first
+  useEffect(() => {
+    if (!isSupabaseConfigured || !activeUserId) {
+      setMyArticles([]);
+      setMyArticlesLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setMyArticlesLoading(true);
+
+    void fetchUserArticlesFromSupabase(activeUserId)
+      .then((remoteMyArticles) => {
+        if (cancelled) return;
+        setMyArticles(remoteMyArticles);
+      })
+      .finally(() => {
+        if (!cancelled) setMyArticlesLoading(false);
       });
 
     return () => {
@@ -416,15 +448,81 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       };
 
       const persisted = await insertArticleToSupabase(draftArticle, author.id);
-      if (!persisted) {
-        throw new Error(
-          'Impossibile salvare l’articolo su Supabase. Verifica la connessione o i permessi del database.'
-        );
-      }
 
       setArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
+      setMyArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
       setUpvotedIds((prev) => [persisted.id, ...prev]);
       return persisted;
+    },
+    []
+  );
+
+  const updateArticle = useCallback(
+    async (
+      existing: Article,
+      draft: NewArticleDraft,
+      author: UserAccount
+    ): Promise<Article> => {
+      if (author.id !== existing.authorId) {
+        throw new Error('Puoi modificare esclusivamente gli articoli pubblicati da te.');
+      }
+
+      const fullText = [draft.summary, ...draft.sections.map((s) => s.content)].join(' ');
+      const readMinutes = Math.max(1, estimateReadingMinutes(fullText));
+      const cleanSources = draft.sources.filter(
+        (s) => s.label.trim() && isSafeHttpUrl(s.url)
+      );
+      const hasLiveThread = Boolean(draft.isLive);
+
+      const updatedDraft: Article = {
+        ...existing,
+        format: hasLiveThread ? 'flash' : 'deep-dive',
+        isLive: hasLiveThread,
+        title: draft.title.trim(),
+        summary: draft.summary.trim(),
+        coverImage: draft.coverImage.trim(),
+        coverCaption: draft.coverCaption.trim() || draft.title.trim(),
+        tags: draft.tags.length > 0 ? draft.tags : ['Attualità'],
+        localTags: draft.localTags.length > 0 ? draft.localTags : ['Italia'],
+        readMinutes,
+        facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
+        sources: cleanSources,
+        sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
+      };
+
+      const persisted = await updateArticleInSupabase(existing.id, updatedDraft, author.id);
+
+      setArticles((prev) => prev.map((a) => (a.id === persisted.id ? persisted : a)));
+      setMyArticles((prev) => {
+        const exists = prev.some((a) => a.id === persisted.id);
+        return exists
+          ? prev.map((a) => (a.id === persisted.id ? persisted : a))
+          : [persisted, ...prev];
+      });
+      return persisted;
+    },
+    []
+  );
+
+  const deleteArticle = useCallback(
+    async (article: Article, author: UserAccount): Promise<void> => {
+      if (author.id !== article.authorId) {
+        throw new Error('Puoi eliminare esclusivamente gli articoli pubblicati da te.');
+      }
+
+      await deleteArticleFromSupabase(article, author.id);
+
+      setArticles((prev) => prev.filter((a) => a.id !== article.id));
+      setMyArticles((prev) => prev.filter((a) => a.id !== article.id));
+      setSavedIds((prev) => prev.filter((id) => id !== article.id));
+      setUpvotedIds((prev) => prev.filter((id) => id !== article.id));
+      setDossiers((prev) =>
+        prev.map((d) => ({
+          ...d,
+          articleIds: d.articleIds.filter((id) => id !== article.id),
+        }))
+      );
+      setReadHistory((prev) => prev.filter((entry) => entry.articleId !== article.id));
     },
     []
   );
@@ -432,6 +530,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
   return {
     articles,
     articlesLoading,
+    myArticles,
+    myArticlesLoading,
     upvotedIds,
     savedIds,
     sourceVotes,
@@ -448,5 +548,7 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     voteCivicPoll,
     addLiveUpdate,
     publishArticle,
+    updateArticle,
+    deleteArticle,
   };
 }

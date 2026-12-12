@@ -5,10 +5,13 @@ import {
   BadgeCheck,
   Bell,
   Bookmark,
+  Calendar,
   Check,
   Edit3,
+  FileText,
   Folder,
   FolderPlus,
+  Loader2,
   LogOut,
   MapPin,
   PenSquare,
@@ -24,6 +27,7 @@ import {
   ReaderPreferences,
   UserAccount,
 } from '../types';
+import { formatFullTimestamp } from '../utils/dateUtils';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 import { PWAInstallCard } from './PWAInstallButton';
@@ -31,6 +35,8 @@ import { WeeklyReadingCharts } from './WeeklyReadingCharts';
 
 interface SearchSavedViewProps {
   articles: Article[];
+  myArticles: Article[];
+  myArticlesLoading?: boolean;
   savedIds: string[];
   dossiers: BookmarkDossier[];
   readHistory: ReadHistoryEntry[];
@@ -45,6 +51,8 @@ interface SearchSavedViewProps {
   onDeleteDossier: (dossierId: string) => void;
   onToggleArticleInDossier: (dossierId: string, articleId: string) => void;
   onSelectTagInFeed: (tag: string) => void;
+  onRequestEditArticle?: (article: Article) => void;
+  onRequestDeleteArticle?: (article: Article) => void;
   onLogout: () => void;
   onRequestWrite: () => void;
   onGoHome: () => void;
@@ -93,6 +101,8 @@ const RingGauge: React.FC<{
 
 export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   articles,
+  myArticles,
+  myArticlesLoading = false,
   savedIds,
   dossiers,
   readHistory,
@@ -107,11 +117,12 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   onDeleteDossier,
   onToggleArticleInDossier,
   onSelectTagInFeed,
+  onRequestEditArticle,
+  onRequestDeleteArticle,
   onLogout,
   onRequestWrite,
   onGoHome,
 }) => {
-  const [profileSection, setProfileSection] = useState<'salvati' | 'pubblicati'>('salvati');
   const [selectedDossierId, setSelectedDossierId] = useState<string>('ALL');
   const [creatingDossier, setCreatingDossier] = useState(false);
   const [newDossierName, setNewDossierName] = useState('');
@@ -122,12 +133,19 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
     [articles, savedIds]
   );
 
+  // Author's own articles strictly matching author_id === user.id, sorted newest first
   const authoredArticles = useMemo(() => {
-    if (!currentUser) return [];
-    return articles.filter(
-      (a) => a.authorId === currentUser.id || a.coAuthor?.id === currentUser.id
-    );
-  }, [articles, currentUser]);
+    const map = new Map<string, Article>();
+    myArticles.forEach((a) => {
+      if (a.authorId === currentUser.id) map.set(a.id, a);
+    });
+    articles.forEach((a) => {
+      if (a.authorId === currentUser.id && !map.has(a.id)) {
+        map.set(a.id, a);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => b.publishedAt - a.publishedAt);
+  }, [myArticles, articles, currentUser.id]);
 
   const activeDossier = useMemo(
     () => dossiers.find((d) => d.id === selectedDossierId) ?? null,
@@ -208,9 +226,6 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
       // Ignore clipboard restriction
     }
   };
-
-  const displayedList =
-    profileSection === 'pubblicati' ? authoredArticles : filteredSavedArticles;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-28 space-y-6">
@@ -294,6 +309,173 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             </div>
           </div>
         </section>
+
+      {/* Dedicated "I miei articoli" Section (Loaded from Supabase where author_id === user.id) */}
+      <section
+        aria-labelledby="my-articles-heading"
+        className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-[10px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0 shadow-sm">
+              <FileText className="w-4 h-4" strokeWidth={2.25} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2
+                  id="my-articles-heading"
+                  className="text-base sm:text-lg font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5]"
+                >
+                  I miei articoli
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#BEF264] text-[#111111] text-xs font-bold tabular-nums-clean">
+                  {authoredArticles.length}
+                </span>
+              </div>
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                Gestisci, aggiorna o elimina gli articoli pubblicati con il tuo account
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onRequestWrite}
+            className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <PenSquare className="w-3.5 h-3.5" strokeWidth={2.25} />
+            <span>Nuovo articolo</span>
+          </button>
+        </div>
+
+        {myArticlesLoading && authoredArticles.length === 0 ? (
+          <div className="py-8 flex items-center justify-center gap-2 text-sm text-[#666666] dark:text-[#9A9A9A]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#84CC16] dark:text-[#BEF264]" />
+            <span>Caricamento dei tuoi articoli...</span>
+          </div>
+        ) : authoredArticles.length === 0 ? (
+          <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/6 dark:border-white/8 p-7 text-center space-y-3">
+            <h3 className="text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
+              Non hai ancora pubblicato articoli
+            </h3>
+            <p className="text-xs sm:text-sm text-[#666666] dark:text-[#9A9A9A] max-w-md mx-auto">
+              Pubblica il tuo primo articolo con titolo, territorio e fonti verificate: comparirà
+              subito in Prima Pagina e potrai modificarlo qui in qualsiasi momento.
+            </p>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onRequestWrite}
+                className="min-h-[44px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
+              >
+                <PenSquare className="w-4 h-4" strokeWidth={2.25} />
+                <span>Scrivi il primo articolo</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {authoredArticles.map((article) => {
+              const primaryCategory = article.tags[0] ?? 'Attualità';
+              const primaryLocation =
+                article.localTags.find((loc) => loc.toLowerCase() !== 'italia') ??
+                article.localTags[0] ??
+                'Italia';
+
+              return (
+                <article
+                  key={`my-${article.id}`}
+                  className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-4 flex flex-col justify-between gap-3.5"
+                >
+                  <div className="flex items-start gap-3.5">
+                    {article.coverImage && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenArticle(article.id)}
+                        className="w-16 h-16 rounded-xl overflow-hidden shrink-0 cursor-pointer block"
+                      >
+                        <SwissImage
+                          src={article.coverImage}
+                          alt={article.title}
+                          aspectClassName="aspect-square"
+                          className="rounded-xl"
+                        />
+                      </button>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenArticle(article.id)}
+                        className="text-left group cursor-pointer block w-full"
+                      >
+                        <h3 className="text-sm sm:text-base font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-2 leading-snug line-clamp-2">
+                          {article.title}
+                        </h3>
+                      </button>
+
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3 h-3 opacity-75" />
+                          <span>{formatFullTimestamp(article.publishedAt)}</span>
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <span className="px-2 py-0.5 rounded-full bg-[#BEF264]/35 dark:bg-[#BEF264]/16 text-[11px] font-semibold text-[#111111] dark:text-[#BEF264]">
+                          #{primaryCategory}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-[11px] font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-0.5">
+                          <MapPin className="w-2.5 h-2.5 opacity-75" />
+                          <span>#{primaryLocation}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Distinct Author Actions: Modifica & Elimina */}
+                  <div className="pt-3 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {currentUser.id === article.authorId && onRequestEditArticle && (
+                        <button
+                          type="button"
+                          onClick={() => onRequestEditArticle(article)}
+                          aria-label={`Modifica ${article.title}`}
+                          className="min-h-[36px] px-3 rounded-xl bg-[#BEF264] text-[#111111] text-xs font-semibold hover:opacity-95 active:scale-[0.97] transition-all inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" strokeWidth={2.25} />
+                          <span>Modifica</span>
+                        </button>
+                      )}
+
+                      {currentUser.id === article.authorId && onRequestDeleteArticle && (
+                        <button
+                          type="button"
+                          onClick={() => onRequestDeleteArticle(article)}
+                          aria-label={`Elimina ${article.title}`}
+                          className="min-h-[36px] px-3 rounded-xl bg-black/[0.05] dark:bg-white/[0.07] border border-black/10 dark:border-white/12 text-[#666666] dark:text-[#CCCCCC] hover:text-[#EF4444] dark:hover:text-[#F87171] hover:border-[#EF4444]/40 hover:bg-[#EF4444]/10 active:scale-[0.97] transition-all inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-[#EF4444]/85" strokeWidth={2.1} />
+                          <span>Elimina</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenArticle(article.id)}
+                      className="text-xs font-semibold text-[#111111] dark:text-[#BEF264] inline-flex items-center gap-1 hover:underline decoration-[#84CC16] cursor-pointer shrink-0"
+                    >
+                      <span>Leggi</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.25} />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Apple-Fitness-Style Weekly Reading Summary Card */}
       <section className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4">
@@ -455,57 +637,23 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </button>
       </section>
 
-      {/* Segmented Switch: Salvati & Dossier vs I Miei Articoli (Sliding Liquid Glass Capsule) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Sezioni del profilo"
-          className="relative inline-grid grid-cols-2 p-1 rounded-full liquid-glass-control self-start"
-        >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#111111] dark:bg-[#F5F5F5] shadow-[0_2px_10px_rgba(0,0,0,0.16)] transition-transform duration-300 ios-spring-capsule"
-            style={{
-              transform:
-                profileSection === 'pubblicati'
-                  ? 'translate3d(100%, 0, 0)'
-                  : 'translate3d(0, 0, 0)',
-            }}
-          />
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={profileSection === 'salvati'}
-            onClick={() => setProfileSection('salvati')}
-            className={`relative z-10 min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.97] transition-colors duration-200 cursor-pointer tabular-nums-clean whitespace-nowrap ${
-              profileSection === 'salvati'
-                ? 'text-white dark:text-[#111111]'
-                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-            }`}
-          >
-            Salvati &amp; Dossier ({savedArticles.length})
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={profileSection === 'pubblicati'}
-            onClick={() => setProfileSection('pubblicati')}
-            className={`relative z-10 min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold active:scale-[0.97] transition-colors duration-200 cursor-pointer tabular-nums-clean whitespace-nowrap ${
-              profileSection === 'pubblicati'
-                ? 'text-white dark:text-[#111111]'
-                : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-            }`}
-          >
-            I miei articoli ({authoredArticles.length})
-          </button>
+      {/* Saved Bookmarks & Dossiers Section Header */}
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-2.5">
+          <span className="w-8 h-8 rounded-[10px] bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#BEF264] flex items-center justify-center shrink-0">
+            <Bookmark className="w-4 h-4" strokeWidth={2.25} />
+          </span>
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2">
+            <span>Salvati &amp; Dossier</span>
+            <span className="text-xs font-semibold text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+              ({savedArticles.length})
+            </span>
+          </h2>
         </div>
       </div>
 
-      {/* Bookmark Collections ("Dossier Personali") Strip when viewing Salvati */}
-      {profileSection === 'salvati' && (
-        <div className="space-y-3">
+      {/* Bookmark Collections ("Dossier Personali") Strip */}
+      <div className="space-y-3">
           <div className="flex items-center flex-nowrap gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
             <button
               type="button"
@@ -641,36 +789,23 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               </div>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
-      {/* Article Cards Grid for Selected Profile Section */}
-      {displayedList.length === 0 ? (
+      {/* Saved Articles Grid */}
+      {filteredSavedArticles.length === 0 ? (
         <div className="rounded-3xl liquid-glass p-10 text-center space-y-3">
-          <h2 className="text-lg font-bold text-[#111111] dark:text-[#F5F5F5]">
-            {profileSection === 'pubblicati'
-              ? 'Non hai ancora pubblicato articoli'
-              : activeDossier
+          <h3 className="text-lg font-bold text-[#111111] dark:text-[#F5F5F5]">
+            {activeDossier
               ? `Il dossier «${activeDossier.name}» è vuoto`
               : 'Nessun articolo salvato'}
-          </h2>
+          </h3>
           <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-sm mx-auto">
-            {profileSection === 'pubblicati'
-              ? 'Scrivi un articolo con sezioni, foto e fonti primarie: apparirà subito in Prima Pagina.'
-              : activeDossier
+            {activeDossier
               ? 'Torna a «Tutti i salvati» e tocca il chip di questo dossier su qualsiasi articolo per aggiungerlo qui.'
               : 'Tocca il segnalibro su qualsiasi articolo per conservarlo qui e organizzarlo nei tuoi dossier.'}
           </p>
           <div className="pt-2">
-            {profileSection === 'pubblicati' ? (
-              <button
-                type="button"
-                onClick={onRequestWrite}
-                className="min-h-[44px] px-5 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold active:scale-[0.98] cursor-pointer"
-              >
-                Scrivi il primo articolo
-              </button>
-            ) : activeDossier ? (
+            {activeDossier ? (
               <button
                 type="button"
                 onClick={() => setSelectedDossierId('ALL')}
@@ -691,7 +826,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {displayedList.map((article) => (
+          {filteredSavedArticles.map((article) => (
             <article
               key={article.id}
               className="rounded-2xl liquid-glass p-4 flex flex-col justify-between gap-3.5 transition-transform duration-150"
@@ -722,25 +857,15 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                       </h3>
                     </button>
 
-                    {profileSection === 'salvati' && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleSaved(article.id)}
-                        aria-label={`Rimuovi ${article.title} dai salvati`}
-                        className="w-[34px] h-[34px] rounded-[10px] bg-[#BEF264] text-[#111111] flex items-center justify-center hover:opacity-85 active:scale-[0.95] transition-all cursor-pointer shrink-0 shadow-sm"
-                      >
-                        <Bookmark className="w-4 h-4" strokeWidth={2.25} fill="currentColor" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => onToggleSaved(article.id)}
+                      aria-label={`Rimuovi ${article.title} dai salvati`}
+                      className="w-[34px] h-[34px] rounded-[10px] bg-[#BEF264] text-[#111111] flex items-center justify-center hover:opacity-85 active:scale-[0.95] transition-all cursor-pointer shrink-0 shadow-sm"
+                    >
+                      <Bookmark className="w-4 h-4" strokeWidth={2.25} fill="currentColor" />
+                    </button>
                   </div>
-
-                  {profileSection === 'pubblicati' &&
-                    currentUser &&
-                    article.coAuthor?.id === currentUser.id && (
-                      <span className="inline-flex px-2 py-0.5 rounded-md bg-[#BEF264]/45 dark:bg-[#BEF264]/18 text-[10px] font-semibold text-[#111111] dark:text-[#BEF264]">
-                        Co-autore con {article.authorName}
-                      </span>
-                    )}
 
                   <p className="text-xs text-[#666666] dark:text-[#9A9A9A] line-clamp-2">
                     {article.summary}
@@ -749,7 +874,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               </div>
 
               {/* Quick-Assign Dossier Chips inside Salvati */}
-              {profileSection === 'salvati' && dossiers.length > 0 && (
+              {dossiers.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {dossiers.map((dossier) => {
                     const inDossier = dossier.articleIds.includes(article.id);

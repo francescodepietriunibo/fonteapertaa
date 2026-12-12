@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Edit3,
   ExternalLink,
   FileText,
   Heart,
@@ -15,6 +16,7 @@ import {
   Plus,
   Radio,
   Share2,
+  Trash2,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -50,6 +52,8 @@ interface ArticleReaderViewProps {
   onVoteSource: (articleId: string, vote: SourceVote) => void;
   onVotePoll: (articleId: string, optionId: string) => void;
   onAddLiveUpdate: (articleId: string, headline: string, text: string) => void;
+  onRequestEdit?: (article: Article) => void;
+  onRequestDelete?: (article: Article) => void;
 }
 
 /**
@@ -92,6 +96,8 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   onVoteSource,
   onVotePoll,
   onAddLiveUpdate,
+  onRequestEdit,
+  onRequestDelete,
 }) => {
   // Share Sheet Modal state
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
@@ -108,6 +114,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   const isFlash = article.format === 'flash';
   const isAuthorSelf =
     currentUser?.id === article.authorId || currentUser?.id === article.coAuthor?.id;
+  const isPrimaryAuthor = Boolean(currentUser && currentUser.id === article.authorId);
 
   const citedTickerCodes = useMemo(() => collectArticleTickers(article), [article]);
   const {
@@ -190,6 +197,32 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           >
             <Share2 className="w-[20px] h-[20px]" strokeWidth={1.85} />
           </button>
+
+          {isPrimaryAuthor && onRequestEdit && (
+            <button
+              type="button"
+              onClick={() => onRequestEdit(article)}
+              aria-label="Modifica articolo"
+              title="Modifica articolo"
+              className="min-h-[44px] px-3.5 rounded-full liquid-glass-control text-[#111111] dark:text-[#F5F5F5] hover:border-[#84CC16]/50 hover:text-[#4D7C0F] dark:hover:text-[#BEF264] active:scale-[0.97] ios-spring-nav transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer"
+            >
+              <Edit3 className="w-[16px] h-[16px] text-[#84CC16] dark:text-[#BEF264]" strokeWidth={2} />
+              <span className="hidden sm:inline">Modifica</span>
+            </button>
+          )}
+
+          {isPrimaryAuthor && onRequestDelete && (
+            <button
+              type="button"
+              onClick={() => onRequestDelete(article)}
+              aria-label="Elimina articolo"
+              title="Elimina articolo"
+              className="min-h-[44px] px-3.5 rounded-full liquid-glass-control text-[#666666] dark:text-[#A1A1A6] hover:text-[#EF4444] dark:hover:text-[#F87171] hover:border-[#EF4444]/35 active:scale-[0.97] ios-spring-nav transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer"
+            >
+              <Trash2 className="w-[17px] h-[17px] text-[#EF4444]/85" strokeWidth={1.9} />
+              <span className="hidden sm:inline">Elimina</span>
+            </button>
+          )}
         </div>
       </div>
 

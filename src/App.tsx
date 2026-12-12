@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Folder, Loader2, Search, X } from 'lucide-react';
+import { ArrowUpRight, Check, Folder, Loader2, Search, X } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import { usePreferencesStore } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
-import { FeedSort, NavTab, NewArticleDraft } from './types';
+import { Article, FeedSort, NavTab, NewArticleDraft } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
 import { BrandIcon } from './components/BrandMark';
 import {
@@ -23,6 +23,7 @@ import { SpotlightSearchOverlay } from './components/SpotlightSearchOverlay';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
 import { PreferencesModal } from './components/PreferencesModal';
 import { EditProfileModal } from './components/EditProfileModal';
+import { DeleteArticleModal } from './components/DeleteArticleModal';
 import { UserAvatar } from './components/UserAvatar';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
@@ -48,6 +49,8 @@ export default function App() {
   const {
     articles,
     articlesLoading,
+    myArticles,
+    myArticlesLoading,
     upvotedIds,
     savedIds,
     sourceVotes,
@@ -64,6 +67,8 @@ export default function App() {
     voteCivicPoll,
     addLiveUpdate,
     publishArticle,
+    updateArticle,
+    deleteArticle,
   } = useArchiveStore({ currentUser });
 
   const {
@@ -91,11 +96,26 @@ export default function App() {
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editingArticle, setEditingArticle] = useState<Article | null>(null);
+  const [editReturnTarget, setEditReturnTarget] = useState<{
+    tab: NavTab;
+    articleId: string | null;
+  }>({ tab: 'prima-pagina', articleId: null });
+  const [articleToDelete, setArticleToDelete] = useState<Article | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [readingProgress, setReadingProgress] = useState(0);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [dockCondensed, setDockCondensed] = useState(false);
   const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 3600);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
 
   // Global Cmd/Ctrl+K shortcut for Spotlight Search (active only when authenticated)
   useEffect(() => {
@@ -138,8 +158,11 @@ export default function App() {
   }, [articles, currentUser]);
 
   const selectedArticle = useMemo(
-    () => articles.find((a) => a.id === selectedArticleId) ?? null,
-    [articles, selectedArticleId]
+    () =>
+      articles.find((a) => a.id === selectedArticleId) ??
+      myArticles.find((a) => a.id === selectedArticleId) ??
+      null,
+    [articles, myArticles, selectedArticleId]
   );
 
   const sharedDossierArticles = useMemo(() => {
@@ -222,6 +245,7 @@ export default function App() {
 
   const navigateToTab = (tab: NavTab) => {
     setSelectedArticleId(null);
+    setEditingArticle(null);
     setChromeHidden(false);
     setDockCondensed(false);
     setActiveTab(tab);
@@ -232,11 +256,14 @@ export default function App() {
   };
 
   const openArticle = (articleId: string) => {
-    const found = articles.find((a) => a.id === articleId);
+    const found =
+      articles.find((a) => a.id === articleId) ??
+      myArticles.find((a) => a.id === articleId);
     if (found) {
       recordArticleRead(found);
     }
     setSelectedArticleId(articleId);
+    setEditingArticle(null);
     setSharedDossier(null);
     setChromeHidden(false);
     window.history.replaceState(null, '', `#articolo-${articleId}`);
@@ -246,6 +273,7 @@ export default function App() {
   const handleSelectTagAndHome = (tag: string) => {
     setActiveTag(tag);
     setSelectedArticleId(null);
+    setEditingArticle(null);
     setChromeHidden(false);
     setActiveTab('prima-pagina');
     window.history.replaceState(null, '', window.location.pathname);
@@ -254,13 +282,60 @@ export default function App() {
 
   const handlePublish = async (draft: NewArticleDraft) => {
     const created = await publishArticle(draft, currentUser);
+    setEditingArticle(null);
     setActiveTag('TUTTI');
     setActiveTab('prima-pagina');
     openArticle(created.id);
   };
 
+  const handleStartEditArticle = (article: Article) => {
+    if (!currentUser || currentUser.id !== article.authorId) return;
+    setEditReturnTarget({
+      tab: activeTab,
+      articleId: selectedArticleId,
+    });
+    setEditingArticle(article);
+    setSelectedArticleId(null);
+    setChromeHidden(false);
+    setActiveTab('scrivi');
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleSaveEditArticle = async (article: Article, draft: NewArticleDraft) => {
+    const updated = await updateArticle(article, draft, currentUser);
+    setEditingArticle(null);
+    if (editReturnTarget.articleId) {
+      setActiveTab(editReturnTarget.tab);
+      openArticle(updated.id);
+    } else {
+      setActiveTab(editReturnTarget.tab === 'profilo' ? 'profilo' : 'prima-pagina');
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+    setToastMessage('Articolo aggiornato con successo');
+  };
+
+  const handleCancelEditor = () => {
+    if (editingArticle) {
+      const target = editReturnTarget;
+      setEditingArticle(null);
+      if (target.articleId) {
+        setActiveTab(target.tab);
+        setSelectedArticleId(target.articleId);
+      } else {
+        setActiveTab(target.tab === 'profilo' ? 'profilo' : 'prima-pagina');
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      return;
+    }
+    navigateToTab('prima-pagina');
+  };
+
   const handleLogout = async () => {
     setSelectedArticleId(null);
+    setEditingArticle(null);
     setActiveTag('TUTTI');
     setActiveTab('prima-pagina');
     setSearchOpen(false);
@@ -288,6 +363,19 @@ export default function App() {
     return ok;
   };
 
+  const handleConfirmDeleteArticle = async (article: Article): Promise<void> => {
+    await deleteArticle(article, currentUser);
+    setArticleToDelete(null);
+    if (selectedArticleId === article.id) {
+      setSelectedArticleId(null);
+      setChromeHidden(false);
+      if (window.location.hash.startsWith('#articolo-')) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    }
+    setToastMessage('Articolo eliminato definitivamente.');
+  };
+
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
   const isWriteActive = activeTab === 'scrivi' && !selectedArticle;
   const isProfileActive = activeTab === 'profilo' && !selectedArticle;
@@ -297,6 +385,7 @@ export default function App() {
     searchOpen ||
     prefsModalOpen ||
     editProfileOpen ||
+    Boolean(articleToDelete) ||
     Boolean(selectedAuthorId) ||
     Boolean(sharedDossier);
 
@@ -398,6 +487,8 @@ export default function App() {
               onVoteSource={voteSourceVerification}
               onVotePoll={voteCivicPoll}
               onAddLiveUpdate={addLiveUpdate}
+              onRequestEdit={handleStartEditArticle}
+              onRequestDelete={setArticleToDelete}
             />
           ) : activeTab === 'prima-pagina' ? (
             <FeedView
@@ -422,12 +513,16 @@ export default function App() {
             <ArticleEditorView
               currentUser={currentUser}
               registeredUsers={users}
+              editingArticle={editingArticle}
               onPublish={handlePublish}
-              onCancel={() => navigateToTab('prima-pagina')}
+              onSaveEdit={handleSaveEditArticle}
+              onCancel={handleCancelEditor}
             />
           ) : (
             <SearchSavedView
               articles={articles}
+              myArticles={myArticles}
+              myArticlesLoading={myArticlesLoading}
               savedIds={savedIds}
               dossiers={dossiers}
               readHistory={readHistory}
@@ -442,6 +537,8 @@ export default function App() {
               onDeleteDossier={deleteDossier}
               onToggleArticleInDossier={toggleArticleInDossier}
               onSelectTagInFeed={handleSelectTagAndHome}
+              onRequestEditArticle={handleStartEditArticle}
+              onRequestDeleteArticle={setArticleToDelete}
               onLogout={() => void handleLogout()}
               onRequestWrite={() => navigateToTab('scrivi')}
               onGoHome={() => navigateToTab('prima-pagina')}
@@ -698,6 +795,27 @@ export default function App() {
         onSave={updateCurrentUserProfile}
         onClose={() => setEditProfileOpen(false)}
       />
+
+      {/* Native iOS Confirmation Sheet: Permanently Delete Own Article */}
+      <DeleteArticleModal
+        article={articleToDelete}
+        onConfirm={handleConfirmDeleteArticle}
+        onClose={() => setArticleToDelete(null)}
+      />
+
+      {/* Liquid Glass Confirmation Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[72px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full liquid-glass-sheet shadow-xl inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] ios-sheet-enter"
+        >
+          <span className="w-5 h-5 rounded-full bg-[#BEF264] text-[#111111] inline-flex items-center justify-center shrink-0">
+            <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
+          </span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 }
