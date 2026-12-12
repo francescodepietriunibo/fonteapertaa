@@ -3,6 +3,7 @@ import { Check, Copy, Download, Share2, Sparkles, X } from 'lucide-react';
 import { Article } from '../types';
 import { formatMastheadDate } from '../utils/dateUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
+import { Button, IconButton } from './Button';
 
 interface PressCardShareModalProps {
   open: boolean;
@@ -446,7 +447,7 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
         {/* Header */}
         <div className="px-5 pt-2 pb-3.5 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-[10px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-full bg-[#c4f82a] text-[#09090b] flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4" strokeWidth={2.3} />
             </span>
             <div>
@@ -462,14 +463,14 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={onClose}
             aria-label="Chiudi condivisione"
-            className="w-9 h-9 rounded-[10px] bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.94] transition-all cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={2.35} />
-          </button>
+          </IconButton>
         </div>
 
         {/* Hidden high-resolution offscreen canvas */}
@@ -478,14 +479,15 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
         {/* Body */}
         <div className="overflow-y-auto px-5 py-4 space-y-4">
           {/* Quick Copy Link Row */}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="lg"
             onClick={() => void handleCopyLink()}
-            className="w-full min-h-[46px] px-4 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10 flex items-center justify-between gap-3 hover:bg-black/[0.07] dark:hover:bg-white/[0.1] active:scale-[0.99] transition-all cursor-pointer"
+            className="w-full justify-between px-4"
           >
-            <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+            <span className="inline-flex items-center gap-2.5 text-sm font-semibold truncate">
               {copiedLink ? (
-                <Check className="w-4 h-4 text-[#4D7C0F] dark:text-[#BEF264] shrink-0" strokeWidth={2.4} />
+                <Check className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a] shrink-0" strokeWidth={2.4} />
               ) : (
                 <Copy className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A] shrink-0" strokeWidth={2.25} />
               )}
@@ -494,7 +496,7 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
             <span className="text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] shrink-0">
               {copiedLink ? 'Fatto' : 'Copia'}
             </span>
-          </button>
+          </Button>
 
           {/* Live Graphic Press Card Preview */}
           <div className="flex justify-center">
@@ -516,7 +518,7 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
           {statusMessage && (
             <p
               role="status"
-              className="text-center text-xs font-semibold text-[#3F6212] dark:text-[#BEF264]"
+              className="text-center text-xs font-semibold text-[#3F6212] dark:text-[#c4f82a]"
             >
               {statusMessage}
             </p>
@@ -524,23 +526,23 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
 
           {/* Action Buttons */}
           <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="lg"
               onClick={handleDownloadCard}
-              className="min-h-[46px] px-4 rounded-[14px] bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all cursor-pointer"
             >
               <Download className="w-4 h-4 shrink-0" strokeWidth={2.25} />
               <span>Scarica Immagine</span>
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="lg"
               onClick={() => void handleShareCard()}
-              className="min-h-[46px] px-4 rounded-[14px] bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
             >
               <Share2 className="w-4 h-4 shrink-0" strokeWidth={2.3} />
               <span>Condividi Card</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>

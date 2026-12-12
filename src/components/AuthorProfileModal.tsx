@@ -16,6 +16,7 @@ import { formatRelativeTime } from '../utils/dateUtils';
 import { RoleBadge } from './RoleBadge';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
+import { Button, IconButton } from './Button';
 
 interface AuthorProfileModalProps {
   authorId: string | null;
@@ -231,14 +232,14 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={onClose}
             aria-label="Chiudi profilo autore"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </IconButton>
         </div>
 
         {/* Scrollable Sheet Body */}
@@ -278,15 +279,11 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
+                <Button
+                  variant={isEmailAlertActive ? 'primary' : 'secondary'}
+                  size="md"
                   onClick={() => onToggleEmailAlert(resolvedAuthor.id)}
                   aria-pressed={isEmailAlertActive}
-                  className={`min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-                    isEmailAlertActive
-                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                      : 'bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                  }`}
                 >
                   {isEmailAlertActive ? (
                     <>
@@ -299,17 +296,13 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                       <span>Ricevi via email</span>
                     </>
                   )}
-                </button>
+                </Button>
 
-                <button
-                  type="button"
+                <Button
+                  variant={isFollowing ? 'primary' : 'secondary'}
+                  size="md"
                   onClick={() => onToggleFollow(resolvedAuthor.id)}
                   aria-pressed={isFollowing}
-                  className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-                    isFollowing
-                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                      : 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm hover:opacity-90'
-                  }`}
                 >
                   {isFollowing ? (
                     <>
@@ -322,7 +315,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
                       <span>Segui Autore</span>
                     </>
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           </div>

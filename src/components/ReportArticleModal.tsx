@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Flag, Loader2, X } from 'lucide-react';
 import { Article } from '../types';
+import { Button, IconButton } from './Button';
 
 interface ReportArticleModalProps {
   open: boolean;
@@ -100,15 +101,15 @@ export const ReportArticleModal: React.FC<ReportArticleModalProps> = ({
             </h2>
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             disabled={submitting}
             onClick={onClose}
             aria-label="Chiudi finestra segnalazione"
-            className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 text-[#666666] dark:text-[#CCCCCC] flex items-center justify-center hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </IconButton>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
@@ -169,19 +170,20 @@ export const ReportArticleModal: React.FC<ReportArticleModalProps> = ({
           )}
 
           <div className="pt-1 flex items-center justify-end gap-2">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               disabled={submitting}
               onClick={onClose}
-              className="min-h-[42px] px-4 rounded-xl bg-black/[0.05] dark:bg-[#1A1A1A] border border-black/10 dark:border-[#262626] text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
             >
               Annulla
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="submit"
+              variant="danger"
+              size="md"
               disabled={submitting}
-              className="min-h-[42px] px-5 rounded-xl bg-[#EF4444] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
             >
               {submitting ? (
                 <>
@@ -194,7 +196,7 @@ export const ReportArticleModal: React.FC<ReportArticleModalProps> = ({
                   <span>Invia segnalazione</span>
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </form>
           </motion.div>

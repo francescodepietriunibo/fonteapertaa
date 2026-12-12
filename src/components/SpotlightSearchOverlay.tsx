@@ -14,6 +14,7 @@ import { formatRelativeTime } from '../utils/dateUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
 import { RoleBadge } from './RoleBadge';
 import { SwissImage } from './SwissImage';
+import { Button, IconButton } from './Button';
 
 interface SpotlightSearchOverlayProps {
   open: boolean;
@@ -152,7 +153,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
           >
         {/* Top Spotlight Search Input */}
         <div className="p-3.5 sm:p-4 border-b border-black/8 dark:border-white/10 flex items-center gap-2.5 shrink-0">
-          <span className="w-10 h-10 rounded-xl bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
+          <span className="w-10 h-10 rounded-full bg-[#c4f82a] text-[#09090b] flex items-center justify-center shrink-0">
             <Search className="w-[20px] h-[20px]" strokeWidth={1.85} />
           </span>
 
@@ -167,26 +168,27 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
           />
 
           {query && (
-            <button
-              type="button"
+            <IconButton
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setQuery('');
                 inputRef.current?.focus();
               }}
               aria-label="Cancella testo ricerca"
-              className="w-8 h-8 rounded-[10px] bg-black/8 dark:bg-white/12 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center active:scale-[0.94] transition-transform cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" strokeWidth={2.35} />
-            </button>
+            </IconButton>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={onClose}
-            className="min-h-[36px] px-3 rounded-[10px] bg-black/5 dark:bg-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:opacity-85 active:scale-[0.96] transition-all cursor-pointer shrink-0"
+            className="shrink-0"
           >
             Chiudi
-          </button>
+          </Button>
         </div>
 
         {/* Quick-Tap City & Topic Chips */}
@@ -199,18 +201,15 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
             {localChips.map(([loc]) => {
               const selected = query.trim().toLowerCase().replace(/^#/, '') === loc.toLowerCase();
               return (
-                <button
+                <Button
                   key={loc}
-                  type="button"
+                  variant={selected ? 'primary' : 'secondary'}
+                  size="xs"
                   onClick={() => setQuery(selected ? '' : loc)}
-                  className={`min-h-[30px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.96] transition-all cursor-pointer ${
-                    selected
-                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                  }`}
+                  className="shrink-0"
                 >
                   {loc}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -222,18 +221,15 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
             {topicChips.map(([tag]) => {
               const selected = query.trim().toLowerCase().replace(/^#/, '') === tag.toLowerCase();
               return (
-                <button
+                <Button
                   key={tag}
-                  type="button"
+                  variant={selected ? 'primary' : 'secondary'}
+                  size="xs"
                   onClick={() => setQuery(selected ? '' : tag)}
-                  className={`min-h-[30px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.96] transition-all cursor-pointer ${
-                    selected
-                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                  }`}
+                  className="shrink-0"
                 >
                   {tag}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -245,7 +241,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
           {matchedLocation && (
             <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 p-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-7 h-7 rounded-[9px] bg-[#BEF264]/35 dark:bg-[#BEF264]/15 text-[#111111] dark:text-[#BEF264] flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-[#c4f82a]/20 text-[#3F6212] dark:text-[#c4f82a] flex items-center justify-center shrink-0">
                   <MapPin className="w-3.5 h-3.5" strokeWidth={2.25} />
                 </span>
                 <div className="min-w-0">
@@ -259,15 +255,11 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
+                <Button
+                  variant={isMatchedLocationAlerted ? 'primary' : 'secondary'}
+                  size="xs"
                   onClick={() => onToggleLocationAlert(matchedLocation)}
                   aria-pressed={isMatchedLocationAlerted}
-                  className={`min-h-[34px] px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer ${
-                    isMatchedLocationAlerted
-                      ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                      : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
-                  }`}
                 >
                   {isMatchedLocationAlerted ? (
                     <>
@@ -280,18 +272,18 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
                       <span>Ricevi via email</span>
                     </>
                   )}
-                </button>
+                </Button>
 
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="xs"
                   onClick={() => {
                     onClose();
                     onSelectTagInFeed(matchedLocation);
                   }}
-                  className="min-h-[34px] px-3 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer"
                 >
                   Apri nel feed
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -315,13 +307,13 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
               <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
                 Prova con un’altra parola chiave oppure seleziona uno dei tag qui sopra.
               </p>
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => setQuery('')}
-                className="min-h-[38px] px-4 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer"
               >
                 Ripristina ricerca
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="divide-y divide-black/6 dark:divide-white/8 rounded-2xl border border-black/8 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] overflow-hidden">

@@ -11,6 +11,7 @@ import {
   resolveMarketAsset,
   useMarketQuotes,
 } from '../services/marketDataService';
+import { IconButton } from './Button';
 
 interface MarketSparklineProps {
   points: number[];
@@ -111,16 +112,17 @@ export const EconomiaMarketStrip: React.FC = () => {
             {statusText}
           </span>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="sm"
             onClick={refresh}
             disabled={isLoading}
             aria-label="Aggiorna dati mercati"
             title="Aggiorna dati mercati"
-            className="w-6 h-6 rounded-full bg-black/5 dark:bg-white/[0.06] border border-black/5 dark:border-white/10 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#BEF264] active:scale-[0.94] disabled:opacity-60 transition-all inline-flex items-center justify-center cursor-pointer"
+            className="!w-7 !h-7 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#c4f82a]"
           >
             <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} strokeWidth={2.25} />
-          </button>
+          </IconButton>
         </div>
       </div>
 
@@ -245,16 +247,17 @@ export const CitedMarketsSection: React.FC<CitedMarketsSectionProps> = ({
             {statusText}
           </span>
           {onRefresh && (
-            <button
-              type="button"
+            <IconButton
+              variant="secondary"
+              size="sm"
               onClick={onRefresh}
               disabled={isLoading}
               aria-label="Aggiorna quotazioni citate"
               title="Aggiorna quotazioni"
-              className="w-6 h-6 rounded-full bg-black/5 dark:bg-white/[0.06] text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#BEF264] inline-flex items-center justify-center cursor-pointer"
+              className="!w-7 !h-7 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#c4f82a]"
             >
               <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} strokeWidth={2.25} />
-            </button>
+            </IconButton>
           )}
         </div>
       </div>
@@ -407,12 +410,12 @@ export const InlineTickerText: React.FC<InlineTickerTextProps> = ({
               ? `${asset.name} (${asset.exchangeSymbol}): ${formatItalianQuote(quote)} (${formatItalianPercent(quote.changePercent)})`
               : `${asset.name} (${asset.exchangeSymbol})`
           }
-          className={`inline-flex items-baseline gap-1 mx-0.5 px-2 py-0.5 rounded-full align-baseline text-[0.84em] font-semibold leading-none transition-all active:scale-[0.96] cursor-pointer tabular-nums-clean ${
+          className={`inline-flex items-baseline gap-1 mx-0.5 px-2.5 py-0.5 rounded-full align-baseline text-[0.84em] font-semibold leading-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.96] cursor-pointer tabular-nums-clean ${
             hasRealPrice
               ? isPositive
-                ? 'bg-[#BEF264]/45 dark:bg-[#BEF264]/20 text-[#111111] dark:text-[#BEF264] border border-[#84CC16]/35 hover:bg-[#BEF264]/70 dark:hover:bg-[#BEF264]/30'
-                : 'bg-[#FB7185]/18 dark:bg-[#FB7185]/20 text-[#9F1239] dark:text-[#FB7185] border border-[#FB7185]/35 hover:bg-[#FB7185]/28'
-              : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] border border-black/10 dark:border-white/15 hover:bg-black/10 dark:hover:bg-white/15'
+                ? 'bg-[#c4f82a]/35 dark:bg-[#c4f82a]/16 text-[#09090b] dark:text-[#c4f82a] border border-[#65A30D]/30 dark:border-[#c4f82a]/30 hover:bg-[#c4f82a]/55 dark:hover:bg-[#c4f82a]/25'
+                : 'bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/25 hover:bg-red-500/20'
+              : 'bg-black/[0.04] dark:bg-white/[0.05] text-[#111111] dark:text-zinc-100 border border-black/10 dark:border-white/10 hover:bg-black/[0.08] dark:hover:bg-white/[0.09]'
           }`}
         >
           <span>{asset.shortName}</span>

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { Check, Loader2, Search } from 'lucide-react';
+import { Bookmark, Check, Loader2, RefreshCw, Search } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import {
@@ -12,6 +12,7 @@ import { useTheme } from './hooks/useTheme';
 import { Article, FeedSort, NavTab, NewArticleDraft } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
 import { BrandIcon } from './components/BrandMark';
+import { IconButton } from './components/Button';
 import {
   DockHomeIcon,
   DockProfileIcon,
@@ -23,6 +24,7 @@ import { AuthGateView } from './components/AuthGateView';
 import { FeedView } from './components/FeedView';
 import { ArticleReaderView } from './components/ArticleReaderView';
 import { ArticleEditorView } from './components/ArticleEditorView';
+import { SavedArticlesView } from './components/SavedArticlesView';
 import { SearchSavedView } from './components/SearchSavedView';
 import { SpotlightSearchOverlay } from './components/SpotlightSearchOverlay';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
@@ -30,8 +32,14 @@ import { PreferencesModal } from './components/PreferencesModal';
 import { OnboardingInterestsModal } from './components/OnboardingInterestsModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { DeleteArticleModal } from './components/DeleteArticleModal';
+import { DeleteAccountModal } from './components/DeleteAccountModal';
 import { UserAvatar } from './components/UserAvatar';
+import { isModeratorRole } from './components/RoleBadge';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { triggerMarketQuotesRefresh } from './services/marketDataService';
+
+const PULL_REFRESH_THRESHOLD = 75;
+const PULL_REFRESH_MAX = 112;
 
 export default function App() {
   const {
@@ -44,10 +52,12 @@ export default function App() {
     clearJustRegistered,
     login,
     register,
+    uploadCurrentUserAvatar,
     updateCurrentUserProfile,
     syncCurrentUserLocations,
     refreshCurrentUserProfile,
     logout,
+    deleteOwnAccount,
   } = useAuthStore();
 
   const {
@@ -70,6 +80,7 @@ export default function App() {
     publishArticle,
     updateArticle,
     deleteArticle,
+    refreshAllData,
     refreshModerationQueue,
     reportArticle,
     moderateArticle,
@@ -108,12 +119,45 @@ export default function App() {
     articleId: string | null;
   }>({ tab: 'prima-pagina', articleId: null });
   const [articleToDelete, setArticleToDelete] = useState<Article | null>(null);
+  const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [readingProgress, setReadingProgress] = useState(0);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [dockCondensed, setDockCondensed] = useState(false);
   const lastScrollYRef = useRef(0);
+
+  // Pull-to-refresh state (mobile touch pull down at scrollY === 0 + desktop quick refresh)
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const pullDistanceRef = useRef(0);
+  const isRefreshingRef = useRef(false);
+  const pullStartYRef = useRef(0);
+  const pullStartXRef = useRef(0);
+  const pullArmedRef = useRef(false);
+  const pullDirectionLockedRef = useRef<'vertical' | null>(null);
+
+  const handleGlobalRefresh = useCallback(async () => {
+    if (isRefreshingRef.current || !currentUser) return;
+    isRefreshingRef.current = true;
+    setIsRefreshing(true);
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+
+    try {
+      await Promise.allSettled([
+        refreshAllData(),
+        refreshCurrentUserProfile(),
+        triggerMarketQuotesRefresh(),
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 420);
+        }),
+      ]);
+    } finally {
+      isRefreshingRef.current = false;
+      setIsRefreshing(false);
+    }
+  }, [currentUser, refreshAllData, refreshCurrentUserProfile]);
 
   // Determine whether the newly registered or first-time user must complete guided "Personalizza il tuo Per Te" first
   const needsMandatoryOnboarding = useMemo(() => {
@@ -230,7 +274,7 @@ export default function App() {
       <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 px-6 text-[#111111] dark:text-[#F5F5F5]">
         <BrandIcon size={52} roundedClassName="rounded-[14px] shadow-md" />
         <div className="inline-flex items-center gap-2 text-sm font-medium text-[#666666] dark:text-[#9A9A9A]">
-          <Loader2 className="w-4 h-4 animate-spin text-[#84CC16] dark:text-[#BEF264]" />
+          <Loader2 className="w-4 h-4 animate-spin text-[#4D7C0F] dark:text-[#c4f82a]" />
           <span>Verifica accesso in corso...</span>
         </div>
       </div>
@@ -291,6 +335,9 @@ export default function App() {
     setChromeHidden(false);
     setDockCondensed(false);
     setActiveTab(tab);
+    if (tab === 'profilo' && isModeratorRole(currentUser.accountRole)) {
+      void refreshModerationQueue();
+    }
     if (window.location.hash) {
       window.history.replaceState(null, '', window.location.pathname);
     }
@@ -333,7 +380,9 @@ export default function App() {
         window.history.replaceState(null, '', window.location.pathname);
       }
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-      setToastMessage('Articolo inviato! È in attesa di approvazione redazionale.');
+      setToastMessage(
+        'Articolo inviato in revisione: sarà visibile in Prima Pagina dopo l’approvazione di un Editor.'
+      );
       return;
     }
     setActiveTag('TUTTI');
@@ -395,8 +444,49 @@ export default function App() {
     setSearchOpen(false);
     setPrefsModalOpen(false);
     setEditProfileOpen(false);
+    setDeleteAccountModalOpen(false);
     setSelectedAuthorId(null);
     await logout();
+  };
+
+  const handleConfirmDeleteAccount = async (): Promise<void> => {
+    const result = await deleteOwnAccount();
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+    setDeleteAccountModalOpen(false);
+    setSelectedArticleId(null);
+    setEditingArticle(null);
+    setActiveTag('TUTTI');
+    setActiveTab('prima-pagina');
+    setSearchOpen(false);
+    setPrefsModalOpen(false);
+    setOnboardingOpen(false);
+    setEditProfileOpen(false);
+    setArticleToDelete(null);
+    setSelectedAuthorId(null);
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleUploadAvatar = async (file: File) => {
+    const result = await uploadCurrentUserAvatar(file);
+    if (result.ok) {
+      setToastMessage('Foto profilo aggiornata');
+    }
+    return result;
+  };
+
+  const handleSaveProfile = async (
+    patch: Parameters<typeof updateCurrentUserProfile>[0]
+  ) => {
+    const result = await updateCurrentUserProfile(patch);
+    if (result.ok) {
+      setToastMessage('Profilo aggiornato');
+    }
+    return result;
   };
 
   const handleSavePreferencesAndClose = async (): Promise<boolean> => {
@@ -477,29 +567,170 @@ export default function App() {
     }
     setToastMessage(
       decision === 'approve'
-        ? 'Articolo approvato e pubblicato in Prima Pagina.'
-        : 'Articolo oscurato.'
+        ? 'Articolo pubblicato in Prima Pagina'
+        : 'Articolo rifiutato e oscurato.'
     );
     return nextStatus;
   };
 
+  const publishedFeedArticles = articles.filter((a) => a.status === 'published');
+  const pendingModerationCount = isModeratorRole(currentUser.accountRole)
+    ? moderationQueue.length
+    : 0;
+
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
   const isWriteActive = activeTab === 'scrivi' && !selectedArticle;
+  const isSavedActive = activeTab === 'salvati' && !selectedArticle;
   const isProfileActive = activeTab === 'profilo' && !selectedArticle;
-  const activeDockIndex = isHomeActive ? 0 : isWriteActive ? 1 : isProfileActive ? 2 : -1;
+  const activeDockIndex = isHomeActive
+    ? 0
+    : isWriteActive
+    ? 1
+    : isSavedActive
+    ? 2
+    : isProfileActive
+    ? 3
+    : -1;
 
   const anySheetOpen =
     searchOpen ||
     prefsModalOpen ||
     onboardingOpen ||
     editProfileOpen ||
+    deleteAccountModalOpen ||
     Boolean(articleToDelete) ||
     Boolean(selectedAuthorId);
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (anySheetOpen || isRefreshingRef.current) return;
+    if ((window.scrollY || document.documentElement.scrollTop || 0) > 0) return;
+    if (e.touches.length !== 1) return;
+
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      target.closest('input, textarea, select, [contenteditable="true"], [data-no-ptr="true"]')
+    ) {
+      return;
+    }
+
+    const touch = e.touches[0];
+    pullStartYRef.current = touch.clientY;
+    pullStartXRef.current = touch.clientX;
+    pullArmedRef.current = true;
+    pullDirectionLockedRef.current = null;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!pullArmedRef.current || isRefreshingRef.current || anySheetOpen) return;
+    if ((window.scrollY || document.documentElement.scrollTop || 0) > 0) {
+      pullArmedRef.current = false;
+      pullDirectionLockedRef.current = null;
+      if (pullDistanceRef.current !== 0) {
+        pullDistanceRef.current = 0;
+        setPullDistance(0);
+      }
+      return;
+    }
+
+    const touch = e.touches[0];
+    if (!touch) return;
+    const dy = touch.clientY - pullStartYRef.current;
+    const dx = touch.clientX - pullStartXRef.current;
+
+    if (!pullDirectionLockedRef.current) {
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+        pullArmedRef.current = false;
+        return;
+      }
+      pullDirectionLockedRef.current = 'vertical';
+    }
+
+    if (dy <= 0) {
+      if (pullDistanceRef.current !== 0) {
+        pullDistanceRef.current = 0;
+        setPullDistance(0);
+      }
+      return;
+    }
+
+    const damped = Math.min(PULL_REFRESH_MAX, Math.round(dy * 0.55));
+    pullDistanceRef.current = damped;
+    setPullDistance(damped);
+  };
+
+  const handleTouchEnd = () => {
+    if (!pullArmedRef.current) return;
+    const finalPull = pullDistanceRef.current;
+    pullArmedRef.current = false;
+    pullDirectionLockedRef.current = null;
+
+    if (finalPull >= PULL_REFRESH_THRESHOLD && !isRefreshingRef.current) {
+      void handleGlobalRefresh();
+      return;
+    }
+
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+  };
+
+  const pullProgress = Math.min(1, pullDistance / PULL_REFRESH_THRESHOLD);
+  const showPullIndicator = isRefreshing || pullDistance > 8;
+  const pullRotationDeg = Math.round(pullProgress * 270);
+  const pullReadyToTrigger = pullDistance >= PULL_REFRESH_THRESHOLD;
+
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]"
+    >
       <OfflineIndicator />
+
+      {/* Translucent Pull-to-Refresh Circular Indicator */}
+      <AnimatePresence>
+        {showPullIndicator && (
+          <motion.div
+            key="pull-to-refresh-indicator"
+            role="status"
+            aria-live="polite"
+            aria-label={isRefreshing ? 'Aggiornamento in corso' : 'Trascina per aggiornare'}
+            initial={{ opacity: 0, scale: 0.72, y: -12 }}
+            animate={{
+              opacity: isRefreshing ? 1 : Math.min(1, 0.3 + pullProgress * 0.7),
+              scale: isRefreshing ? 1 : pullReadyToTrigger ? 1.05 : 0.78 + pullProgress * 0.22,
+              y: isRefreshing ? 10 : Math.min(28, pullDistance * 0.28),
+            }}
+            exit={{ opacity: 0, scale: 0.72, y: -10 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className="fixed top-[66px] left-1/2 -translate-x-1/2 z-40 pointer-events-none"
+          >
+            <div
+              className={`w-11 h-11 rounded-full bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-xl border border-[#c4f82a] shadow-[0_8px_24px_rgba(0,0,0,0.28)] flex items-center justify-center transition-shadow duration-150 ${
+                pullReadyToTrigger || isRefreshing
+                  ? 'ring-2 ring-[#c4f82a]/35'
+                  : ''
+              }`}
+            >
+              <RefreshCw
+                className={`w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a] ${
+                  isRefreshing ? 'animate-spin' : ''
+                }`}
+                strokeWidth={2.3}
+                style={
+                  isRefreshing
+                    ? undefined
+                    : { transform: `rotate(${pullRotationDeg}deg)` }
+                }
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Razor-Thin Citron-Lime Reading Progress Bar */}
       {selectedArticle && (
@@ -514,7 +745,7 @@ export default function App() {
           }`}
         >
           <div
-            className="h-full w-full bg-gradient-to-r from-[#84CC16] via-[#A3E635] to-[#BEF264] transition-transform duration-75 ease-out"
+            className="h-full w-full bg-[#c4f82a] transition-transform duration-75 ease-out"
             style={{
               transform: `scaleX(${readingProgress})`,
               transformOrigin: 'left center',
@@ -541,32 +772,50 @@ export default function App() {
             {/* Left: Citron-Lime Quote-Marks Squircle + Fonte Aperta Wordmark */}
             <MastheadLogo onClick={() => navigateToTab('prima-pagina')} />
 
-            {/* Right: 44x44pt Liquid Glass Spotlight Search + Light/Dark Theme Toggle */}
+            {/* Right: Uniform Circular Liquid Glass IconButtons (40x40px) */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
+              <IconButton
+                variant="secondary"
+                size="md"
+                disabled={isRefreshing}
+                onClick={() => void handleGlobalRefresh()}
+                aria-label="Aggiorna notizie e mercati"
+                title="Aggiorna notizie, like e mercati"
+                className="hidden md:inline-flex"
+              >
+                <RefreshCw
+                  className={`w-[18px] h-[18px] ${
+                    isRefreshing ? 'animate-spin text-[#4D7C0F] dark:text-[#c4f82a]' : ''
+                  }`}
+                  strokeWidth={1.9}
+                />
+              </IconButton>
+
+              <IconButton
+                variant="secondary"
+                size="md"
                 onClick={() => setSearchOpen(true)}
                 aria-label="Cerca su Fonte Aperta"
                 title="Cerca notizie, città o autori (⌘K)"
-                className="w-[44px] h-[44px] rounded-full liquid-glass-control text-[#111111] dark:text-[#F5F5F5] hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
               >
-                <Search className="w-[20px] h-[20px]" strokeWidth={1.85} />
-              </button>
+                <Search className="w-[18px] h-[18px]" strokeWidth={1.9} />
+              </IconButton>
 
-              <button
-                type="button"
+              <IconButton
+                variant="secondary"
+                size="md"
                 onClick={toggleTheme}
                 aria-label={isDark ? 'Passa alla modalità chiara' : 'Passa alla modalità scura'}
                 aria-pressed={isDark}
                 title={isDark ? 'Modalità chiara' : 'Modalità scura'}
-                className="w-[44px] h-[44px] rounded-full liquid-glass-control text-[#111111] dark:text-[#BEF264] hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all duration-150 inline-flex items-center justify-center cursor-pointer"
+                className="dark:text-[#c4f82a]"
               >
                 {isDark ? (
-                  <ThemeSunIcon className="w-[20px] h-[20px]" />
+                  <ThemeSunIcon className="w-[18px] h-[18px]" />
                 ) : (
-                  <ThemeMoonIcon className="w-[20px] h-[20px]" />
+                  <ThemeMoonIcon className="w-[18px] h-[18px]" />
                 )}
-              </button>
+              </IconButton>
             </div>
           </div>
         </header>
@@ -602,7 +851,7 @@ export default function App() {
             />
           ) : activeTab === 'prima-pagina' ? (
             <FeedView
-              articles={articles}
+              articles={publishedFeedArticles}
               articlesLoading={articlesLoading}
               feedSort={feedSort}
               onSelectSort={setFeedSort}
@@ -628,6 +877,16 @@ export default function App() {
               onSaveEdit={handleSaveEditArticle}
               onCancel={handleCancelEditor}
             />
+          ) : activeTab === 'salvati' ? (
+            <SavedArticlesView
+              articles={articles}
+              myArticles={myArticles}
+              savedIds={savedIds}
+              onOpenArticle={openArticle}
+              onOpenAuthor={setSelectedAuthorId}
+              onToggleSaved={toggleSaved}
+              onGoHome={() => navigateToTab('prima-pagina')}
+            />
           ) : (
             <SearchSavedView
               articles={articles}
@@ -645,15 +904,15 @@ export default function App() {
                 setOnboardingOpen(true);
               }}
               onOpenEditProfile={() => setEditProfileOpen(true)}
-              onToggleSaved={toggleSaved}
+              onUploadAvatar={handleUploadAvatar}
               onSelectTagInFeed={handleSelectTagAndHome}
               onRequestEditArticle={handleStartEditArticle}
               onRequestDeleteArticle={setArticleToDelete}
               onRefreshModeration={() => void refreshModerationQueue()}
               onModerateArticle={handleModerateArticle}
               onLogout={() => void handleLogout()}
+              onRequestDeleteAccount={() => setDeleteAccountModalOpen(true)}
               onRequestWrite={() => navigateToTab('scrivi')}
-              onGoHome={() => navigateToTab('prima-pagina')}
             />
           )}
         </main>
@@ -691,7 +950,7 @@ export default function App() {
         className="pointer-events-none fixed bottom-0 left-0 right-0 h-20 z-30 bottom-scroll-edge-fade"
       />
 
-      {/* Adaptive iOS 26/27 Scroll-Minimizing 3-Icon Floating Liquid Glass Dock with Sliding Capsule */}
+      {/* Adaptive iOS 26/27 Scroll-Minimizing 4-Icon Floating Liquid Glass Dock with Sliding Capsule */}
       <div
         className={`fixed bottom-3.5 left-0 right-0 z-40 pb-safe flex justify-center pointer-events-none transition-all duration-300 ios-spring-nav ${
           chromeHidden
@@ -706,16 +965,16 @@ export default function App() {
           onMouseEnter={() => {
             if (dockCondensed) setDockCondensed(false);
           }}
-          className="relative p-1.5 rounded-full liquid-glass-dock pointer-events-auto grid grid-cols-3 items-center"
+          className="relative p-1.5 rounded-full liquid-glass-dock pointer-events-auto grid grid-cols-4 gap-1 items-center"
         >
-          {/* Hardware-Accelerated Sliding Citron-Lime Active Capsule */}
+          {/* Hardware-Accelerated Sliding Pastel Lime Circle (44x44px, zero neon glow) */}
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[54px] rounded-full bg-[#BEF264] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.3)] transition-all duration-300 ios-spring-capsule ${
+            className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-11 rounded-full bg-[#c4f82a] transition-all duration-300 ios-spring-capsule ${
               activeDockIndex >= 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
             }`}
             style={{
-              transform: `translate3d(${Math.max(0, activeDockIndex) * 54}px, 0, 0)`,
+              transform: `translate3d(${Math.max(0, activeDockIndex) * 48}px, 0, 0)`,
             }}
           />
 
@@ -725,13 +984,13 @@ export default function App() {
             aria-label="Prima Pagina"
             title="Prima Pagina"
             aria-current={isHomeActive ? 'page' : undefined}
-            className={`relative z-10 w-[54px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] transition-all duration-200 ios-spring-nav cursor-pointer ${
+            className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
               isHomeActive
-                ? 'text-[#111111] [--dock-cutout:#BEF264]'
-                : 'text-[#111111] dark:text-[#F5F5F5] opacity-70 hover:opacity-100'
+                ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+                : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
             }`}
           >
-            <DockHomeIcon className="w-[21px] h-[21px]" active={isHomeActive} />
+            <DockHomeIcon className="w-[20px] h-[20px]" active={isHomeActive} />
           </button>
 
           <button
@@ -740,25 +999,52 @@ export default function App() {
             aria-label="Scrivi un articolo"
             title="Scrivi"
             aria-current={isWriteActive ? 'page' : undefined}
-            className={`relative z-10 w-[54px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] transition-all duration-200 ios-spring-nav cursor-pointer ${
+            className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
               isWriteActive
-                ? 'text-[#111111] [--dock-cutout:#BEF264]'
-                : 'text-[#111111] dark:text-[#F5F5F5] opacity-70 hover:opacity-100'
+                ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+                : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
             }`}
           >
-            <DockWriteIcon className="w-[21px] h-[21px]" active={isWriteActive} />
+            <DockWriteIcon className="w-[20px] h-[20px]" active={isWriteActive} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToTab('salvati')}
+            aria-label="Articoli salvati"
+            title="Salvati"
+            aria-current={isSavedActive ? 'page' : undefined}
+            className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
+              isSavedActive
+                ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+                : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
+            }`}
+          >
+            <Bookmark
+              className="w-[19px] h-[19px]"
+              strokeWidth={isSavedActive ? 2.2 : 1.9}
+              fill={isSavedActive ? 'currentColor' : 'none'}
+            />
           </button>
 
           <button
             type="button"
             onClick={() => navigateToTab('profilo')}
-            aria-label="Profilo e Salvati"
-            title="Profilo"
+            aria-label={
+              pendingModerationCount > 0
+                ? `Profilo (${pendingModerationCount} articoli in attesa di moderazione)`
+                : 'Profilo'
+            }
+            title={
+              pendingModerationCount > 0
+                ? `Profilo · ${pendingModerationCount} da approvare`
+                : 'Profilo'
+            }
             aria-current={isProfileActive ? 'page' : undefined}
-            className={`relative z-10 w-[54px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] transition-all duration-200 ios-spring-nav cursor-pointer ${
+            className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
               isProfileActive
-                ? 'text-[#111111] [--dock-cutout:#BEF264]'
-                : 'text-[#111111] dark:text-[#F5F5F5] opacity-70 hover:opacity-100'
+                ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+                : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
             }`}
           >
             {currentUser ? (
@@ -767,13 +1053,26 @@ export default function App() {
                 avatarUrl={currentUser.avatarUrl}
                 avatarGradient={currentUser.avatarGradient}
                 sizeClassName={`w-[24px] h-[24px] ${
-                  isProfileActive ? 'ring-2 ring-[#111111]' : ''
+                  isProfileActive ? 'ring-2 ring-[#09090b]' : ''
                 }`}
                 textClassName="text-[10px]"
                 roundedClassName="rounded-full"
               />
             ) : (
-              <DockProfileIcon className="w-[21px] h-[21px]" active={isProfileActive} />
+              <DockProfileIcon className="w-[20px] h-[20px]" active={isProfileActive} />
+            )}
+
+            {pendingModerationCount > 0 && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-extrabold leading-none inline-flex items-center justify-center tabular-nums-clean ${
+                  isProfileActive
+                    ? 'bg-[#09090b] text-[#c4f82a] ring-1 ring-[#c4f82a]'
+                    : 'bg-[#c4f82a] text-[#09090b] ring-2 ring-[#09090b]'
+                }`}
+              >
+                {pendingModerationCount > 9 ? '9+' : pendingModerationCount}
+              </span>
             )}
           </button>
         </nav>
@@ -838,7 +1137,8 @@ export default function App() {
       <EditProfileModal
         open={editProfileOpen}
         user={currentUser}
-        onSave={updateCurrentUserProfile}
+        onUploadAvatar={handleUploadAvatar}
+        onSave={handleSaveProfile}
         onClose={() => setEditProfileOpen(false)}
       />
 
@@ -847,6 +1147,14 @@ export default function App() {
         article={articleToDelete}
         onConfirm={handleConfirmDeleteArticle}
         onClose={() => setArticleToDelete(null)}
+      />
+
+      {/* Liquid Glass Confirmation Sheet: Permanently Delete User Profile */}
+      <DeleteAccountModal
+        open={deleteAccountModalOpen}
+        userEmail={currentUser.email}
+        onConfirm={handleConfirmDeleteAccount}
+        onClose={() => setDeleteAccountModalOpen(false)}
       />
 
       {/* Liquid Glass Confirmation Toast */}
@@ -862,7 +1170,7 @@ export default function App() {
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             className="fixed top-[72px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full liquid-glass-sheet shadow-xl inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]"
           >
-            <span className="w-5 h-5 rounded-full bg-[#BEF264] text-[#111111] inline-flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-[#c4f82a] text-[#09090b] inline-flex items-center justify-center shrink-0">
               <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
             </span>
             <span>{toastMessage}</span>

@@ -4,6 +4,9 @@ import {
   fetchProfilesFromSupabase,
   isSupabaseConfigured,
   supabase,
+  updateUserAvatarInSupabase,
+  updateUserProfileInSupabase,
+  uploadUserAvatarToSupabase,
   upsertUserProfile,
 } from '../lib/supabase';
 import { UserAccount } from '../types';
@@ -269,11 +272,45 @@ export function useAuthStore() {
     []
   );
 
-  const updateCurrentUserProfile = useCallback(
-    (patch: UpdateProfilePatch) => {
-      if (!currentUser) return;
+  const uploadCurrentUserAvatar = useCallback(
+    async (file: File): Promise<AuthActionResult> => {
+      if (!currentUser) {
+        return { ok: false, error: 'Effettua l’accesso per aggiornare la foto profilo.' };
+      }
+      if (!supabase) {
+        return { ok: false, error: MISSING_CONFIG_ERROR };
+      }
 
-      const updated: UserAccount = {
+      try {
+        const publicUrl = await uploadUserAvatarToSupabase(currentUser.id, file);
+        const persisted = await updateUserAvatarInSupabase(currentUser.id, publicUrl);
+
+        const updated: UserAccount = {
+          ...(persisted ?? currentUser),
+          avatarUrl: publicUrl,
+        };
+
+        setCurrentUser(updated);
+        setUsers((prev) => [updated, ...prev.filter((u) => u.id !== updated.id)]);
+        return { ok: true, user: updated };
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message.trim()
+            : 'Impossibile aggiornare la foto profilo. Riprova.';
+        return { ok: false, error: message };
+      }
+    },
+    [currentUser]
+  );
+
+  const updateCurrentUserProfile = useCallback(
+    async (patch: UpdateProfilePatch): Promise<AuthActionResult> => {
+      if (!currentUser) {
+        return { ok: false, error: 'Effettua l’accesso per modificare il profilo.' };
+      }
+
+      const candidate: UserAccount = {
         ...currentUser,
         name: patch.name !== undefined && patch.name.trim() ? patch.name.trim() : currentUser.name,
         role: patch.role !== undefined ? patch.role.trim() || currentUser.role : currentUser.role,
@@ -287,9 +324,31 @@ export function useAuthStore() {
           patch.avatarGradient !== undefined ? patch.avatarGradient : currentUser.avatarGradient,
       };
 
-      setCurrentUser(updated);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      void upsertUserProfile(updated);
+      if (!supabase) {
+        setCurrentUser(candidate);
+        setUsers((prev) => prev.map((u) => (u.id === candidate.id ? candidate : u)));
+        return { ok: true, user: candidate };
+      }
+
+      try {
+        const saved = await updateUserProfileInSupabase(candidate);
+        const merged: UserAccount = {
+          ...candidate,
+          ...saved,
+          avatarUrl:
+            patch.avatarUrl === null ? undefined : saved.avatarUrl ?? candidate.avatarUrl,
+          avatarGradient: candidate.avatarGradient,
+        };
+        setCurrentUser(merged);
+        setUsers((prev) => [merged, ...prev.filter((u) => u.id !== merged.id)]);
+        return { ok: true, user: merged };
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message.trim()
+            : 'Impossibile salvare le modifiche al profilo. Riprova.';
+        return { ok: false, error: message };
+      }
     },
     [currentUser]
   );
@@ -353,6 +412,58 @@ export function useAuthStore() {
     setAuthError(null);
   }, []);
 
+  const deleteOwnAccount = useCallback(async (): Promise<AuthActionResult> => {
+    if (!supabase) {
+      return { ok: false, error: MISSING_CONFIG_ERROR };
+    }
+
+    const deletedUserId = currentUser?.id ?? null;
+
+    try {
+      const { error } = await supabase.rpc('delete_own_account');
+
+      if (error) {
+        const message = error.message?.trim()
+          ? `Impossibile eliminare definitivamente il profilo: ${error.message.trim()}`
+          : 'Impossibile eliminare definitivamente il profilo. Riprova tra poco.';
+        return { ok: false, error: message };
+      }
+
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Session may already be invalidated after auth user deletion
+      }
+
+      try {
+        const keysToClear = [
+          'fonte_aperta_prefs_v5',
+          'fonte_aperta_onboarding_done_v1',
+          'fonte_aperta_source_votes_v4',
+          'fonte_aperta_poll_votes_v2',
+          'fonte_aperta_read_history_v2',
+        ];
+        keysToClear.forEach((key) => window.localStorage.removeItem(key));
+      } catch {
+        // Ignore storage errors
+      }
+
+      setCurrentUser(null);
+      setJustRegistered(false);
+      setAuthError(null);
+      if (deletedUserId) {
+        setUsers((prev) => prev.filter((u) => u.id !== deletedUserId));
+      }
+
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error: 'Errore di rete durante l’eliminazione del profilo. Riprova.',
+      };
+    }
+  }, [currentUser?.id]);
+
   return {
     currentUser,
     users,
@@ -364,9 +475,11 @@ export function useAuthStore() {
     clearJustRegistered,
     register,
     login,
+    uploadCurrentUserAvatar,
     updateCurrentUserProfile,
     syncCurrentUserLocations,
     refreshCurrentUserProfile,
     logout,
+    deleteOwnAccount,
   };
 }

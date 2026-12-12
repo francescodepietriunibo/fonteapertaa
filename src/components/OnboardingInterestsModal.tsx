@@ -21,6 +21,7 @@ import {
 } from '../utils/locationUtils';
 import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
 import { BrandIcon } from './BrandMark';
+import { Button, IconButton } from './Button';
 
 interface OnboardingInterestsModalProps {
   open: boolean;
@@ -249,7 +250,7 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
       {/* Header */}
       <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-black/8 dark:border-[#262626] flex items-start justify-between gap-4 shrink-0">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#4D7C0F] dark:text-[#BEF264]">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#4D7C0F] dark:text-[#c4f82a]">
             {mandatory ? (
               <BrandIcon size={20} roundedClassName="rounded-[6px]" />
             ) : (
@@ -273,15 +274,15 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
         </div>
 
         {!mandatory && (
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             disabled={saving}
             onClick={onClose}
             aria-label="Chiudi personalizzazione"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-[#18181b] border border-transparent dark:border-[#262626] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </IconButton>
         )}
       </div>
 
@@ -291,7 +292,7 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs sm:text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-              <Compass className="w-4 h-4 text-[#65A30D] dark:text-[#BEF264]" />
+              <Compass className="w-4 h-4 text-[#65A30D] dark:text-[#c4f82a]" />
               <span>Temi di interesse</span>
             </h3>
             <span className="text-[11px] font-semibold text-[#666666] dark:text-[#A1A1AA] tabular-nums-clean">
@@ -307,23 +308,18 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
                 (t) => t.toLowerCase() === topic.toLowerCase()
               );
               return (
-                <motion.button
+                <Button
                   key={topic}
-                  type="button"
-                  whileTap={{ scale: 0.94 }}
+                  variant={isSelected ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => toggleTopic(topic)}
                   aria-pressed={isSelected}
-                  className={`min-h-[38px] px-3.5 rounded-full text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer border ${
-                    isSelected
-                      ? 'bg-[#BEF264] text-[#0A0A0A] border-[#a3d919] shadow-[0_2px_10px_rgba(190,242,100,0.28)]'
-                      : 'bg-black/[0.04] dark:bg-[#18181b] text-[#111111] dark:text-[#E5E5E5] border-black/10 dark:border-[#262626] hover:border-black/25 dark:hover:border-white/25'
-                  }`}
                 >
                   {isSelected && (
                     <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.7} />
                   )}
                   <span>{topic}</span>
-                </motion.button>
+                </Button>
               );
             })}
           </div>
@@ -333,7 +329,7 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
         <section className="space-y-3 pt-4 border-t border-black/8 dark:border-[#262626]">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs sm:text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-              <MapPin className="w-4 h-4 text-[#65A30D] dark:text-[#BEF264]" />
+              <MapPin className="w-4 h-4 text-[#65A30D] dark:text-[#c4f82a]" />
               <span>Territorio / Città</span>
             </h3>
             <span className="text-[11px] font-medium text-[#666666] dark:text-[#A1A1AA]">
@@ -342,12 +338,12 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.98 }}
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => void handleDetectLocation()}
               disabled={locating}
-              className="sm:col-span-5 min-h-[44px] px-3.5 rounded-xl bg-[#BEF264]/20 dark:bg-[#BEF264]/14 border border-[#84CC16]/40 dark:border-[#BEF264]/35 text-[#365314] dark:text-[#BEF264] text-xs font-bold hover:bg-[#BEF264]/30 disabled:opacity-65 disabled:pointer-events-none transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="sm:col-span-5 text-[#365314] dark:text-[#c4f82a]"
             >
               {locating ? (
                 <>
@@ -360,64 +356,61 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
                   <span>Rileva posizione</span>
                 </>
               )}
-            </motion.button>
+            </Button>
 
             <form
               onSubmit={handleAddManualCity}
               className="sm:col-span-7 flex items-center gap-1.5"
             >
-              <div className="relative flex-1 flex items-center rounded-xl bg-black/[0.04] dark:bg-[#18181b] border border-black/10 dark:border-[#262626] focus-within:ring-2 focus-within:ring-[#BEF264]/45">
-                <Search className="w-3.5 h-3.5 text-[#666666] dark:text-[#9A9A9A] ml-3 shrink-0" />
+              <div className="relative flex-1 flex items-center rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 focus-within:ring-2 focus-within:ring-[#c4f82a]/45">
+                <Search className="w-3.5 h-3.5 text-[#666666] dark:text-[#9A9A9A] ml-3.5 shrink-0" />
                 <input
                   type="text"
                   value={manualCity}
                   onChange={(e) => setManualCity(e.target.value)}
                   placeholder="Cerca città o regione..."
                   aria-label="Cerca o aggiungi città o regione"
-                  className="w-full min-h-[44px] px-2 bg-transparent text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none"
+                  className="w-full min-h-[40px] px-2 bg-transparent text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none"
                 />
               </div>
-              <button
+              <Button
                 type="submit"
+                variant="secondary"
+                size="md"
                 disabled={!manualCity.trim()}
                 aria-label="Aggiungi territorio"
-                className="min-h-[44px] px-3 rounded-xl bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#0A0A0A] text-xs font-semibold hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none inline-flex items-center gap-1 cursor-pointer shrink-0"
+                className="shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
                 <span>Aggiungi</span>
-              </button>
+              </Button>
             </form>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
+            <Button
+              variant={isItaliaSelected ? 'primary' : 'secondary'}
+              size="sm"
               onClick={() => toggleLocation('Italia')}
               aria-pressed={isItaliaSelected}
-              className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border ${
-                isItaliaSelected
-                  ? 'bg-[#BEF264] text-[#0A0A0A] border-[#a3d919]'
-                  : 'bg-black/[0.04] dark:bg-[#18181b] text-[#111111] dark:text-[#E5E5E5] border-black/10 dark:border-[#262626]'
-              }`}
             >
               <MapPin className="w-3 h-3" />
               <span>Italia</span>
               {isItaliaSelected && <Check className="w-3 h-3" strokeWidth={2.6} />}
-            </motion.button>
+            </Button>
 
             {specificLocations.map((loc) => {
               const isPrimary = homeLocation?.toLowerCase() === loc.toLowerCase();
               return (
                 <div
                   key={loc}
-                  className="inline-flex items-center rounded-full bg-[#BEF264] text-[#0A0A0A] border border-[#a3d919] text-xs font-semibold overflow-hidden"
+                  className="inline-flex items-center rounded-full bg-[#c4f82a] text-[#09090b] text-xs font-semibold overflow-hidden"
                 >
                   <button
                     type="button"
                     onClick={() => setHomeLocation(loc)}
                     title={`Imposta ${loc} come territorio principale`}
-                    className="min-h-[34px] pl-3 pr-2 inline-flex items-center gap-1 cursor-pointer"
+                    className="h-9 pl-3.5 pr-2 inline-flex items-center gap-1 cursor-pointer active:scale-[0.96] transition-transform"
                   >
                     {isPrimary ? (
                       <Star className="w-3 h-3 fill-current shrink-0" />
@@ -430,7 +423,7 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
                     type="button"
                     onClick={() => toggleLocation(loc)}
                     aria-label={`Rimuovi ${loc}`}
-                    className="min-h-[34px] pr-2.5 pl-1 inline-flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer"
+                    className="h-9 pr-3 pl-1 inline-flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer"
                   >
                     <X className="w-3 h-3" strokeWidth={2.5} />
                   </button>
@@ -466,24 +459,22 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
         }`}
       >
         {!mandatory && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             disabled={saving}
             onClick={onClose}
-            className="min-h-[44px] px-3 rounded-full text-xs sm:text-sm font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] cursor-pointer"
           >
             Annulla
-          </button>
+          </Button>
         )}
 
-        <motion.button
-          type="button"
+        <Button
+          variant="primary"
+          size="lg"
           disabled={saving || selectedTopics.length === 0}
-          whileTap={{ scale: 0.98 }}
           onClick={() => void handleSave()}
-          className={`${
-            mandatory ? 'w-full sm:w-auto' : ''
-          } min-h-[46px] px-6 rounded-full bg-[#BEF264] text-[#0A0A0A] text-sm font-bold inline-flex items-center justify-center gap-2 hover:brightness-95 disabled:opacity-45 disabled:pointer-events-none transition-all cursor-pointer shadow-[0_8px_24px_rgba(190,242,100,0.28)]`}
+          className={`${mandatory ? 'w-full sm:w-auto' : ''} px-6`}
         >
           {saving ? (
             <>
@@ -496,7 +487,7 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
               <ArrowRight className="w-4 h-4" strokeWidth={2.4} />
             </>
           )}
-        </motion.button>
+        </Button>
       </div>
     </>
   );
@@ -508,16 +499,16 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
       <div
         role="main"
         aria-labelledby="onboarding-feed-title"
-        className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 bg-[#F6F6F4] dark:bg-[#0A0A0A] text-[#111111] dark:text-[#F5F5F5] overflow-x-hidden"
+        className="relative min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6 bg-[#F6F6F4] dark:bg-[#09090b] text-[#111111] dark:text-[#F5F5F5] overflow-x-hidden"
       >
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 overflow-hidden z-0 hidden dark:block"
         >
           <div
-            className="absolute -top-44 left-1/2 -translate-x-1/2 w-[720px] max-w-[140vw] h-[420px] rounded-full blur-[130px] opacity-10"
+            className="absolute -top-44 left-1/2 -translate-x-1/2 w-[720px] max-w-[140vw] h-[420px] rounded-full blur-[130px] opacity-[0.06]"
             style={{
-              background: 'radial-gradient(circle at 50% 42%, #BEF264 0%, transparent 70%)',
+              background: 'radial-gradient(circle at 50% 42%, #c4f82a 0%, transparent 70%)',
             }}
           />
         </div>

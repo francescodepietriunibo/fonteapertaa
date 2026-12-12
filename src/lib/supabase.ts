@@ -45,7 +45,9 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 export const ARTICLE_COVERS_BUCKET = 'article-covers';
+export const AVATARS_BUCKET = 'avatars';
 const MAX_COVER_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_AVATAR_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export function isSafeHttpUrl(rawUrl: string | null | undefined): boolean {
   if (!rawUrl) return false;
@@ -229,7 +231,8 @@ export function mapProfileRowToUser(
     'Lettore e contributore indipendente'
   ).trim();
 
-  const avatarCandidate = row?.avatar_url || metaAvatar || undefined;
+  const rowAvatar = typeof row?.avatar_url === 'string' ? row.avatar_url.trim() : '';
+  const avatarCandidate = rowAvatar || metaAvatar || undefined;
   const safeAvatar = sanitizeImageUrl(avatarCandidate) || undefined;
   const parsedDate = row?.created_at ? Date.parse(row.created_at) : NaN;
 
@@ -362,6 +365,270 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
   }
 
   return user;
+}
+
+export async function uploadUserAvatarToSupabase(
+  userId: string,
+  file: File
+): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase non configurato. Impossibile caricare la foto profilo.');
+  }
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('Seleziona un file immagine valido (JPG, PNG, WebP o AVIF).');
+  }
+  if (file.size > MAX_AVATAR_UPLOAD_BYTES) {
+    throw new Error('L’immagine supera il limite massimo di 5 MB. Scegli un file più leggero.');
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user || user.id !== userId) {
+    throw new Error('Sessione scaduta o non valida. Effettua nuovamente l’accesso.');
+  }
+
+  const nameParts = file.name.split('.');
+  const rawExt = nameParts.length > 1 ? nameParts.pop()?.toLowerCase() ?? '' : '';
+  const safeExtFromName = /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : '';
+  const extFromMime =
+    file.type === 'image/png'
+      ? 'png'
+      : file.type === 'image/webp'
+      ? 'webp'
+      : file.type === 'image/avif'
+      ? 'avif'
+      : file.type === 'image/gif'
+      ? 'gif'
+      : 'jpg';
+  const ext = safeExtFromName || extFromMime;
+
+  const filePath = `${user.id}/${Date.now()}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(AVATARS_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: file.type || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+    });
+
+  if (uploadError) {
+    throw new Error(
+      `Impossibile caricare la foto profilo su Storage: ${formatSupabaseError(uploadError)}`
+    );
+  }
+
+  const { data: publicUrlData } = supabase.storage
+    .from(AVATARS_BUCKET)
+    .getPublicUrl(filePath);
+
+  const publicUrl = publicUrlData?.publicUrl?.trim() ?? '';
+  if (!publicUrl || !isSafeHttpUrl(publicUrl)) {
+    throw new Error('Impossibile ottenere l’URL pubblico della foto profilo.');
+  }
+
+  return publicUrl;
+}
+
+export async function updateUserAvatarInSupabase(
+  userId: string,
+  publicUrl: string | null
+): Promise<UserAccount | null> {
+  if (!supabase) {
+    throw new Error('Supabase non configurato. Impossibile aggiornare la foto profilo.');
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user || user.id !== userId) {
+    throw new Error('Sessione scaduta o non valida. Effettua nuovamente l’accesso.');
+  }
+
+  const safeAvatar = publicUrl ? sanitizeImageUrl(publicUrl) || null : null;
+  if (publicUrl && !safeAvatar) {
+    throw new Error('URL della foto profilo non valido.');
+  }
+
+  let { data, error } = await supabase
+    .from('profiles')
+    .update({ avatar_url: safeAvatar })
+    .eq('id', user.id)
+    .select('*')
+    .maybeSingle();
+
+  if (!error && !data) {
+    const upserted = await supabase
+      .from('profiles')
+      .upsert({ id: user.id, avatar_url: safeAvatar }, { onConflict: 'id' })
+      .select('*')
+      .maybeSingle();
+    data = upserted.data;
+    error = upserted.error;
+  }
+
+  if (error) {
+    throw new Error(
+      `Impossibile salvare la foto nel profilo: ${formatSupabaseError(error)}`
+    );
+  }
+
+  const { error: metaError } = await supabase.auth.updateUser({
+    data: { avatar_url: safeAvatar },
+  });
+
+  if (metaError) {
+    throw new Error(
+      `Foto salvata nel profilo ma impossibile aggiornare i metadati account: ${formatSupabaseError(metaError)}`
+    );
+  }
+
+  if (!data) return null;
+  return mapProfileRowToUser(data as ProfileRow, {
+    id: user.id,
+    email: user.email,
+    metadata: {
+      ...(user.user_metadata ?? {}),
+      avatar_url: safeAvatar,
+    },
+  });
+}
+
+export async function updateUserProfileInSupabase(
+  user: UserAccount
+): Promise<UserAccount> {
+  if (!supabase) {
+    throw new Error('Supabase non configurato. Impossibile salvare il profilo.');
+  }
+
+  const {
+    data: { user: authUser },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !authUser || authUser.id !== user.id) {
+    throw new Error('Sessione scaduta o non valida. Effettua nuovamente l’accesso.');
+  }
+
+  const safeAvatar = user.avatarUrl ? sanitizeImageUrl(user.avatarUrl) || null : null;
+
+  const candidatePayloads: Record<string, unknown>[] = [
+    {
+      name: user.name,
+      full_name: user.name,
+      bio: user.role,
+      avatar_url: safeAvatar,
+      avatar_gradient: user.avatarGradient ?? 'cobalt',
+    },
+    {
+      name: user.name,
+      bio: user.role,
+      avatar_url: safeAvatar,
+    },
+    {
+      full_name: user.name,
+      avatar_url: safeAvatar,
+    },
+    {
+      name: user.name,
+      avatar_url: safeAvatar,
+    },
+    {
+      avatar_url: safeAvatar,
+    },
+  ];
+
+  let savedRow: ProfileRow | null = null;
+  let lastError: unknown = null;
+
+  for (const payload of candidatePayloads) {
+    const res = await supabase
+      .from('profiles')
+      .update(payload)
+      .eq('id', authUser.id)
+      .select('*')
+      .maybeSingle();
+
+    if (!res.error) {
+      if (res.data) {
+        savedRow = res.data as ProfileRow;
+        lastError = null;
+        break;
+      }
+      // Profile row did not exist yet -> insert/upsert
+      const upsertRes = await supabase
+        .from('profiles')
+        .upsert({ id: authUser.id, ...payload }, { onConflict: 'id' })
+        .select('*')
+        .maybeSingle();
+
+      if (!upsertRes.error) {
+        savedRow = (upsertRes.data as ProfileRow | null) ?? null;
+        lastError = null;
+        break;
+      }
+      lastError = upsertRes.error;
+      if (upsertRes.error.code !== 'PGRST204' && upsertRes.error.code !== '42703') {
+        break;
+      }
+      continue;
+    }
+
+    lastError = res.error;
+    if (res.error.code !== 'PGRST204' && res.error.code !== '42703') {
+      break;
+    }
+  }
+
+  if (lastError) {
+    throw new Error(
+      `Impossibile aggiornare il profilo su Supabase: ${formatSupabaseError(lastError)}`
+    );
+  }
+
+  const { error: metaError } = await supabase.auth.updateUser({
+    data: {
+      name: user.name,
+      full_name: user.name,
+      bio: user.role,
+      avatar_url: safeAvatar,
+    },
+  });
+
+  if (metaError) {
+    throw new Error(
+      `Profilo salvato ma impossibile aggiornare i metadati account: ${formatSupabaseError(metaError)}`
+    );
+  }
+
+  if (savedRow) {
+    const mapped = mapProfileRowToUser(savedRow, {
+      id: authUser.id,
+      email: authUser.email ?? user.email,
+      metadata: {
+        ...(authUser.user_metadata ?? {}),
+        name: user.name,
+        full_name: user.name,
+        bio: user.role,
+        avatar_url: safeAvatar,
+      },
+    });
+    return {
+      ...mapped,
+      avatarUrl: safeAvatar ?? undefined,
+      avatarGradient: user.avatarGradient ?? mapped.avatarGradient,
+    };
+  }
+
+  return {
+    ...user,
+    avatarUrl: safeAvatar ?? undefined,
+  };
 }
 
 /**
@@ -827,7 +1094,7 @@ async function hydrateMissingProfilesForArticleRows(
           const joined = Array.isArray(row.profiles)
             ? row.profiles[0] ?? null
             : row.profiles ?? null;
-          return !joined || !joined.role;
+          return !joined || !joined.role || joined.avatar_url === undefined;
         })
         .map((row) => row.author_id!)
     )
@@ -844,7 +1111,7 @@ async function hydrateMissingProfilesForArticleRows(
     if (error) {
       const retryMinimal = await supabase
         .from('profiles')
-        .select('id, full_name, role')
+        .select('id, full_name, role, avatar_url')
         .in('id', missingAuthorIds);
       data = retryMinimal.data;
       error = retryMinimal.error;
@@ -898,7 +1165,7 @@ export async function fetchArticlesFromSupabase(): Promise<Article[]> {
     if (error) {
       const retryLightJoin = await supabase
         .from('articles')
-        .select('*, profiles(full_name, role)')
+        .select('*, profiles(full_name, role, avatar_url)')
         .eq('status', 'published')
         .order('created_at', { ascending: false })
         .limit(60);
@@ -908,7 +1175,7 @@ export async function fetchArticlesFromSupabase(): Promise<Article[]> {
       if (error && (error.code === 'PGRST204' || error.code === '42703')) {
         const retryLightNoStatus = await supabase
           .from('articles')
-          .select('*, profiles(full_name, role)')
+          .select('*, profiles(full_name, role, avatar_url)')
           .order('created_at', { ascending: false })
           .limit(60);
         data = retryLightNoStatus.data;
@@ -962,7 +1229,7 @@ export async function fetchUserArticlesFromSupabase(userId: string): Promise<Art
     if (error) {
       const retryLightJoin = await supabase
         .from('articles')
-        .select('*, profiles(full_name, role)')
+        .select('*, profiles(full_name, role, avatar_url)')
         .eq('author_id', userId)
         .order('created_at', { ascending: false });
       data = retryLightJoin.data;
@@ -1692,20 +1959,20 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
   try {
     let { data, error } = await supabase
       .from('articles')
-      .select('*, profiles(*)')
+      .select('*, profiles(full_name, role)')
       .in('status', ['pending', 'under_review'])
       .order('created_at', { ascending: false })
       .limit(50);
 
     if (error) {
-      const retryLightJoin = await supabase
+      const retryFullJoin = await supabase
         .from('articles')
-        .select('*, profiles(full_name, role)')
+        .select('*, profiles(*)')
         .in('status', ['pending', 'under_review'])
         .order('created_at', { ascending: false })
         .limit(50);
-      data = retryLightJoin.data;
-      error = retryLightJoin.error;
+      data = retryFullJoin.data;
+      error = retryFullJoin.error;
     }
 
     if (error) {
@@ -1725,7 +1992,10 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
 
     const queuedArticles = hydratedRows
       .map((row) => mapArticleRowToArticle(row))
-      .filter((a): a is Article => Boolean(a));
+      .filter(
+        (a): a is Article =>
+          a !== null && (a.status === 'pending' || a.status === 'under_review')
+      );
 
     if (queuedArticles.length === 0) return [];
 
@@ -1794,24 +2064,236 @@ export async function moderateArticleInSupabase(
   const nextArticleStatus: ArticleStatus = decision === 'approve' ? 'published' : 'rejected';
   const nextReportStatus = decision === 'approve' ? 'dismissed' : 'confirmed';
 
-  const { error: articleError } = await supabase
+  const { data: updatedRows, error: articleError } = await supabase
     .from('articles')
     .update({ status: nextArticleStatus })
-    .eq('id', articleId);
+    .eq('id', articleId)
+    .select('id, status');
 
   if (articleError) {
     throw new Error(formatSupabaseError(articleError));
   }
 
-  // Update related reports status (best-effort; article may be pending without any reports)
+  if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+    throw new Error(
+      'Nessun articolo aggiornato su Supabase: verifica i permessi RLS per il ruolo Editor/Admin.'
+    );
+  }
+
+  // Close/update any open reports tied to this article
   try {
-    await supabase
+    const { error: reportError } = await supabase
       .from('article_reports')
       .update({ status: nextReportStatus })
-      .eq('article_id', articleId);
+      .eq('article_id', articleId)
+      .eq('status', 'open');
+
+    if (reportError) {
+      await supabase
+        .from('article_reports')
+        .update({ status: nextReportStatus })
+        .eq('article_id', articleId);
+    }
   } catch {
     // Ignore if article_reports has no matching rows or different status constraints
   }
 
   return nextArticleStatus;
 }
+
+export type ArticleSourceVoteType = 'reliable' | 'missing';
+
+interface ArticleSourceVoteRow {
+  article_id?: string | null;
+  user_id?: string | null;
+  vote_type?: string | null;
+}
+
+export interface ArticleSourceVotesSummary {
+  reliableCount: number;
+  missingCount: number;
+  userVote: ArticleSourceVoteType | null;
+  loaded: boolean;
+}
+
+export async function fetchArticleSourceVotesFromSupabase(
+  articleId: string,
+  currentUserId?: string | null
+): Promise<ArticleSourceVotesSummary> {
+  const empty: ArticleSourceVotesSummary = {
+    reliableCount: 0,
+    missingCount: 0,
+    userVote: null,
+    loaded: false,
+  };
+  if (!supabase || !articleId) return empty;
+
+  try {
+    const { data, error } = await supabase
+      .from('article_source_votes')
+      .select('user_id, vote_type')
+      .eq('article_id', articleId);
+
+    if (error || !Array.isArray(data)) {
+      return empty;
+    }
+
+    let reliableCount = 0;
+    let missingCount = 0;
+    let userVote: ArticleSourceVoteType | null = null;
+
+    (data as ArticleSourceVoteRow[]).forEach((row) => {
+      const type = (row.vote_type ?? '').trim().toLowerCase();
+      if (type === 'reliable') reliableCount += 1;
+      else if (type === 'missing') missingCount += 1;
+
+      if (currentUserId && row.user_id && String(row.user_id) === currentUserId) {
+        if (type === 'reliable') userVote = 'reliable';
+        else if (type === 'missing') userVote = 'missing';
+      }
+    });
+
+    return {
+      reliableCount,
+      missingCount,
+      userVote,
+      loaded: true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function upsertArticleSourceVoteInSupabase(
+  articleId: string,
+  expectedUserId: string,
+  voteType: ArticleSourceVoteType
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase || !articleId || !expectedUserId) {
+    return { ok: false, error: 'Servizio database non disponibile.' };
+  }
+
+  try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError) {
+      return { ok: false, error: formatSupabaseError(authError) };
+    }
+    if (!user || user.id !== expectedUserId) {
+      return { ok: false, error: 'Effettua l’accesso per votare le fonti.' };
+    }
+
+    const { error } = await supabase
+      .from('article_source_votes')
+      .upsert(
+        {
+          article_id: articleId,
+          user_id: user.id,
+          vote_type: voteType,
+        },
+        { onConflict: 'article_id,user_id' }
+      );
+
+    if (error) {
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: formatSupabaseError(err, 'Errore durante il salvataggio del voto.') };
+  }
+}
+
+export async function deleteArticleSourceVoteInSupabase(
+  articleId: string,
+  expectedUserId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase || !articleId || !expectedUserId) {
+    return { ok: false, error: 'Servizio database non disponibile.' };
+  }
+
+  try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError) {
+      return { ok: false, error: formatSupabaseError(authError) };
+    }
+    if (!user || user.id !== expectedUserId) {
+      return { ok: false, error: 'Effettua l’accesso per rimuovere il voto.' };
+    }
+
+    const { error } = await supabase
+      .from('article_source_votes')
+      .delete()
+      .eq('article_id', articleId)
+      .eq('user_id', user.id);
+
+    if (error) {
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: formatSupabaseError(err, 'Errore durante la rimozione del voto.') };
+  }
+}
+
+export interface AuthorProfileRemoteStats {
+  totalLikes: number | null;
+  reliableSourceVotes: number | null;
+}
+
+/**
+ * Fetches real aggregate likes (article_likes) and reliable source verification votes
+ * (article_source_votes where vote_type = 'reliable') across the user's authored articles.
+ */
+export async function fetchAuthorProfileStatsFromSupabase(
+  articleIds: string[]
+): Promise<AuthorProfileRemoteStats> {
+  if (!supabase) {
+    return { totalLikes: null, reliableSourceVotes: null };
+  }
+
+  const uniqueIds = Array.from(
+    new Set(articleIds.map((id) => String(id).trim()).filter(Boolean))
+  );
+  if (uniqueIds.length === 0) {
+    return { totalLikes: 0, reliableSourceVotes: 0 };
+  }
+
+  const [likesRes, votesRes] = await Promise.allSettled([
+    supabase.from('article_likes').select('article_id, user_id').in('article_id', uniqueIds),
+    supabase
+      .from('article_source_votes')
+      .select('article_id, vote_type')
+      .in('article_id', uniqueIds)
+      .eq('vote_type', 'reliable'),
+  ]);
+
+  let totalLikes: number | null = null;
+  if (
+    likesRes.status === 'fulfilled' &&
+    !likesRes.value.error &&
+    Array.isArray(likesRes.value.data)
+  ) {
+    totalLikes = likesRes.value.data.length;
+  }
+
+  let reliableSourceVotes: number | null = null;
+  if (
+    votesRes.status === 'fulfilled' &&
+    !votesRes.value.error &&
+    Array.isArray(votesRes.value.data)
+  ) {
+    reliableSourceVotes = votesRes.value.data.length;
+  }
+
+  return { totalLikes, reliableSourceVotes };
+}
+

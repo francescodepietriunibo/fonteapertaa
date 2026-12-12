@@ -1,21 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Camera, Check, Loader2, Trash2, X } from 'lucide-react';
-import { UpdateProfilePatch } from '../hooks/useAuthStore';
+import { AlertCircle, Camera, Check, Loader2, Trash2, X } from 'lucide-react';
+import { AuthActionResult, UpdateProfilePatch } from '../hooks/useAuthStore';
 import { AVATAR_GRADIENT_PRESETS, UserAccount } from '../types';
-import { compressAvatarFile } from '../utils/imageUtils';
 import { UserAvatar } from './UserAvatar';
+import { Button, IconButton, getButtonClasses } from './Button';
 
 interface EditProfileModalProps {
   open: boolean;
   user: UserAccount | null;
-  onSave: (patch: UpdateProfilePatch) => void;
+  onUploadAvatar: (file: File) => Promise<AuthActionResult>;
+  onSave: (patch: UpdateProfilePatch) => Promise<AuthActionResult>;
   onClose: () => void;
 }
 
 export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   open,
   user,
+  onUploadAvatar,
   onSave,
   onClose,
 }) => {
@@ -24,7 +26,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(user?.avatarUrl);
   const [avatarGradient, setAvatarGradient] = useState<string>(user?.avatarGradient ?? 'cobalt');
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -34,46 +38,77 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setAvatarUrl(user.avatarUrl);
     setAvatarGradient(user.avatarGradient ?? 'cobalt');
     setError(null);
+    setAvatarSuccess(null);
+    setSaving(false);
   }, [open, user]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !uploading && !saving) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, uploading, saving, onClose]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (!file || uploading) return;
+
     setUploading(true);
     setError(null);
+    setAvatarSuccess(null);
     try {
-      const result = await compressAvatarFile(file, 240, 0.82);
-      setAvatarUrl(result.dataUrl);
+      const result = await onUploadAvatar(file);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setAvatarUrl(result.user?.avatarUrl);
+      setAvatarSuccess('Foto profilo caricata e salvata.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore nel caricamento della foto profilo.');
+      setError(
+        err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : 'Errore nel caricamento della foto profilo.'
+      );
     } finally {
       setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || uploading) return;
     if (!name.trim()) {
       setError('Inserisci il tuo nome.');
       return;
     }
-    onSave({
-      name: name.trim(),
-      role: role.trim() || 'Lettore e contributore indipendente',
-      avatarUrl: avatarUrl ?? null,
-      avatarGradient,
-    });
-    onClose();
+
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await onSave({
+        name: name.trim(),
+        role: role.trim() || 'Lettore e contributore indipendente',
+        avatarUrl: avatarUrl ?? null,
+        avatarGradient,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : 'Impossibile salvare le modifiche al profilo.'
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -113,17 +148,17 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           >
             Modifica Profilo
           </h2>
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={onClose}
             aria-label="Chiudi modifica profilo"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.95] cursor-pointer"
           >
             <X className="w-4 h-4" />
-          </button>
+          </IconButton>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-6 space-y-5">
           {/* Avatar Preview + Upload */}
           <div className="flex flex-col items-center gap-3.5">
             <div className="relative">
@@ -136,14 +171,19 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 roundedClassName="rounded-3xl shadow-md"
               />
               {avatarUrl && (
-                <button
-                  type="button"
-                  onClick={() => setAvatarUrl(undefined)}
+                <IconButton
+                  variant="danger"
+                  size="sm"
+                  disabled={uploading || saving}
+                  onClick={() => {
+                    setAvatarUrl(undefined);
+                    setAvatarSuccess(null);
+                  }}
                   aria-label="Rimuovi foto profilo"
-                  className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-[#EF4444] text-white flex items-center justify-center shadow-sm active:scale-[0.95] cursor-pointer"
+                  className="absolute -top-2 -right-2 !w-7 !h-7"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                </IconButton>
               )}
             </div>
 
@@ -151,26 +191,39 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              disabled={uploading || saving}
               onChange={(e) => void handleFileChange(e)}
               className="hidden"
               id="edit-profile-avatar-upload"
             />
             <label
               htmlFor="edit-profile-avatar-upload"
-              className="min-h-[38px] px-4 rounded-full liquid-glass text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 active:scale-[0.98] cursor-pointer"
+              className={`${getButtonClasses('secondary', 'sm')} ${
+                uploading || saving ? 'opacity-50 pointer-events-none' : ''
+              }`}
             >
               {uploading ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16] dark:text-[#A3E635]" />
-                  <span>Ottimizzazione...</span>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#65A30D] dark:text-[#c4f82a]" />
+                  <span>Caricamento su Storage...</span>
                 </>
               ) : (
                 <>
-                  <Camera className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
+                  <Camera className="w-3.5 h-3.5 text-[#65A30D] dark:text-[#c4f82a]" />
                   <span>{avatarUrl ? 'Cambia foto' : 'Carica foto profilo'}</span>
                 </>
               )}
             </label>
+
+            {avatarSuccess && (
+              <p
+                role="status"
+                className="text-xs font-medium text-[#4D7C0F] dark:text-[#c4f82a] inline-flex items-center gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
+                <span>{avatarSuccess}</span>
+              </p>
+            )}
           </div>
 
           {/* 6 Editorial Gradient Presets */}
@@ -240,17 +293,31 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           </div>
 
           {error && (
-            <p role="alert" className="text-xs font-medium text-[#EF4444]">
-              {error}
-            </p>
+            <div
+              role="alert"
+              className="rounded-2xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs font-medium text-red-600 dark:text-red-400 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{error}</span>
+            </div>
           )}
 
-          <button
+          <Button
             type="submit"
-            className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+            variant="primary"
+            size="xl"
+            disabled={uploading || saving}
+            className="w-full"
           >
-            Salva modifiche
-          </button>
+            {saving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Salvataggio...</span>
+              </>
+            ) : (
+              <span>Salva modifiche</span>
+            )}
+          </Button>
         </form>
           </motion.div>
         </motion.div>

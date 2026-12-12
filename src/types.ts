@@ -189,7 +189,7 @@ export interface ReaderPreferences {
   emailAlertLocations: string[];
 }
 
-export type NavTab = 'prima-pagina' | 'scrivi' | 'profilo';
+export type NavTab = 'prima-pagina' | 'scrivi' | 'salvati' | 'profilo';
 export type FeedFilter = 'tutti' | 'in-diretta' | 'approfondimenti';
 export type FeedSort = 'per-te' | 'recenti';
 export type SourceVote = 'trust' | 'flag';

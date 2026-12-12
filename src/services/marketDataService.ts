@@ -831,9 +831,32 @@ interface CachedQuoteEntry {
 }
 
 const quoteCache = new Map<string, CachedQuoteEntry>();
+const marketRefreshListeners = new Set<() => Promise<void>>();
 const CACHE_TTL_MS = 180_000;
 const QUOTA_COOLDOWN_MS = 5 * 60_000;
 let twelveDataCooldownUntil = 0;
+
+/**
+ * Clears cached market quotes and triggers an immediate reload across all active
+ * useMarketQuotes hooks (e.g. from pull-to-refresh or manual refresh).
+ */
+export async function triggerMarketQuotesRefresh(timeoutMs = 4500): Promise<void> {
+  quoteCache.clear();
+  if (marketRefreshListeners.size === 0) return;
+
+  const tasks = Array.from(marketRefreshListeners).map((fn) =>
+    fn().catch(() => {
+      // Ignore individual ticker refresh errors
+    })
+  );
+
+  await Promise.race([
+    Promise.allSettled(tasks),
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, timeoutMs);
+    }),
+  ]);
+}
 
 function isWeekendNow(): boolean {
   const day = new Date().getDay();
@@ -1237,6 +1260,39 @@ export function useMarketQuotes(codes: readonly string[]) {
   const refresh = useCallback(() => {
     normalizedCodes.forEach((code) => quoteCache.delete(code));
     setRefreshNonce((n) => n + 1);
+  }, [normalizedCodes]);
+
+  // Subscribe to global pull-to-refresh events and await live fetches cleanly
+  useEffect(() => {
+    if (normalizedCodes.length === 0) return;
+
+    const listener = async () => {
+      normalizedCodes.forEach((code) => quoteCache.delete(code));
+      setIsLoading(true);
+      const results = await Promise.all(
+        normalizedCodes.map(async (code) => {
+          const asset = resolveOrCreateMarketAsset(code);
+          if (!asset) return null;
+          return fetchRealAssetQuote(asset);
+        })
+      );
+      const fetchedAt = Date.now();
+      setQuotesMap((prev) => {
+        const merged: Record<string, MarketQuote> = { ...prev };
+        results.forEach((quote) => {
+          if (!quote) return;
+          quoteCache.set(quote.code, { quote, fetchedAt });
+          merged[quote.code] = quote;
+        });
+        return merged;
+      });
+      setIsLoading(false);
+    };
+
+    marketRefreshListeners.add(listener);
+    return () => {
+      marketRefreshListeners.delete(listener);
+    };
   }, [normalizedCodes]);
 
   useEffect(() => {

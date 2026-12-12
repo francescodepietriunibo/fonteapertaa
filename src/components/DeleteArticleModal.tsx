@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Loader2, Trash2, X } from 'lucide-react';
 import { Article } from '../types';
+import { Button, IconButton } from './Button';
 
 interface DeleteArticleModalProps {
   article: Article | null;
@@ -100,15 +101,15 @@ export const DeleteArticleModal: React.FC<DeleteArticleModalProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
+            <IconButton
+              variant="secondary"
+              size="md"
               disabled={deleting}
               onClick={onClose}
               aria-label="Chiudi finestra di conferma"
-              className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 disabled:opacity-40 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
-            </button>
+            </IconButton>
           </div>
 
           <p className="text-sm leading-relaxed text-[#444444] dark:text-[#CCCCCC]">
@@ -127,20 +128,20 @@ export const DeleteArticleModal: React.FC<DeleteArticleModalProps> = ({
           )}
 
           <div className="pt-1 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="lg"
               disabled={deleting}
               onClick={onClose}
-              className="min-h-[44px] px-5 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/15 disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer"
             >
               Annulla
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="lg"
               disabled={deleting}
               onClick={() => void handleConfirm()}
-              className="min-h-[44px] px-5 rounded-full bg-[#EF4444] text-white text-sm font-semibold shadow-sm hover:bg-[#DC2626] disabled:opacity-65 disabled:pointer-events-none active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {deleting ? (
                 <>
@@ -153,7 +154,7 @@ export const DeleteArticleModal: React.FC<DeleteArticleModalProps> = ({
                   <span>Elimina definitivamente</span>
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </div>
           </motion.div>

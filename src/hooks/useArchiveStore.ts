@@ -225,6 +225,80 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     };
   }, [activeUserId, canModerate]);
 
+  // Immediately propagate currentUser avatar / name / bio updates to all loaded articles
+  const currentAvatarUrl = options?.currentUser?.avatarUrl;
+  const currentName = options?.currentUser?.name;
+  const currentRoleBio = options?.currentUser?.role;
+
+  useEffect(() => {
+    if (!activeUserId) return;
+
+    const patchArticleAuthor = (article: Article): Article => {
+      let changed = false;
+      let next = article;
+
+      if (article.authorId === activeUserId) {
+        if (
+          article.authorAvatarUrl !== currentAvatarUrl ||
+          (currentName && article.authorName !== currentName) ||
+          (currentRoleBio && article.authorRole !== currentRoleBio)
+        ) {
+          next = {
+            ...next,
+            authorAvatarUrl: currentAvatarUrl,
+            ...(currentName ? { authorName: currentName } : {}),
+            ...(currentRoleBio ? { authorRole: currentRoleBio } : {}),
+          };
+          changed = true;
+        }
+      }
+
+      if (article.coAuthor && article.coAuthor.id === activeUserId) {
+        if (
+          article.coAuthor.avatarUrl !== currentAvatarUrl ||
+          (currentName && article.coAuthor.name !== currentName)
+        ) {
+          next = {
+            ...next,
+            coAuthor: {
+              ...article.coAuthor,
+              avatarUrl: currentAvatarUrl,
+              ...(currentName ? { name: currentName } : {}),
+            },
+          };
+          changed = true;
+        }
+      }
+
+      return changed ? next : article;
+    };
+
+    const patchList = (list: Article[]) => {
+      let anyChanged = false;
+      const mapped = list.map((a) => {
+        const updated = patchArticleAuthor(a);
+        if (updated !== a) anyChanged = true;
+        return updated;
+      });
+      return anyChanged ? mapped : list;
+    };
+
+    setArticles(patchList);
+    setMyArticles(patchList);
+    setModerationQueue((prev) => {
+      let anyChanged = false;
+      const mapped = prev.map((entry) => {
+        const updated = patchArticleAuthor(entry.article);
+        if (updated !== entry.article) {
+          anyChanged = true;
+          return { ...entry, article: updated };
+        }
+        return entry;
+      });
+      return anyChanged ? mapped : prev;
+    });
+  }, [activeUserId, currentAvatarUrl, currentName, currentRoleBio]);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(SOURCE_VOTES_KEY, JSON.stringify(sourceVotes));
@@ -647,7 +721,7 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       if (nextStatus === 'published') {
         const refreshed = await fetchArticlesFromSupabase();
         const withLikes = await hydrateLikesForArticles(refreshed, activeUserId);
-        setArticles(withLikes);
+        setArticles(withLikes.filter((a) => a.status === 'published'));
       } else {
         setArticles((prev) => prev.filter((a) => a.id !== articleId));
       }
@@ -656,6 +730,29 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     },
     [activeUserId, hydrateLikesForArticles]
   );
+
+  const refreshAllData = useCallback(async () => {
+    if (!isSupabaseConfigured || !activeUserId) return;
+
+    await Promise.allSettled([
+      fetchArticlesFromSupabase().then(async (remoteArticles) => {
+        const withLikes = await hydrateLikesForArticles(remoteArticles, activeUserId);
+        setArticles(withLikes);
+      }),
+      fetchUserArticlesFromSupabase(activeUserId).then(async (remoteMyArticles) => {
+        const withLikes = await hydrateLikesForArticles(remoteMyArticles, activeUserId);
+        setMyArticles(withLikes);
+      }),
+      fetchUserBookmarksFromSupabase(activeUserId).then((remoteSavedIds) => {
+        if (remoteSavedIds) setSavedIds(remoteSavedIds);
+      }),
+      canModerate
+        ? fetchModerationQueueFromSupabase().then((items) => {
+            setModerationQueue(items);
+          })
+        : Promise.resolve(),
+    ]);
+  }, [activeUserId, canModerate, hydrateLikesForArticles]);
 
   return {
     articles,
@@ -678,6 +775,7 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     publishArticle,
     updateArticle,
     deleteArticle,
+    refreshAllData,
     refreshModerationQueue,
     reportArticle,
     moderateArticle,

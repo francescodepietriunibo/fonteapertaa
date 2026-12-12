@@ -44,6 +44,7 @@ import { estimateReadingMinutes } from '../utils/dateUtils';
 import { compressImageFile } from '../utils/imageUtils';
 import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
 import { RoleBadge, canPublishDirectly } from './RoleBadge';
+import { Button, IconButton, getButtonClasses } from './Button';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 
@@ -771,19 +772,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
-            >
+            <Button variant="secondary" size="sm" onClick={onCancel}>
               Annulla
-            </button>
+            </Button>
 
-            <button
-              type="submit"
-              disabled={publishing}
-              className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.97] disabled:opacity-65 disabled:pointer-events-none transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
+            <Button type="submit" variant="primary" size="sm" disabled={publishing}>
               {publishing ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -794,34 +787,34 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   {isEditMode ? 'Salva modifiche' : isLive ? 'Pubblica live' : 'Pubblica'}
                 </span>
               )}
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Collaborative Co-Author Selector Strip */}
         <div className="flex flex-wrap items-center gap-2">
           {coAuthor ? (
-            <div className="inline-flex items-center gap-2 pl-2 pr-2.5 py-1 rounded-full bg-[#BEF264]/45 dark:bg-[#BEF264]/18 border border-[#84CC16]/35 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
+            <div className="inline-flex items-center gap-2 pl-2.5 pr-2 py-1 rounded-full bg-[#c4f82a]/20 border border-[#c4f82a]/40 text-xs font-semibold text-[#111111] dark:text-zinc-100">
               <span>Co-autore: {coAuthor.name}</span>
               <span className="text-[11px] font-medium opacity-70">{coAuthor.handle}</span>
               <button
                 type="button"
                 onClick={() => setCoAuthor(null)}
                 aria-label={`Rimuovi co-autore ${coAuthor.name}`}
-                className="w-5 h-5 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center hover:text-[#EF4444] cursor-pointer"
+                className="w-5 h-5 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center hover:text-red-500 active:scale-[0.96] transition-all cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
               onClick={() => setShowCoAuthorPicker((v) => !v)}
-              className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/8 hover:bg-black/10 dark:hover:bg-white/14 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <UserPlus className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
+              <UserPlus className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.25} />
               <span>+ Aggiungi Co-autore</span>
-            </button>
+            </Button>
           )}
         </div>
 
@@ -839,17 +832,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   className="w-full min-h-[38px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
                 />
               </div>
-              <button
-                type="button"
+              <IconButton
+                variant="secondary"
+                size="sm"
                 onClick={() => {
                   setShowCoAuthorPicker(false);
                   setCoAuthorQuery('');
                 }}
                 aria-label="Chiudi selezione co-autore"
-                className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
-              </button>
+              </IconButton>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto">
@@ -958,19 +951,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                       {coverMeta}
                     </span>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    darkSurface
+                    size="xs"
                     onClick={() => {
                       setCoverImage('');
                       setCoverCaption('');
                       setCoverMeta(null);
                     }}
                     aria-label="Rimuovi foto di copertina"
-                    className="min-h-[32px] px-3 rounded-full bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                    className="bg-black/65"
                   >
                     <X className="w-3.5 h-3.5" />
                     <span>Rimuovi</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
               <input
@@ -979,7 +974,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 onChange={(e) => setCoverCaption(e.target.value)}
                 placeholder="Didascalia e credito fotografico (opzionale)..."
                 aria-label="Didascalia immagine di copertina"
-                className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
+                className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#c4f82a]"
               />
             </div>
           ) : (
@@ -994,29 +989,29 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               />
               <label
                 htmlFor="news-cover-upload"
-                className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/8 hover:bg-black/10 dark:hover:bg-white/14 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className={getButtonClasses('secondary', 'xs')}
               >
                 {coverUploading ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16]" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4D7C0F] dark:text-[#c4f82a]" />
                     <span>Compressione...</span>
                   </>
                 ) : (
                   <>
-                    <Camera className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
+                    <Camera className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" />
                     <span>Aggiungi copertina</span>
                   </>
                 )}
               </label>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="xs"
                 onClick={() => setShowCoverUrlInput((v) => !v)}
-                className="min-h-[34px] px-3 rounded-full bg-black/5 dark:bg-white/8 hover:bg-black/10 dark:hover:bg-white/14 text-xs font-medium text-[#666666] dark:text-[#A1A1A6] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Link2 className="w-3.5 h-3.5" />
                 <span>URL copertina</span>
-              </button>
+              </Button>
             </div>
           )}
 
@@ -1073,9 +1068,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   Sezione {String(idx + 1).padStart(2, '0')}
                 </span>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
+                <div className="flex items-center gap-1.5">
+                  <IconButton
+                    variant={section.imageUrl !== undefined ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() =>
                       updateSection(
                         section.id,
@@ -1090,46 +1086,41 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         : 'Rimuovi blocco immagine'
                     }
                     title="Immagine della sezione"
-                    className={`w-8 h-8 rounded-[10px] flex items-center justify-center transition-colors cursor-pointer ${
-                      section.imageUrl !== undefined
-                        ? 'bg-[#BEF264] text-[#111111]'
-                        : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-                    }`}
                   >
-                    <ImagePlus className="w-3.5 h-3.5" strokeWidth={2.25} />
-                  </button>
+                    <ImagePlus className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  </IconButton>
 
                   {sections.length > 1 && (
                     <>
-                      <button
-                        type="button"
+                      <IconButton
+                        variant="secondary"
+                        size="sm"
                         onClick={() => moveSection(idx, -1)}
                         disabled={idx === 0}
                         aria-label="Sposta sezione in alto"
                         title="Sposta su"
-                        className="w-8 h-8 rounded-[10px] bg-black/5 dark:bg-white/8 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                       >
-                        <ArrowUp className="w-3.5 h-3.5" strokeWidth={2.25} />
-                      </button>
-                      <button
-                        type="button"
+                        <ArrowUp className="w-3.5 h-3.5" strokeWidth={2.2} />
+                      </IconButton>
+                      <IconButton
+                        variant="secondary"
+                        size="sm"
                         onClick={() => moveSection(idx, 1)}
                         disabled={idx === sections.length - 1}
                         aria-label="Sposta sezione in basso"
                         title="Sposta giù"
-                        className="w-8 h-8 rounded-[10px] bg-black/5 dark:bg-white/8 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
                       >
-                        <ArrowDown className="w-3.5 h-3.5" strokeWidth={2.25} />
-                      </button>
-                      <button
-                        type="button"
+                        <ArrowDown className="w-3.5 h-3.5" strokeWidth={2.2} />
+                      </IconButton>
+                      <IconButton
+                        variant="danger"
+                        size="sm"
                         onClick={() => removeSection(section.id)}
                         aria-label="Elimina sezione"
                         title="Elimina sezione"
-                        className="w-8 h-8 rounded-[10px] bg-black/5 dark:bg-white/8 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={2.25} />
-                      </button>
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={2.2} />
+                      </IconButton>
                     </>
                   )}
                 </div>
@@ -1171,8 +1162,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                           aspectClassName="aspect-[16/10]"
                           className="rounded-2xl"
                         />
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          darkSurface
+                          size="xs"
                           onClick={() =>
                             updateSection(section.id, {
                               imageUrl: undefined,
@@ -1180,32 +1173,32 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                             })
                           }
                           aria-label="Rimuovi immagine della sezione"
-                          className="absolute top-2.5 right-2.5 min-h-[30px] px-2.5 rounded-[10px] bg-black/65 backdrop-blur-md text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                          className="absolute top-2.5 right-2.5 bg-black/65"
                         >
                           <X className="w-3.5 h-3.5" strokeWidth={2.25} />
                           <span>Rimuovi</span>
-                        </button>
+                        </Button>
                       </div>
                       <input
                         type="text"
                         value={section.imageCaption ?? ''}
                         onChange={(e) => updateSection(section.id, { imageCaption: e.target.value })}
                         placeholder="Didascalia della foto..."
-                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
+                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#c4f82a]"
                       />
                     </div>
                   ) : (
                     <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-dashed border-black/15 dark:border-white/15 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="min-h-[36px] px-3.5 rounded-[10px] bg-white dark:bg-[#1E1E1E] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer">
+                        <label className={getButtonClasses('secondary', 'xs')}>
                           {sectionUploadingId === section.id ? (
                             <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16]" strokeWidth={2.25} />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.25} />
                               <span>Ottimizzazione...</span>
                             </>
                           ) : (
                             <>
-                              <Camera className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" strokeWidth={2.25} />
+                              <Camera className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.25} />
                               <span>Carica foto sezione</span>
                             </>
                           )}
@@ -1217,18 +1210,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                           />
                         </label>
 
-                        <button
-                          type="button"
+                        <Button
+                          variant="danger"
+                          size="xs"
                           onClick={() =>
                             updateSection(section.id, {
                               imageUrl: undefined,
                               imageCaption: undefined,
                             })
                           }
-                          className="text-xs font-medium text-[#666666] hover:text-[#EF4444] cursor-pointer"
                         >
                           Chiudi
-                        </button>
+                        </Button>
                       </div>
 
                       <input
@@ -1246,118 +1239,58 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           ))}
         </section>
 
-        {/* Sleek Squircle-Icon Toolbar */}
+        {/* Unified Pill Toolbar */}
         <div className="pt-3 flex flex-wrap items-center gap-2 border-t border-black/8 dark:border-white/10">
-          <button
-            type="button"
-            onClick={addSection}
-            className="min-h-[40px] pl-2 pr-3.5 rounded-[12px] liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
-          >
-            <span className="w-6 h-6 rounded-[7px] bg-[#111111] dark:bg-[#BEF264] text-[#BEF264] dark:text-[#111111] inline-flex items-center justify-center shrink-0">
-              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-            </span>
+          <Button variant="secondary" size="md" onClick={addSection}>
+            <Plus className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.3} />
             <span>Aggiungi Sezione</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={handleToolbarAddImage}
-            className="min-h-[40px] pl-2 pr-3.5 rounded-[12px] liquid-glass text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
-          >
-            <span className="w-6 h-6 rounded-[7px] bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#BEF264] inline-flex items-center justify-center shrink-0">
-              <ImagePlus className="w-3.5 h-3.5" strokeWidth={2.25} />
-            </span>
+          <Button variant="secondary" size="md" onClick={handleToolbarAddImage}>
+            <ImagePlus className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.1} />
             <span>Immagine</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant={showSourcesBuilder ? 'primary' : 'secondary'}
+            size="md"
             onClick={handleToolbarAddSource}
-            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
-              showSourcesBuilder
-                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                : 'liquid-glass text-[#111111] dark:text-[#F5F5F5]'
-            }`}
           >
-            <span
-              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
-                showSourcesBuilder
-                  ? 'bg-[#111111] text-[#BEF264]'
-                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#BEF264]'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" strokeWidth={2.25} />
-            </span>
+            <FileText className="w-4 h-4" strokeWidth={2.1} />
             <span>Fonte</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant={showFactsBuilder ? 'primary' : 'secondary'}
+            size="md"
             onClick={() => setShowFactsBuilder((v) => !v)}
-            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
-              showFactsBuilder
-                ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111]'
-                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6]'
-            }`}
           >
-            <span
-              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
-                showFactsBuilder
-                  ? 'bg-[#BEF264] text-[#111111]'
-                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
-              }`}
-            >
-              <ListChecks className="w-3.5 h-3.5" strokeWidth={2.25} />
-            </span>
+            <ListChecks className="w-4 h-4" strokeWidth={2.1} />
             <span>Dati Chiave</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant={showPollBuilder ? 'primary' : 'secondary'}
+            size="md"
             onClick={handleToolbarTogglePoll}
-            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
-              showPollBuilder
-                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6]'
-            }`}
           >
-            <span
-              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
-                showPollBuilder
-                  ? 'bg-[#111111] text-[#BEF264]'
-                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" strokeWidth={2.25} />
-            </span>
+            <BarChart3 className="w-4 h-4" strokeWidth={2.1} />
             <span>Sondaggio</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant={showMarketPicker || allSelectedTickers.length > 0 ? 'primary' : 'secondary'}
+            size="md"
             onClick={handleToolbarToggleMarket}
-            className={`min-h-[40px] pl-2 pr-3.5 rounded-[12px] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.97] transition-all cursor-pointer ${
-              showMarketPicker || allSelectedTickers.length > 0
-                ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                : 'bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#A1A1A6]'
-            }`}
           >
-            <span
-              className={`w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 ${
-                showMarketPicker || allSelectedTickers.length > 0
-                  ? 'bg-[#111111] text-[#BEF264]'
-                  : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5]'
-              }`}
-            >
-              <TrendingUp className="w-3.5 h-3.5" strokeWidth={2.25} />
-            </span>
+            <TrendingUp className="w-4 h-4" strokeWidth={2.1} />
             <span>+ Titolo / Borsa</span>
             {allSelectedTickers.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-[#111111]/12 text-[10.5px] font-bold tabular-nums-clean">
+              <span className="px-1.5 py-0.5 rounded-full bg-black/12 text-[10.5px] font-bold tabular-nums-clean">
                 {allSelectedTickers.length}
               </span>
             )}
-          </button>
+          </Button>
         </div>
 
         {/* Attached & Inline-Detected Market Ticker Chips */}
@@ -1458,13 +1391,14 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </div>
 
             {normalizeCustomTickerInput(marketQuery) && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 onClick={handleAttachManualTicker}
-                className="min-h-[42px] px-3.5 rounded-xl bg-[#BEF264] text-[#111111] text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                className="shrink-0"
               >
                 Allega {normalizeCustomTickerInput(marketQuery)}
-              </button>
+              </Button>
             )}
           </div>
 
@@ -1520,25 +1454,22 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         </button>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
+                          <Button
+                            variant={isSelected ? 'primary' : 'secondary'}
+                            size="xs"
                             onClick={() => handleSelectSearchTicker(item)}
-                            className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                              isSelected
-                                ? 'bg-[#BEF264] text-[#111111]'
-                                : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111]'
-                            }`}
                           >
                             {isSelected ? 'Allegato' : 'Allega'}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="xs"
                             onClick={() => insertTickerIntoDraft(item.symbol, item)}
                             title={`Inserisci $${item.symbol} nel testo`}
-                            className="min-h-[30px] px-2 rounded-lg bg-black/5 dark:bg-white/8 hover:bg-[#BEF264] hover:text-[#111111] font-mono text-[10.5px] font-bold text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer whitespace-nowrap"
+                            className="font-mono text-[11px]"
                           >
                             +${item.symbol}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     );
@@ -1554,13 +1485,14 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                             : `Nessun risultato per «${marketQuery.trim()}»`
                           : 'Simbolo personalizzato:'}
                       </p>
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="xs"
                         onClick={handleAttachManualTicker}
-                        className="min-h-[32px] px-3 rounded-lg bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                        className="shrink-0"
                       >
                         Allega {normalizeCustomTickerInput(marketQuery)}
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1614,26 +1546,23 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aria-label="URL fonte primaria"
                   className="col-span-11 sm:col-span-6 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
-                <button
-                  type="button"
+                <IconButton
+                  variant="danger"
+                  size="sm"
                   onClick={() => removeSourceRow(src.id)}
                   aria-label="Rimuovi fonte"
-                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+                  className="col-span-1 justify-self-center"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                  <Trash2 className="w-3.5 h-3.5" />
+                </IconButton>
               </div>
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={addSourceRow}
-            className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
-          >
+          <Button variant="secondary" size="sm" onClick={addSourceRow}>
             <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi altra fonte</span>
-          </button>
+          </Button>
         </section>
       )}
 
@@ -1677,26 +1606,23 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aria-label="Valore dato"
                   className="col-span-6 sm:col-span-7 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
-                <button
-                  type="button"
+                <IconButton
+                  variant="danger"
+                  size="sm"
                   onClick={() => removeFactRow(row.id)}
                   aria-label="Rimuovi riga"
-                  className="col-span-1 min-h-[42px] rounded-xl flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+                  className="col-span-1 justify-self-center"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                  <Trash2 className="w-3.5 h-3.5" />
+                </IconButton>
               </div>
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={addFactRow}
-            className="min-h-[38px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
-          >
+          <Button variant="secondary" size="sm" onClick={addFactRow}>
             <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi riga</span>
-          </button>
+          </Button>
         </section>
       )}
 
@@ -1751,28 +1677,24 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   className="flex-1 min-h-[40px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
                 {pollOptions.length > 2 && (
-                  <button
-                    type="button"
+                  <IconButton
+                    variant="danger"
+                    size="sm"
                     onClick={() => removePollOption(opt.id)}
                     aria-label={`Rimuovi opzione ${idx + 1}`}
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-[#666666] hover:text-[#EF4444] cursor-pointer shrink-0"
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </IconButton>
                 )}
               </div>
             ))}
           </div>
 
           {pollOptions.length < 3 && (
-            <button
-              type="button"
-              onClick={addPollOption}
-              className="min-h-[36px] px-3.5 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 cursor-pointer"
-            >
+            <Button variant="secondary" size="sm" onClick={addPollOption}>
               <Plus className="w-3.5 h-3.5" />
               <span>Aggiungi 3ª opzione</span>
-            </button>
+            </Button>
           )}
         </section>
       )}
@@ -1800,19 +1722,16 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             ]).map((loc) => {
               const selected = localTags.some((l) => l.toLowerCase() === loc.toLowerCase());
               return (
-                <button
+                <Button
                   key={loc}
-                  type="button"
+                  variant={selected ? 'primary' : 'secondary'}
+                  size="xs"
                   onClick={() => toggleLocalTag(loc)}
                   aria-pressed={selected}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[#BEF264] text-[#111111]'
-                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                  }`}
+                  className="shrink-0"
                 >
                   <span>{loc}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -1830,15 +1749,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               }}
               placeholder="Aggiungi comune o regione..."
               aria-label="Nuova località territoriale"
-              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/50"
             />
-            <button
-              type="button"
-              onClick={addCustomLocalTag}
-              className="min-h-[40px] px-3.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
+            <Button variant="secondary" size="md" onClick={addCustomLocalTag}>
               Aggiungi
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -1857,19 +1772,16 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             {TOPIC_TAGS.map((tag) => {
               const selected = tags.some((t) => t.toLowerCase() === tag.toLowerCase());
               return (
-                <button
+                <Button
                   key={tag}
-                  type="button"
+                  variant={selected ? 'primary' : 'secondary'}
+                  size="xs"
                   onClick={() => toggleTag(tag)}
                   aria-pressed={selected}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[#BEF264] text-[#111111]'
-                      : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-                  }`}
+                  className="shrink-0"
                 >
                   {tag}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -1887,15 +1799,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               }}
               placeholder="Aggiungi tag personalizzato (es. Clima)..."
               aria-label="Nuovo tag personalizzato"
-              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+              className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/50"
             />
-            <button
-              type="button"
-              onClick={addCustomTag}
-              className="min-h-[40px] px-3.5 rounded-full bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
+            <Button variant="secondary" size="md" onClick={addCustomTag}>
               Aggiungi
-            </button>
+            </Button>
           </div>
 
           {tags.length > 0 && (
@@ -1904,15 +1812,15 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 const cleanTag = stripHashPrefix(tag);
                 if (!cleanTag) return null;
                 return (
-                  <button
+                  <Button
                     key={tag}
-                    type="button"
+                    variant="primary"
+                    size="xs"
                     onClick={() => toggleTag(tag)}
-                    className="px-2.5 py-1 rounded-full bg-[#D9F99D] text-xs font-semibold text-[#111111] inline-flex items-center gap-1 hover:opacity-85 cursor-pointer"
                   >
                     <span>{cleanTag}</span>
                     <X className="w-3 h-3" />
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -1940,21 +1848,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
         <div className="flex items-center justify-end gap-2.5">
           {isEditMode && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xl"
               disabled={publishing}
               onClick={onCancel}
-              className="min-h-[50px] px-6 rounded-full bg-black/5 dark:bg-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/15 disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap"
             >
               Annulla
-            </button>
+            </Button>
           )}
 
-          <button
-            type="submit"
-            disabled={publishing}
-            className="min-h-[50px] px-8 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] disabled:opacity-65 disabled:pointer-events-none transition-all duration-150 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-          >
+          <Button type="submit" variant="primary" size="xl" disabled={publishing}>
             {publishing ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1971,7 +1875,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   : 'Pubblica articolo'}
               </span>
             )}
-          </button>
+          </Button>
         </div>
       </div>
     </form>

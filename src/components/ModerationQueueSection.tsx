@@ -15,6 +15,7 @@ import { ArticleStatus, ModerationQueueItem } from '../types';
 import { formatFullTimestamp } from '../utils/dateUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
 import { RoleBadge } from './RoleBadge';
+import { Button } from './Button';
 
 interface ModerationQueueSectionProps {
   items: ModerationQueueItem[];
@@ -58,22 +59,34 @@ export const ModerationQueueSection: React.FC<ModerationQueueSectionProps> = ({
   return (
     <section
       aria-labelledby="moderation-queue-heading"
-      className="rounded-2xl bg-white dark:bg-[#141414] border border-black/10 dark:border-[#262626] p-5 sm:p-6 space-y-5"
+      className="rounded-[24px] bg-black/[0.035] dark:bg-white/[0.05] border border-black/8 dark:border-white/[0.08] p-5 sm:p-6 space-y-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-8 h-8 rounded-[10px] bg-amber-400/20 dark:bg-amber-400/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+          <span
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              items.length > 0
+                ? 'bg-[#c4f82a]/18 border-[#c4f82a]/45 text-[#4D7C0F] dark:text-[#c4f82a]'
+                : 'bg-amber-400/18 border-amber-500/30 text-amber-700 dark:text-amber-300'
+            }`}
+          >
             <ShieldAlert className="w-4 h-4" strokeWidth={2.25} />
           </span>
           <div className="min-w-0">
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-center gap-2">
               <h2
                 id="moderation-queue-heading"
                 className="text-base sm:text-lg font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5]"
               >
                 Coda di Moderazione
               </h2>
-              <span className="text-xs font-semibold text-[#666666] dark:text-[#8E8E93] tabular-nums-clean">
+              <span
+                className={`inline-flex items-center justify-center min-w-[24px] h-[22px] px-2 rounded-full text-xs font-bold tabular-nums-clean ${
+                  items.length > 0
+                    ? 'bg-[#c4f82a] text-black'
+                    : 'bg-black/[0.06] dark:bg-[#1F1F1F] text-[#666666] dark:text-[#8E8E93]'
+                }`}
+              >
                 {items.length}
               </span>
             </div>
@@ -83,16 +96,17 @@ export const ModerationQueueSection: React.FC<ModerationQueueSectionProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onRefresh}
           disabled={loading}
           aria-label="Aggiorna coda di moderazione"
-          className="min-h-[38px] px-3.5 rounded-xl bg-black/[0.04] dark:bg-[#1A1A1A] border border-black/10 dark:border-[#262626] text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 hover:bg-black/[0.08] dark:hover:bg-[#222222] disabled:opacity-55 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+          className="shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={2.1} />
           <span>Aggiorna</span>
-        </button>
+        </Button>
       </div>
 
       {actionError && (
@@ -219,35 +233,35 @@ export const ModerationQueueSection: React.FC<ModerationQueueSectionProps> = ({
                   </div>
                 )}
 
-                {/* Moderation Decisions: Approva / Oscura */}
-                <div className="pt-2 border-t border-black/8 dark:border-[#262626] flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                {/* Moderation Decisions: Approva e Pubblica / Rifiuta / Oscura */}
+                <div className="pt-2.5 border-t border-black/8 dark:border-[#262626] flex flex-wrap items-center gap-2.5">
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={Boolean(busyAction)}
                     onClick={() => void handleAction(article.id, 'approve')}
-                    className="min-h-[38px] px-4 rounded-lg bg-[#c4f82a] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-95 disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
                   >
                     {busyAction === 'approve' ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                     )}
-                    <span>Approva</span>
-                  </button>
+                    <span>Approva e Pubblica</span>
+                  </Button>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="danger"
+                    size="sm"
                     disabled={Boolean(busyAction)}
                     onClick={() => void handleAction(article.id, 'reject')}
-                    className="min-h-[38px] px-4 rounded-lg bg-[#EF4444]/12 border border-[#EF4444]/35 text-[#DC2626] dark:text-[#F87171] hover:bg-[#EF4444]/20 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 active:scale-[0.98] transition-all cursor-pointer"
                   >
                     {busyAction === 'reject' ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <EyeOff className="w-3.5 h-3.5" strokeWidth={2.25} />
                     )}
-                    <span>Oscura</span>
-                  </button>
+                    <span>Rifiuta / Oscura</span>
+                  </Button>
                 </div>
                 </motion.article>
               );

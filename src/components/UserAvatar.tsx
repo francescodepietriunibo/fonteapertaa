@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AVATAR_GRADIENT_PRESETS } from '../types';
 import { getInitials } from '../utils/dateUtils';
 
@@ -19,11 +19,18 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   textClassName = 'text-xs',
   roundedClassName = 'rounded-full',
 }) => {
-  if (avatarUrl) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
+  if (avatarUrl && !imgError) {
     return (
       <img
         src={avatarUrl}
         alt={name}
+        onError={() => setImgError(true)}
         className={`${sizeClassName} ${roundedClassName} object-cover shrink-0 border border-black/10 dark:border-white/15`}
       />
     );

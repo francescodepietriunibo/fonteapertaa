@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -31,6 +31,7 @@ import {
 } from '../utils/dateUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
 import { RoleBadge, isModeratorRole } from './RoleBadge';
+import { Button, IconButton } from './Button';
 import { SwissImage } from './SwissImage';
 import { PressCardShareModal } from './PressCardShareModal';
 import { ReportArticleModal } from './ReportArticleModal';
@@ -39,6 +40,13 @@ import {
   collectArticleTickers,
   useMarketQuotes,
 } from '../services/marketDataService';
+import {
+  ArticleSourceVoteType,
+  deleteArticleSourceVoteInSupabase,
+  fetchArticleSourceVotesFromSupabase,
+  isSupabaseConfigured,
+  upsertArticleSourceVoteInSupabase,
+} from '../lib/supabase';
 
 interface ArticleReaderViewProps {
   article: Article;
@@ -59,6 +67,7 @@ interface ArticleReaderViewProps {
   onAddLiveUpdate: (articleId: string, headline: string, text: string) => void;
   onRequestEdit?: (article: Article) => void;
   onRequestDelete?: (article: Article) => void;
+  onRequireAuth?: () => void;
   onReportArticle?: (articleId: string, reason: string, details?: string) => Promise<void>;
   onModerateArticle?: (articleId: string, decision: 'approve' | 'reject') => Promise<ArticleStatus>;
 }
@@ -105,6 +114,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   onAddLiveUpdate,
   onRequestEdit,
   onRequestDelete,
+  onRequireAuth,
   onReportArticle,
   onModerateArticle,
 }) => {
@@ -112,6 +122,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [moderationBusy, setModerationBusy] = useState<'approve' | 'reject' | null>(null);
+  const [moderationError, setModerationError] = useState<string | null>(null);
 
   // Live update composer state (visible when logged-in user is author of a flash article)
   const [showLiveComposer, setShowLiveComposer] = useState(false);
@@ -121,6 +132,113 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
   // Highlighted market card when an inline $TICKER pill is tapped
   const [highlightedTicker, setHighlightedTicker] = useState<string | null>(null);
+
+  // Real Supabase public.article_source_votes state (reliable / missing)
+  const [sourceVotesState, setSourceVotesState] = useState<{
+    reliableCount: number;
+    missingCount: number;
+    userVote: ArticleSourceVoteType | null;
+  }>(() => ({
+    reliableCount: isSupabaseConfigured ? 0 : article.sourceTrustCount,
+    missingCount: isSupabaseConfigured ? 0 : article.sourceFlagCount,
+    userVote: isSupabaseConfigured
+      ? null
+      : sourceVote === 'trust'
+      ? 'reliable'
+      : sourceVote === 'flag'
+      ? 'missing'
+      : null,
+  }));
+  const [sourceVoteError, setSourceVoteError] = useState<string | null>(null);
+  const sourceVotePendingRef = useRef(false);
+
+  useEffect(() => {
+    setSourceVoteError(null);
+    if (!isSupabaseConfigured) {
+      setSourceVotesState({
+        reliableCount: article.sourceTrustCount,
+        missingCount: article.sourceFlagCount,
+        userVote:
+          sourceVote === 'trust'
+            ? 'reliable'
+            : sourceVote === 'flag'
+            ? 'missing'
+            : null,
+      });
+      return;
+    }
+
+    let cancelled = false;
+    void fetchArticleSourceVotesFromSupabase(article.id, currentUser?.id).then((summary) => {
+      if (cancelled || !summary.loaded) return;
+      setSourceVotesState({
+        reliableCount: summary.reliableCount,
+        missingCount: summary.missingCount,
+        userVote: summary.userVote,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [article.id, article.sourceTrustCount, article.sourceFlagCount, currentUser?.id, sourceVote]);
+
+  const handleSourceVoteClick = async (clickedType: ArticleSourceVoteType) => {
+    if (!currentUser) {
+      if (onRequireAuth) {
+        onRequireAuth();
+      } else {
+        setSourceVoteError('Effettua l’accesso per votare le fonti dell’articolo.');
+      }
+      return;
+    }
+
+    if (!isSupabaseConfigured) {
+      onVoteSource(article.id, clickedType === 'reliable' ? 'trust' : 'flag');
+      return;
+    }
+
+    if (sourceVotePendingRef.current) return;
+    sourceVotePendingRef.current = true;
+    setSourceVoteError(null);
+
+    const prevState = sourceVotesState;
+    const isRemoving = prevState.userVote === clickedType;
+    const nextUserVote: ArticleSourceVoteType | null = isRemoving ? null : clickedType;
+
+    let nextReliable = prevState.reliableCount;
+    let nextMissing = prevState.missingCount;
+
+    if (prevState.userVote === 'reliable') nextReliable = Math.max(0, nextReliable - 1);
+    if (prevState.userVote === 'missing') nextMissing = Math.max(0, nextMissing - 1);
+    if (nextUserVote === 'reliable') nextReliable += 1;
+    if (nextUserVote === 'missing') nextMissing += 1;
+
+    // Optimistic UI update
+    setSourceVotesState({
+      reliableCount: nextReliable,
+      missingCount: nextMissing,
+      userVote: nextUserVote,
+    });
+
+    try {
+      const result = isRemoving
+        ? await deleteArticleSourceVoteInSupabase(article.id, currentUser.id)
+        : await upsertArticleSourceVoteInSupabase(article.id, currentUser.id, clickedType);
+
+      if (!result.ok) {
+        setSourceVotesState(prevState);
+        setSourceVoteError(
+          result.error || 'Impossibile salvare il voto sulle fonti. Riprova.'
+        );
+      }
+    } catch {
+      setSourceVotesState(prevState);
+      setSourceVoteError('Errore di rete durante il salvataggio del voto. Riprova.');
+    } finally {
+      sourceVotePendingRef.current = false;
+    }
+  };
 
   const isFlash = article.format === 'flash';
   const isAuthorSelf =
@@ -178,68 +296,67 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28">
-      {/* Top Distraction-Free Utility Row (44pt Liquid Glass Controls) */}
+      {/* Top Distraction-Free Utility Row (Uniform 40x40px Circular IconButtons & Pills) */}
       <div className="mb-6 flex items-center justify-between gap-3">
-        <button
-          type="button"
+        <IconButton
+          variant="secondary"
+          size="md"
           onClick={onBack}
-          className="min-h-[44px] pl-3.5 pr-4 rounded-full liquid-glass-control text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all cursor-pointer"
+          aria-label="Torna indietro"
+          title="Torna indietro"
         >
-          <ArrowLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
-          <span>Prima Pagina</span>
-        </button>
+          <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={1.9} />
+        </IconButton>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <IconButton
+            variant={isSaved ? 'primary' : 'secondary'}
+            size="md"
             onClick={() => onToggleSaved(article.id)}
             aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
-            className={`w-[44px] h-[44px] rounded-full flex items-center justify-center active:scale-[0.97] ios-spring-nav transition-all cursor-pointer ${
-              isSaved
-                ? 'bg-[#BEF264] text-[#111111] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]'
-                : 'liquid-glass-control text-[#111111] dark:text-[#F5F5F5]'
-            }`}
           >
             <Bookmark
-              className="w-[20px] h-[20px]"
-              strokeWidth={1.85}
+              className="w-[18px] h-[18px]"
+              strokeWidth={1.9}
               fill={isSaved ? 'currentColor' : 'none'}
             />
-          </button>
+          </IconButton>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={() => setShareSheetOpen(true)}
             aria-label="Condividi articolo e genera Card Stampa"
-            className="w-[44px] h-[44px] rounded-full liquid-glass-control text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:opacity-90 active:scale-[0.97] ios-spring-nav transition-all cursor-pointer"
           >
-            <Share2 className="w-[20px] h-[20px]" strokeWidth={1.85} />
-          </button>
+            <Share2 className="w-[18px] h-[18px]" strokeWidth={1.9} />
+          </IconButton>
 
           {isPrimaryAuthor && onRequestEdit && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => onRequestEdit(article)}
               aria-label="Modifica articolo"
               title="Modifica articolo"
-              className="min-h-[44px] px-3.5 rounded-full liquid-glass-control text-[#111111] dark:text-[#F5F5F5] hover:border-[#84CC16]/50 hover:text-[#4D7C0F] dark:hover:text-[#BEF264] active:scale-[0.97] ios-spring-nav transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer"
+              className="w-10 px-0 sm:w-auto sm:px-3.5 text-xs"
             >
-              <Edit3 className="w-[16px] h-[16px] text-[#84CC16] dark:text-[#BEF264]" strokeWidth={2} />
+              <Edit3 className="w-[16px] h-[16px] text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2} />
               <span className="hidden sm:inline">Modifica</span>
-            </button>
+            </Button>
           )}
 
           {isPrimaryAuthor && onRequestDelete && (
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="md"
               onClick={() => onRequestDelete(article)}
               aria-label="Elimina articolo"
               title="Elimina articolo"
-              className="min-h-[44px] px-3.5 rounded-full liquid-glass-control text-[#666666] dark:text-[#A1A1A6] hover:text-[#EF4444] dark:hover:text-[#F87171] hover:border-[#EF4444]/35 active:scale-[0.97] ios-spring-nav transition-all inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer"
+              className="w-10 px-0 sm:w-auto sm:px-3.5 text-xs"
             >
-              <Trash2 className="w-[17px] h-[17px] text-[#EF4444]/85" strokeWidth={1.9} />
+              <Trash2 className="w-[16px] h-[16px]" strokeWidth={2} />
               <span className="hidden sm:inline">Elimina</span>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -259,7 +376,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             {article.status === 'pending' ? (
               <>
                 <Clock className="w-4 h-4 shrink-0" />
-                <span>In attesa di approvazione redazionale</span>
+                <span>In revisione · In attesa di approvazione redazionale</span>
               </>
             ) : article.status === 'under_review' ? (
               <>
@@ -269,7 +386,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             ) : (
               <>
                 <EyeOff className="w-4 h-4 shrink-0" />
-                <span>Articolo oscurato dalla moderazione</span>
+                <span>Non approvato · Articolo oscurato dalla moderazione</span>
               </>
             )}
           </div>
@@ -277,49 +394,72 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           {canModerate &&
             onModerateArticle &&
             (article.status === 'pending' || article.status === 'under_review') && (
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  variant="primary"
+                  size="sm"
                   disabled={Boolean(moderationBusy)}
                   onClick={async () => {
+                    setModerationError(null);
                     setModerationBusy('approve');
                     try {
                       await onModerateArticle(article.id, 'approve');
+                    } catch (err) {
+                      setModerationError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Impossibile approvare l’articolo.'
+                      );
                     } finally {
                       setModerationBusy(null);
                     }
                   }}
-                  className="min-h-[34px] px-3 rounded-lg bg-[#c4f82a] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {moderationBusy === 'approve' ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                   )}
-                  <span>Approva</span>
-                </button>
-                <button
-                  type="button"
+                  <span>Approva e Pubblica</span>
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
                   disabled={Boolean(moderationBusy)}
                   onClick={async () => {
+                    setModerationError(null);
                     setModerationBusy('reject');
                     try {
                       await onModerateArticle(article.id, 'reject');
+                    } catch (err) {
+                      setModerationError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Impossibile rifiutare l’articolo.'
+                      );
                     } finally {
                       setModerationBusy(null);
                     }
                   }}
-                  className="min-h-[34px] px-3 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#DC2626] dark:text-[#F87171] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {moderationBusy === 'reject' ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <EyeOff className="w-3.5 h-3.5" strokeWidth={2.25} />
                   )}
-                  <span>Oscura</span>
-                </button>
+                  <span>Rifiuta / Oscura</span>
+                </Button>
               </div>
             )}
+
+          {moderationError && (
+            <p
+              role="alert"
+              className="w-full text-xs font-medium text-red-600 dark:text-red-400 pt-1"
+            >
+              {moderationError}
+            </p>
+          )}
         </div>
       )}
 
@@ -345,7 +485,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                 key={loc}
                 type="button"
                 onClick={() => onSelectTag(cleanLoc)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs font-medium text-[#111111] dark:text-zinc-100 hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer"
               >
                 <MapPin className="w-3 h-3 opacity-75" strokeWidth={2.25} />
                 <span>{cleanLoc}</span>
@@ -435,15 +575,12 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               )}
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant={isAuthorFollowed ? 'primary' : 'secondary'}
+              size="xs"
               onClick={() => onToggleFollowAuthor(article.authorId)}
               aria-pressed={isAuthorFollowed}
-              className={`min-h-[34px] px-3 rounded-[10px] text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
-                isAuthorFollowed
-                  ? 'bg-[#BEF264] text-[#111111]'
-                  : 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] hover:opacity-90'
-              }`}
+              className="shrink-0"
             >
               {isAuthorFollowed ? (
                 <>
@@ -456,7 +593,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                   <span>Segui</span>
                 </>
               )}
-            </button>
+            </Button>
           </div>
 
           <span className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
@@ -540,14 +677,14 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             </div>
 
             {isAuthorSelf && (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={() => setShowLiveComposer((v) => !v)}
-                className="min-h-[36px] px-3.5 rounded-full bg-[#EF4444] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Aggiungi aggiornamento in diretta</span>
-              </button>
+              </Button>
             )}
           </div>
 
@@ -589,19 +726,16 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               )}
 
               <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setShowLiveComposer(false)}
-                  className="min-h-[38px] px-4 rounded-full bg-black/5 dark:bg-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] cursor-pointer"
                 >
                   Annulla
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[38px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs font-semibold cursor-pointer"
-                >
+                </Button>
+                <Button type="submit" variant="primary" size="sm">
                   Pubblica aggiornamento
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -841,55 +975,46 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             </p>
           )}
 
-          {/* Unified Monochrome Glass Source Verification Pills (Subtle Lime Tint when Active) */}
-          <div className="pt-2 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onVoteSource(article.id, 'trust')}
-              aria-pressed={sourceVote === 'trust'}
-              className={`min-h-[40px] px-4 rounded-[14px] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
-                sourceVote === 'trust'
-                  ? 'bg-[#D9F99D]/80 dark:bg-[#BEF264]/20 border-[#84CC16]/60 dark:border-[#A3E635]/50 text-[#111111] dark:text-[#BEF264] shadow-sm'
-                  : 'bg-black/5 dark:bg-white/8 border-black/10 dark:border-white/12 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-              }`}
-            >
-              <CheckCircle2
-                className={`w-4 h-4 shrink-0 ${
-                  sourceVote === 'trust'
-                    ? 'text-[#4D7C0F] dark:text-[#BEF264]'
-                    : 'text-[#666666] dark:text-[#9A9A9A]'
-                }`}
-                strokeWidth={2.25}
-              />
-              <span>✓ Fonti attendibili</span>
-              <span className="opacity-75">({article.sourceTrustCount})</span>
-            </button>
+          {/* Source Verification Buttons connected to Supabase public.article_source_votes */}
+          <div className="pt-2 space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                variant={sourceVotesState.userVote === 'reliable' ? 'primary' : 'secondary'}
+                size="md"
+                onClick={() => void handleSourceVoteClick('reliable')}
+                aria-pressed={sourceVotesState.userVote === 'reliable'}
+                className="tabular-nums-clean"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                <span>Fonti attendibili</span>
+                <span className="opacity-75">({sourceVotesState.reliableCount})</span>
+              </Button>
 
-            <button
-              type="button"
-              onClick={() => onVoteSource(article.id, 'flag')}
-              aria-pressed={sourceVote === 'flag'}
-              className={`min-h-[40px] px-4 rounded-[14px] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 border active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
-                sourceVote === 'flag'
-                  ? 'bg-[#D9F99D]/80 dark:bg-[#BEF264]/20 border-[#84CC16]/60 dark:border-[#A3E635]/50 text-[#111111] dark:text-[#BEF264] shadow-sm'
-                  : 'bg-black/5 dark:bg-white/8 border-black/10 dark:border-white/12 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
-              }`}
-            >
-              <AlertTriangle
-                className={`w-4 h-4 shrink-0 ${
-                  sourceVote === 'flag'
-                    ? 'text-[#4D7C0F] dark:text-[#BEF264]'
-                    : 'text-[#666666] dark:text-[#9A9A9A]'
-                }`}
-                strokeWidth={2.25}
-              />
-              <span>⚠ Segnala mancanza di riscontro</span>
-              <span className="opacity-75">({article.sourceFlagCount})</span>
-            </button>
+              <Button
+                variant={sourceVotesState.userVote === 'missing' ? 'danger' : 'secondary'}
+                size="md"
+                onClick={() => void handleSourceVoteClick('missing')}
+                aria-pressed={sourceVotesState.userVote === 'missing'}
+                className="tabular-nums-clean"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                <span>Segnala mancanza di riscontro</span>
+                <span className="opacity-75">({sourceVotesState.missingCount})</span>
+              </Button>
+            </div>
+
+            {sourceVoteError && (
+              <p
+                role="alert"
+                className="text-xs font-medium text-red-500 dark:text-red-400"
+              >
+                {sourceVoteError}
+              </p>
+            )}
           </div>
         </section>
 
-        {/* Unified Monochrome Local & Topic Tags */}
+        {/* Unified Local & Topic Tags */}
         <div className="pt-2 flex flex-wrap items-center gap-2">
           {article.localTags.map((loc) => {
             const cleanLoc = stripHashPrefix(loc);
@@ -899,7 +1024,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                 key={`bottom-loc-${loc}`}
                 type="button"
                 onClick={() => onSelectTag(cleanLoc)}
-                className="px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-zinc-100 hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-1 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer"
               >
                 <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />
                 <span>{cleanLoc}</span>
@@ -914,7 +1039,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                 key={tag}
                 type="button"
                 onClick={() => onSelectTag(cleanTag)}
-                className="px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-zinc-100 hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer"
               >
                 {cleanTag}
               </button>
@@ -922,63 +1047,57 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           })}
         </div>
 
-        {/* Interactive Action Buttons — Rounded Squircle Style */}
+        {/* Interactive Action Buttons — Unified Pill Design System */}
         <div className="pt-6 border-t border-black/10 dark:border-white/10">
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
+            <Button
+              variant={isUpvoted ? 'primary' : 'secondary'}
+              size="md"
               onClick={() => onToggleUseful(article.id)}
               aria-pressed={isUpvoted}
-              className={`min-h-[44px] px-4 rounded-[14px] text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all duration-150 cursor-pointer tabular-nums-clean ${
-                isUpvoted
-                  ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                  : 'liquid-glass text-[#111111] dark:text-[#F5F5F5]'
-              }`}
+              className="tabular-nums-clean"
             >
               <Heart
                 className="w-4 h-4"
-                strokeWidth={2.25}
+                strokeWidth={2.1}
                 fill={isUpvoted ? 'currentColor' : 'none'}
               />
               <span>Consiglia · {article.upvotes}</span>
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant={isSaved ? 'primary' : 'secondary'}
+              size="md"
               onClick={() => onToggleSaved(article.id)}
               aria-pressed={isSaved}
-              className={`min-h-[44px] px-4 rounded-[14px] text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all duration-150 cursor-pointer ${
-                isSaved
-                  ? 'bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] shadow-sm'
-                  : 'liquid-glass text-[#111111] dark:text-[#F5F5F5]'
-              }`}
             >
               <Bookmark
                 className="w-4 h-4"
-                strokeWidth={2.25}
+                strokeWidth={2.1}
                 fill={isSaved ? 'currentColor' : 'none'}
               />
               <span>{isSaved ? 'Salvato' : 'Salva'}</span>
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => setShareSheetOpen(true)}
-              className="min-h-[44px] px-4 rounded-[14px] liquid-glass text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2 hover:opacity-85 active:scale-[0.98] transition-all duration-150 cursor-pointer"
             >
-              <Share2 className="w-4 h-4" strokeWidth={2.25} />
+              <Share2 className="w-4 h-4" strokeWidth={2.1} />
               <span>Condividi &amp; Card Stampa</span>
-            </button>
+            </Button>
 
             {canReport && (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="md"
                 onClick={() => setReportModalOpen(true)}
-                className="min-h-[44px] px-3.5 rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] hover:text-[#EF4444] dark:hover:text-[#F87171] hover:border-[#EF4444]/35 inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer ml-auto"
+                className="ml-auto"
               >
                 <Flag className="w-3.5 h-3.5" strokeWidth={2.1} />
                 <span>Segnala notizia</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>

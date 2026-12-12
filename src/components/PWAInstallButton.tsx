@@ -4,6 +4,7 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { BrandIcon } from './BrandMark';
 import { IOSShareIcon } from './AppIcons';
+import { Button, IconButton } from './Button';
 
 const INSTALL_DISMISSED_KEY = 'fonte_aperta_install_card_dismissed';
 
@@ -60,14 +61,14 @@ const IOSInstallGuideSheet: React.FC<InstallGuideSheetProps> = ({ open, onClose 
             </div>
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={onClose}
             aria-label="Chiudi guida installazione"
-            className="w-9 h-9 rounded-[10px] bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] active:scale-[0.95] transition-all cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" strokeWidth={2.25} />
-          </button>
+          </IconButton>
         </div>
 
         {/* 2 Visual Steps */}
@@ -124,13 +125,14 @@ const IOSInstallGuideSheet: React.FC<InstallGuideSheetProps> = ({ open, onClose 
             </li>
           </ol>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="xl"
             onClick={onClose}
-            className="w-full min-h-[48px] rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
+            className="w-full"
           >
             Ho capito
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -220,25 +222,25 @@ export const PWAInstallCard: React.FC<PWAInstallCardProps> = ({
 
           <div className="flex items-center gap-2 shrink-0 self-center">
             {!isInstalled && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => void handleInstallAction()}
-                className="min-h-[40px] px-4 rounded-full bg-[#BEF264] text-[#111111] text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 active:scale-[0.96] transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={2.4} />
                 <span>Installa</span>
-              </button>
+              </Button>
             )}
 
             {dismissible && (
-              <button
-                type="button"
+              <IconButton
+                variant="secondary"
+                size="md"
                 onClick={handleDismiss}
                 aria-label="Nascondi suggerimento installazione"
-                className="w-9 h-9 rounded-[10px] bg-black/5 dark:bg-white/8 text-[#666666] dark:text-[#9A9A9A] hover:text-[#111111] dark:hover:text-[#F5F5F5] flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" strokeWidth={2.25} />
-              </button>
+              </IconButton>
             )}
           </div>
         </div>
@@ -271,16 +273,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="primary"
+        size={compact ? 'sm' : 'lg'}
         onClick={() => void handleClick()}
-        className={`inline-flex items-center justify-center gap-2 rounded-full bg-[#BEF264] text-[#111111] font-semibold hover:opacity-92 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-          compact ? 'min-h-[36px] px-3.5 text-xs' : 'min-h-[44px] px-5 text-sm'
-        }`}
+        className="shrink-0"
       >
         <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={2.35} />
         <span>Installa App</span>
-      </button>
+      </Button>
 
       <IOSInstallGuideSheet open={showIOSGuide} onClose={() => setShowIOSGuide(false)} />
     </>

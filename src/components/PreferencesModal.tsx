@@ -29,6 +29,7 @@ import {
   formatLocationTag,
 } from '../utils/locationUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
+import { Button, IconButton } from './Button';
 
 interface PreferencesModalProps {
   open: boolean;
@@ -250,14 +251,14 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={onClose}
             aria-label="Chiudi preferenze"
-            className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/15 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </IconButton>
         </div>
 
         {/* Body */}
@@ -266,7 +267,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <section className="space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
+                <MapPin className="w-4 h-4 text-[#65A30D] dark:text-[#c4f82a]" />
                 <span>Territori e città seguiti</span>
               </h3>
               <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
@@ -276,11 +277,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </div>
 
             {/* Prominent Geolocation Button */}
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="lg"
               onClick={() => void handleDetectLocation()}
               disabled={locating}
-              className="w-full min-h-[46px] px-4 rounded-2xl bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.22)] hover:opacity-95 active:scale-[0.98] disabled:opacity-70 disabled:pointer-events-none transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full"
             >
               {locating ? (
                 <>
@@ -293,29 +295,31 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   <span>Rileva posizione attuale</span>
                 </>
               )}
-            </button>
+            </Button>
 
             {/* Manual City / Region Search & Add Input */}
             <form onSubmit={(e) => void handleManualAddLocation(e)} className="flex items-center gap-2">
-              <div className="relative flex-1 flex items-center rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/12 focus-within:ring-2 focus-within:ring-[#84CC16]/50 transition-shadow">
-                <Search className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A] ml-3.5 shrink-0" />
+              <div className="relative flex-1 flex items-center rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/12 focus-within:ring-2 focus-within:ring-[#c4f82a]/50 transition-shadow">
+                <Search className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A] ml-4 shrink-0" />
                 <input
                   type="text"
                   value={manualLocationInput}
                   onChange={(e) => setManualLocationInput(e.target.value)}
                   placeholder="Cerca o aggiungi la tua città/regione..."
                   aria-label="Cerca o aggiungi città o regione"
-                  className="w-full min-h-[44px] px-2.5 bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none"
+                  className="w-full min-h-[42px] px-2.5 bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none"
                 />
               </div>
-              <button
+              <Button
                 type="submit"
+                variant="secondary"
+                size="md"
                 disabled={!manualLocationInput.trim()}
-                className="min-h-[44px] px-4 rounded-2xl bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs sm:text-sm font-semibold hover:opacity-90 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none transition-all inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
                 <span>Aggiungi</span>
-              </button>
+              </Button>
             </form>
 
             {/* Geolocation / Add Status Feedback */}
@@ -343,42 +347,34 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
             {/* Active Geographic Tags: Italia + User's Detected/Added Locations Only */}
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
+              <Button
+                variant={isItaliaFollowed ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() => onToggleLocation('Italia')}
                 aria-pressed={isItaliaFollowed}
-                className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isItaliaFollowed
-                    ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                    : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                }`}
               >
                 <MapPin className="w-3 h-3" />
                 <span>Italia</span>
                 {isItaliaFollowed && <Check className="w-3 h-3" strokeWidth={2.5} />}
-              </button>
+              </Button>
 
               {userSpecificLocations.map((loc) => {
                 const selected = preferences.followedLocations.some(
                   (f) => stripHashPrefix(f).toLowerCase() === loc.toLowerCase()
                 );
                 return (
-                  <button
+                  <Button
                     key={loc}
-                    type="button"
+                    variant={selected ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() => onToggleLocation(loc)}
                     aria-pressed={selected}
                     title={selected ? `Rimuovi ${loc} dai territori seguiti` : `Segui ${loc}`}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                    }`}
                   >
                     <MapPin className="w-3 h-3" />
                     <span>{loc}</span>
                     {selected && <X className="w-3 h-3 opacity-70" strokeWidth={2.5} />}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -387,23 +383,19 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             {preferences.followedLocations.length > 0 && (
               <div className="mt-2 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/5 dark:border-white/10 p-3 space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1.5">
-                  <Bell className="w-3 h-3 text-[#84CC16] dark:text-[#A3E635]" />
+                  <Bell className="w-3 h-3 text-[#65A30D] dark:text-[#c4f82a]" />
                   <span>Ricevi via email · Avvisi territoriali</span>
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {preferences.followedLocations.map((loc) => {
                     const alertActive = preferences.emailAlertLocations.includes(loc);
                     return (
-                      <button
+                      <Button
                         key={`alert-${loc}`}
-                        type="button"
+                        variant={alertActive ? 'primary' : 'secondary'}
+                        size="xs"
                         onClick={() => onToggleLocationEmailAlert(loc)}
                         aria-pressed={alertActive}
-                        className={`min-h-[32px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                          alertActive
-                            ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                            : 'bg-white/80 dark:bg-white/8 border border-black/8 dark:border-white/10 text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
-                        }`}
                       >
                         {alertActive ? (
                           <BellRing className="w-3 h-3" strokeWidth={2.25} />
@@ -411,7 +403,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                           <Bell className="w-3 h-3" strokeWidth={2.25} />
                         )}
                         <span>{stripHashPrefix(loc)}</span>
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
@@ -437,19 +429,15 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   !preferences.homeLocation ||
                   stripHashPrefix(preferences.homeLocation).toLowerCase() === 'italia';
                 return (
-                  <button
-                    type="button"
+                  <Button
+                    variant={isNationalOnly ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() => onSetHomeLocation(null)}
                     aria-pressed={isNationalOnly}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isNationalOnly
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                    }`}
                   >
                     {isNationalOnly && <Check className="w-3.5 h-3.5" />}
                     <span>Solo Nazionale (Italia)</span>
-                  </button>
+                  </Button>
                 );
               })()}
 
@@ -457,20 +445,16 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 const isHome =
                   stripHashPrefix(preferences.homeLocation).toLowerCase() === city.toLowerCase();
                 return (
-                  <button
+                  <Button
                     key={`home-${city}`}
-                    type="button"
+                    variant={isHome ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() => onSetHomeLocation(city)}
                     aria-pressed={isHome}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isHome
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                    }`}
                   >
                     {isHome && <Check className="w-3.5 h-3.5" />}
                     <span>{city}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -486,7 +470,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
           <section className="space-y-2.5 pt-4 border-t border-black/5 dark:border-white/10">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-                <Compass className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
+                <Compass className="w-4 h-4 text-[#65A30D] dark:text-[#c4f82a]" />
                 <span>Argomenti preferiti</span>
               </h3>
               <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
@@ -500,20 +484,16 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   (t) => stripHashPrefix(t).toLowerCase() === topic.toLowerCase()
                 );
                 return (
-                  <button
+                  <Button
                     key={topic}
-                    type="button"
+                    variant={selected ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() => onToggleTopic(topic)}
                     aria-pressed={selected}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                    }`}
                   >
                     {selected && <Check className="w-3.5 h-3.5" />}
                     <span>{topic}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -551,14 +531,15 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                         <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635]" />
                       )}
                     </span>
-                    <button
-                      type="button"
+                    <IconButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => onToggleFollowAuthor(author.id)}
                       aria-label={`Smetti di seguire ${author.name}`}
-                      className="w-5 h-5 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+                      className="!w-6 !h-6 text-[#666666] dark:text-[#9A9A9A] hover:text-red-500"
                     >
                       <X className="w-3 h-3" />
-                    </button>
+                    </IconButton>
                   </div>
                 ))}
               </div>
@@ -569,27 +550,28 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         {/* Footer */}
         <div className="px-5 py-4 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           {onOpenQuickSetup ? (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={onOpenQuickSetup}
-              className="min-h-[42px] px-4 rounded-full bg-black/[0.05] dark:bg-white/[0.08] text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/[0.09] dark:hover:bg-white/[0.13] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#65A30D] dark:text-[#c4f82a]" />
               <span>Personalizza il tuo feed</span>
-            </button>
+            </Button>
           ) : (
             <span />
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             disabled={saving}
             onClick={() => void handleSaveAndRefresh()}
-            className="min-h-[44px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-70 disabled:pointer-events-none transition-opacity inline-flex items-center gap-2 cursor-pointer ml-auto"
+            className="ml-auto px-6"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{saving ? 'Salvataggio...' : 'Salva e aggiorna «Per Te»'}</span>
-          </button>
+          </Button>
         </div>
           </motion.div>
         </motion.div>
