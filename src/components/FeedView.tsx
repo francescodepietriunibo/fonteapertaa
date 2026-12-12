@@ -113,29 +113,76 @@ export const FeedView: React.FC<FeedViewProps> = ({
     const lower = activeTag.toLowerCase();
     const isKnownLocal =
       LOCAL_TAGS.some((l) => l.toLowerCase() === lower) ||
+      preferences.homeLocation?.toLowerCase() === lower ||
+      preferences.followedLocations.some((l) => l.toLowerCase() === lower) ||
       articles.some((a) => a.localTags.some((l) => l.toLowerCase() === lower));
     return isKnownLocal ? activeTag : null;
-  }, [activeTag, articles]);
+  }, [activeTag, articles, preferences.followedLocations, preferences.homeLocation]);
 
-  // Streamlined horizontal section pills: Tutte + Home City (if set) + 6 main editorial sections
+  // Dynamic filter pills synced directly to user's Supabase locations & followed topics
   const sectionPills = useMemo(() => {
     const pills: { label: string; isLocal: boolean }[] = [];
-    if (preferences.homeLocation && preferences.homeLocation !== 'Italia') {
-      pills.push({ label: preferences.homeLocation, isLocal: true });
+    const seen = new Set<string>();
+
+    const pushPill = (label: string, isLocal: boolean) => {
+      const clean = label.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      pills.push({ label: clean, isLocal });
+    };
+
+    const specificLocations: string[] = [];
+    if (
+      preferences.homeLocation &&
+      preferences.homeLocation.trim() &&
+      preferences.homeLocation.trim().toLowerCase() !== 'italia'
+    ) {
+      specificLocations.push(preferences.homeLocation.trim());
     }
-    STREAMLINED_SECTIONS.forEach((sec) => {
-      pills.push({ label: sec, isLocal: false });
+    preferences.followedLocations.forEach((loc) => {
+      const clean = loc.trim();
+      if (!clean || clean.toLowerCase() === 'italia') return;
+      if (!specificLocations.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+        specificLocations.push(clean);
+      }
     });
 
-    // If the user navigated here via a specific tag not in the streamlined list, keep it visible
+    const isItaliaFollowed = preferences.followedLocations.some(
+      (loc) => loc.trim().toLowerCase() === 'italia'
+    );
+
+    if (specificLocations.length > 0) {
+      specificLocations.forEach((loc) => pushPill(loc, true));
+      if (isItaliaFollowed) {
+        pushPill('Italia', true);
+      }
+    } else {
+      pushPill('Italia', true);
+    }
+
+    const topicList =
+      preferences.followedTopics.length > 0
+        ? preferences.followedTopics
+        : [...STREAMLINED_SECTIONS];
+    topicList.forEach((topic) => pushPill(topic, false));
+
+    // If the user navigated here via a specific tag not in the pill row, keep it visible
     if (
       activeTag !== 'TUTTI' &&
       !pills.some((p) => p.label.toLowerCase() === activeTag.toLowerCase())
     ) {
-      pills.unshift({ label: activeTag, isLocal: false });
+      pills.unshift({ label: activeTag, isLocal: Boolean(activeTerritory) });
     }
     return pills;
-  }, [preferences.homeLocation, activeTag]);
+  }, [
+    preferences.homeLocation,
+    preferences.followedLocations,
+    preferences.followedTopics,
+    activeTag,
+    activeTerritory,
+  ]);
 
   const rankedArticles = useMemo<RankedArticle[]>(() => {
     const filtered = articles.filter((article) => {

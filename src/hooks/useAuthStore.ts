@@ -286,6 +286,27 @@ export function useAuthStore() {
     [currentUser]
   );
 
+  const syncCurrentUserLocations = useCallback(
+    (preferredLocation: string | null, followedLocations: string[]) => {
+      setCurrentUser((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          preferredLocation,
+          followedLocations,
+        };
+      });
+      setUsers((prev) =>
+        prev.map((u) =>
+          currentUser && u.id === currentUser.id
+            ? { ...u, preferredLocation, followedLocations }
+            : u
+        )
+      );
+    },
+    [currentUser]
+  );
+
   const logout = useCallback(async () => {
     if (supabase) {
       try {
@@ -308,6 +329,7 @@ export function useAuthStore() {
     register,
     login,
     updateCurrentUserProfile,
+    syncCurrentUserLocations,
     logout,
   };
 }

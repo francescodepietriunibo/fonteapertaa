@@ -1411,7 +1411,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   type="text"
                   value={row.value}
                   onChange={(e) => updateFactRow(row.id, 'value', e.target.value)}
-                  placeholder="Valore (es. Milano, Porta Garibaldi)"
+                  placeholder="Valore (es. Centro storico, Sede locale)"
                   aria-label="Valore dato"
                   className="col-span-6 sm:col-span-7 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
                 />
@@ -1529,8 +1529,15 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap pb-0.5">
-            {LOCAL_TAGS.map((loc) => {
+          <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+            {Array.from(
+              new Set<string>([
+                ...LOCAL_TAGS,
+                ...(currentUser.preferredLocation ? [currentUser.preferredLocation] : []),
+                ...(currentUser.followedLocations ?? []),
+                ...localTags,
+              ])
+            ).map((loc) => {
               const selected = localTags.some((l) => l.toLowerCase() === loc.toLowerCase());
               return (
                 <button
@@ -1561,7 +1568,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   addCustomLocalTag();
                 }
               }}
-              placeholder="Aggiungi comune o regione (es. Bologna)..."
+              placeholder="Aggiungi comune o regione..."
               aria-label="Nuovo tag territoriale"
               className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />

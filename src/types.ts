@@ -121,6 +121,8 @@ export interface UserAccount {
   avatarUrl?: string;
   avatarGradient?: string;
   authProvider?: 'email';
+  preferredLocation?: string | null;
+  followedLocations?: string[];
 }
 
 export interface AvatarGradientPreset {
@@ -186,14 +188,6 @@ export const TOPIC_TAGS = [
   'Scienza',
 ] as const;
 
-export const LOCAL_TAGS = [
-  'Italia',
-  'Milano',
-  'Roma',
-  'EmiliaRomagna',
-  'Sassuolo',
-  'Torino',
-  'Napoli',
-] as const;
+export const LOCAL_TAGS = ['Italia'] as const;
 
 export const DEFAULT_NEWS_TAGS = [...TOPIC_TAGS] as const;

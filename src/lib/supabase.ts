@@ -113,6 +113,33 @@ function normalizeHandle(raw: string | null | undefined, fallbackSeed: string): 
   return `@${base || 'lettore'}`;
 }
 
+function sanitizeLocationTag(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .slice(0, 60)
+    .trim();
+  return cleaned || null;
+}
+
+function sanitizeLocationList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    const cleaned = sanitizeLocationTag(item);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cleaned);
+    if (result.length >= 30) break;
+  }
+  return result;
+}
+
 export interface ProfileRow {
   id: string;
   name?: string | null;
@@ -127,6 +154,8 @@ export interface ProfileRow {
   avatar_gradient?: string | null;
   verified?: boolean | null;
   is_verified?: boolean | null;
+  preferred_location?: string | null;
+  followed_locations?: string[] | null;
   created_at?: string | null;
 }
 
@@ -172,6 +201,9 @@ export function mapProfileRowToUser(
   const safeAvatar = sanitizeImageUrl(avatarCandidate) || undefined;
   const parsedDate = row?.created_at ? Date.parse(row.created_at) : NaN;
 
+  const preferredLocation = sanitizeLocationTag(row?.preferred_location);
+  const followedLocations = sanitizeLocationList(row?.followed_locations);
+
   return {
     id: row?.id || fallback.id,
     name: resolvedName,
@@ -184,6 +216,8 @@ export function mapProfileRowToUser(
     avatarUrl: safeAvatar,
     avatarGradient: row?.avatar_gradient || 'cobalt',
     authProvider: 'email',
+    preferredLocation,
+    followedLocations,
   };
 }
 
@@ -321,6 +355,56 @@ export async function ensureProfileForAuthUser(
   }
 }
 
+export async function updateUserLocationsInSupabase(
+  userId: string,
+  preferredLocation: string | null,
+  followedLocations: string[]
+): Promise<boolean> {
+  if (!supabase || !userId) return false;
+
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user || user.id !== userId) return false;
+
+    const cleanPreferred = sanitizeLocationTag(preferredLocation);
+    const cleanFollowed = sanitizeLocationList(followedLocations);
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({
+        preferred_location: cleanPreferred,
+        followed_locations: cleanFollowed,
+      })
+      .eq('id', user.id)
+      .select('id')
+      .maybeSingle();
+
+    if (!error && data) {
+      return true;
+    }
+
+    if (!error && !data) {
+      const { error: upsertError } = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: user.id,
+            preferred_location: cleanPreferred,
+            followed_locations: cleanFollowed,
+          },
+          { onConflict: 'id' }
+        );
+      return !upsertError;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchProfilesFromSupabase(): Promise<UserAccount[]> {
   if (!supabase) return [];
 
@@ -348,6 +432,7 @@ interface ArticleRow {
   cover_caption?: string | null;
   tags?: string[] | null;
   local_tags?: string[] | null;
+  location_tag?: string | null;
   author_id?: string | null;
   author_name?: string | null;
   author_handle?: string | null;
@@ -481,10 +566,11 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
       ? row.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
       : ['Attualità'];
 
-  const localTags =
-    Array.isArray(row.local_tags) && row.local_tags.length > 0
-      ? row.local_tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-      : ['Italia'];
+  const mergedLocalTags = sanitizeLocationList([
+    ...(row.location_tag ? [row.location_tag] : []),
+    ...(Array.isArray(row.local_tags) ? row.local_tags : []),
+  ]);
+  const localTags = mergedLocalTags.length > 0 ? mergedLocalTags : ['Italia'];
 
   const format = row.format === 'flash' || row.is_live ? 'flash' : 'deep-dive';
   const sources = normalizeSources(row.sources);
@@ -627,6 +713,11 @@ export async function insertArticleToSupabase(
     );
 
     const safeSources = (article.sources ?? []).filter((s) => isSafeHttpUrl(s.url));
+    const cleanedLocalTags = sanitizeLocationList(article.localTags);
+    const primaryLocationTag =
+      cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
+      cleanedLocalTags[0] ??
+      'Italia';
 
     const fullPayload = {
       title: article.title,
@@ -636,7 +727,8 @@ export async function insertArticleToSupabase(
       cover_image: uploadedCoverUrl,
       cover_caption: article.coverCaption,
       tags: article.tags,
-      local_tags: article.localTags,
+      local_tags: cleanedLocalTags.length > 0 ? cleanedLocalTags : ['Italia'],
+      location_tag: primaryLocationTag,
       author_id: user.id,
       read_minutes: article.readMinutes ?? 3,
       upvotes: article.upvotes,
@@ -662,6 +754,7 @@ export async function insertArticleToSupabase(
         summary: article.summary,
         cover_image: uploadedCoverUrl,
         tags: article.tags,
+        location_tag: primaryLocationTag,
         sections: article.sections,
         author_id: user.id,
       };

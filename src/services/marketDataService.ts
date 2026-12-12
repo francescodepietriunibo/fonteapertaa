@@ -261,7 +261,7 @@ export const MARKET_CATALOG: MarketAsset[] = [
     price: 12.64,
     changePercent: -1.35,
     sparkline: [12.92, 12.88, 12.84, 12.79, 12.76, 12.72, 12.68, 12.64],
-    aliases: ['stellantis', 'fiat', 'auto', 'automotive', 'torino', 'stlam.mi'],
+    aliases: ['stellantis', 'fiat', 'auto', 'automotive', 'stlam.mi'],
     twelveDataSymbol: 'STLAM:MTA',
     finnhubSymbol: 'STLAM.MI',
   },

@@ -1,27 +1,43 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ReaderPreferences } from '../types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { updateUserLocationsInSupabase } from '../lib/supabase';
+import { ReaderPreferences, UserAccount } from '../types';
 
-const PREFS_KEY = 'fonte_aperta_prefs_v4';
+const PREFS_KEY = 'fonte_aperta_prefs_v5';
+const LEGACY_PREFS_KEYS = [
+  'fonte_aperta_prefs_v1',
+  'fonte_aperta_prefs_v2',
+  'fonte_aperta_prefs_v3',
+  'fonte_aperta_prefs_v4',
+];
 
 export const DEFAULT_PREFERENCES: ReaderPreferences = {
   homeLocation: null,
   followedLocations: ['Italia'],
-  followedTopics: ['Attualità', 'Tecnologia'],
+  followedTopics: ['Attualità', 'Tecnologia', 'Economia'],
   followedAuthorIds: [],
   emailAlertAuthorIds: [],
   emailAlertLocations: [],
 };
 
+function clearLegacyPreferenceKeys() {
+  try {
+    LEGACY_PREFS_KEYS.forEach((key) => {
+      window.localStorage.removeItem(key);
+    });
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function readPrefs(): ReaderPreferences {
+  clearLegacyPreferenceKeys();
   try {
     const raw = window.localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
     const parsed = JSON.parse(raw) as Partial<ReaderPreferences>;
     return {
-      homeLocation: parsed.homeLocation ?? DEFAULT_PREFERENCES.homeLocation,
-      followedLocations: Array.isArray(parsed.followedLocations)
-        ? parsed.followedLocations
-        : DEFAULT_PREFERENCES.followedLocations,
+      homeLocation: null,
+      followedLocations: [...DEFAULT_PREFERENCES.followedLocations],
       followedTopics: Array.isArray(parsed.followedTopics)
         ? parsed.followedTopics
         : DEFAULT_PREFERENCES.followedTopics,
@@ -40,10 +56,16 @@ function readPrefs(): ReaderPreferences {
   }
 }
 
-export function usePreferencesStore() {
+export function usePreferencesStore(
+  currentUser?: UserAccount | null,
+  onLocationsSynced?: (preferredLocation: string | null, followedLocations: string[]) => void
+) {
   const [preferences, setPreferences] = useState<ReaderPreferences>(readPrefs);
+  const prefsRef = useRef<ReaderPreferences>(preferences);
+  const hydratedUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    prefsRef.current = preferences;
     try {
       window.localStorage.setItem(PREFS_KEY, JSON.stringify(preferences));
     } catch {
@@ -51,38 +73,158 @@ export function usePreferencesStore() {
     }
   }, [preferences]);
 
-  const setHomeLocation = useCallback((location: string | null) => {
+  // Authoritatively hydrate homeLocation and followedLocations from Supabase public.profiles
+  useEffect(() => {
+    if (!currentUser) {
+      if (hydratedUserIdRef.current !== null) {
+        hydratedUserIdRef.current = null;
+        setPreferences((prev) => ({
+          ...prev,
+          homeLocation: null,
+          followedLocations: ['Italia'],
+        }));
+      }
+      return;
+    }
+
+    if (hydratedUserIdRef.current === currentUser.id) return;
+    hydratedUserIdRef.current = currentUser.id;
+
+    const remoteHome = currentUser.preferredLocation?.trim() || null;
+    const remoteFollowed = Array.isArray(currentUser.followedLocations)
+      ? currentUser.followedLocations.map((l) => l.trim()).filter(Boolean)
+      : [];
+
+    const mergedFollowed: string[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (loc: string) => {
+      const key = loc.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      mergedFollowed.push(loc);
+    };
+
+    if (remoteHome) {
+      pushUnique(remoteHome);
+    }
+    remoteFollowed.forEach(pushUnique);
+
+    const authoritativeLocations =
+      mergedFollowed.length > 0 ? mergedFollowed : ['Italia'];
+
     setPreferences((prev) => {
-      const nextLocations = new Set(prev.followedLocations);
-      if (prev.homeLocation && prev.homeLocation !== 'Italia') {
-        nextLocations.delete(prev.homeLocation);
+      const next: ReaderPreferences = {
+        ...prev,
+        homeLocation: remoteHome,
+        followedLocations: authoritativeLocations,
+      };
+      prefsRef.current = next;
+      return next;
+    });
+  }, [currentUser]);
+
+  const persistLocations = useCallback(
+    async (nextHome: string | null, nextLocations: string[]): Promise<boolean> => {
+      onLocationsSynced?.(nextHome, nextLocations);
+      if (!currentUser?.id) return true;
+      return await updateUserLocationsInSupabase(currentUser.id, nextHome, nextLocations);
+    },
+    [currentUser?.id, onLocationsSynced]
+  );
+
+  const setHomeLocation = useCallback(
+    (location: string | null) => {
+      const prev = prefsRef.current;
+      const nextLocations = [...prev.followedLocations];
+      if (
+        location &&
+        !nextLocations.some((l) => l.toLowerCase() === location.toLowerCase())
+      ) {
+        nextLocations.push(location);
       }
-      if (location) {
-        nextLocations.add(location);
-      }
-      return {
+      const nextPrefs: ReaderPreferences = {
         ...prev,
         homeLocation: location,
-        followedLocations: Array.from(nextLocations),
+        followedLocations: nextLocations,
       };
-    });
-  }, []);
+      prefsRef.current = nextPrefs;
+      setPreferences(nextPrefs);
 
-  const toggleLocation = useCallback((location: string) => {
-    setPreferences((prev) => {
-      const exists = prev.followedLocations.includes(location);
+      void persistLocations(location, nextLocations);
+    },
+    [persistLocations]
+  );
+
+  const toggleLocation = useCallback(
+    (location: string) => {
+      const prev = prefsRef.current;
+      const lower = location.toLowerCase();
+      const exists = prev.followedLocations.some((l) => l.toLowerCase() === lower);
       const nextLocations = exists
-        ? prev.followedLocations.filter((l) => l !== location)
+        ? prev.followedLocations.filter((l) => l.toLowerCase() !== lower)
         : [...prev.followedLocations, location];
       const nextHome =
-        exists && prev.homeLocation === location ? null : prev.homeLocation;
-      return {
+        exists && prev.homeLocation && prev.homeLocation.toLowerCase() === lower
+          ? null
+          : prev.homeLocation;
+      const nextPrefs: ReaderPreferences = {
         ...prev,
         homeLocation: nextHome,
         followedLocations: nextLocations,
       };
-    });
-  }, []);
+      prefsRef.current = nextPrefs;
+      setPreferences(nextPrefs);
+
+      void persistLocations(nextHome, nextLocations);
+    },
+    [persistLocations]
+  );
+
+  const addLocations = useCallback(
+    async (
+      locations: string[],
+      options?: { setAsHome?: string | null }
+    ): Promise<boolean> => {
+      const cleaned = locations
+        .map((loc) => loc.trim().replace(/^#+/, ''))
+        .filter(Boolean);
+      if (cleaned.length === 0) return false;
+
+      const prev = prefsRef.current;
+      const nextLocations = [...prev.followedLocations];
+      for (const loc of cleaned) {
+        if (!nextLocations.some((existing) => existing.toLowerCase() === loc.toLowerCase())) {
+          nextLocations.push(loc);
+        }
+      }
+
+      let nextHome = prev.homeLocation;
+      if (options?.setAsHome !== undefined) {
+        nextHome = options.setAsHome;
+      } else if (!nextHome) {
+        const firstSpecific = cleaned.find((l) => l.toLowerCase() !== 'italia');
+        if (firstSpecific) {
+          nextHome = firstSpecific;
+        }
+      }
+
+      const nextPrefs: ReaderPreferences = {
+        ...prev,
+        homeLocation: nextHome,
+        followedLocations: nextLocations,
+      };
+      prefsRef.current = nextPrefs;
+      setPreferences(nextPrefs);
+
+      return await persistLocations(nextHome, nextLocations);
+    },
+    [persistLocations]
+  );
+
+  const saveLocationsToSupabase = useCallback(async (): Promise<boolean> => {
+    const current = prefsRef.current;
+    return await persistLocations(current.homeLocation, current.followedLocations);
+  }, [persistLocations]);
 
   const toggleTopic = useCallback((topic: string) => {
     setPreferences((prev) => {
@@ -133,13 +275,20 @@ export function usePreferencesStore() {
   }, []);
 
   const resetPreferences = useCallback(() => {
+    prefsRef.current = DEFAULT_PREFERENCES;
     setPreferences(DEFAULT_PREFERENCES);
-  }, []);
+    void persistLocations(
+      DEFAULT_PREFERENCES.homeLocation,
+      DEFAULT_PREFERENCES.followedLocations
+    );
+  }, [persistLocations]);
 
   return {
     preferences,
     setHomeLocation,
     toggleLocation,
+    addLocations,
+    saveLocationsToSupabase,
     toggleTopic,
     toggleFollowAuthor,
     toggleAuthorEmailAlert,

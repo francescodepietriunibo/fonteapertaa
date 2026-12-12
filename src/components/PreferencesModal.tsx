@@ -1,18 +1,22 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BadgeCheck,
   Bell,
   BellRing,
   Check,
   Compass,
+  Loader2,
+  LocateFixed,
   MapPin,
+  Plus,
+  Search,
   SlidersHorizontal,
   Users,
   X,
 } from 'lucide-react';
 import {
   Article,
-  LOCAL_TAGS,
   ReaderPreferences,
   TOPIC_TAGS,
   UserAccount,
@@ -26,10 +30,50 @@ interface PreferencesModalProps {
   users: UserAccount[];
   onSetHomeLocation: (location: string | null) => void;
   onToggleLocation: (location: string) => void;
+  onAddLocations: (
+    locations: string[],
+    options?: { setAsHome?: string | null }
+  ) => Promise<boolean>;
   onToggleLocationEmailAlert: (location: string) => void;
   onToggleTopic: (topic: string) => void;
   onToggleFollowAuthor: (authorId: string) => void;
+  onSaveAndClose: () => Promise<boolean>;
   onClose: () => void;
+}
+
+interface NominatimAddress {
+  city?: string;
+  town?: string;
+  village?: string;
+  municipality?: string;
+  hamlet?: string;
+  state?: string;
+  region?: string;
+}
+
+interface NominatimResponse {
+  address?: NominatimAddress;
+}
+
+function formatLocationTag(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '');
+
+  if (!cleaned) return '';
+
+  const parts = cleaned
+    .split(/[\s\-_/']+/)
+    .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean);
+
+  if (parts.length === 0) return '';
+
+  return parts
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('')
+    .slice(0, 48);
 }
 
 export const PreferencesModal: React.FC<PreferencesModalProps> = ({
@@ -39,11 +83,21 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   users,
   onSetHomeLocation,
   onToggleLocation,
+  onAddLocations,
   onToggleLocationEmailAlert,
   onToggleTopic,
   onToggleFollowAuthor,
+  onSaveAndClose,
   onClose,
 }) => {
+  const [manualLocationInput, setManualLocationInput] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [geoFeedback, setGeoFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -52,6 +106,33 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      setGeoFeedback(null);
+      setManualLocationInput('');
+    }
+  }, [open]);
+
+  const userSpecificLocations = useMemo(() => {
+    const seen = new Set<string>(['italia']);
+    const list: string[] = [];
+
+    const pushIfNew = (loc: string | null | undefined) => {
+      if (!loc) return;
+      const trimmed = loc.trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(trimmed);
+    };
+
+    pushIfNew(preferences.homeLocation);
+    preferences.followedLocations.forEach((loc) => pushIfNew(loc));
+
+    return list;
+  }, [preferences.homeLocation, preferences.followedLocations]);
 
   const followedAuthorsList = useMemo(() => {
     return preferences.followedAuthorIds
@@ -81,9 +162,176 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       );
   }, [preferences.followedAuthorIds, users, articles]);
 
+  const handleDetectLocation = () => {
+    if (locating) return;
+    setGeoFeedback(null);
+
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setGeoFeedback({
+        type: 'error',
+        message:
+          'La geolocalizzazione non è supportata dal tuo browser. Puoi aggiungere manualmente la tua città qui sotto.',
+      });
+      return;
+    }
+
+    setLocating(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          setLocating(false);
+          setGeoFeedback({
+            type: 'error',
+            message:
+              'Coordinate non valide ricevute dal dispositivo. Inserisci la città manualmente qui sotto.',
+          });
+          return;
+        }
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+
+        try {
+          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
+            String(latitude)
+          )}&lon=${encodeURIComponent(String(longitude))}&accept-language=it`;
+
+          const response = await fetch(url, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data = (await response.json()) as NominatimResponse;
+          const addr = data?.address;
+
+          const rawCity =
+            addr?.city ||
+            addr?.town ||
+            addr?.village ||
+            addr?.municipality ||
+            addr?.hamlet ||
+            '';
+          const rawRegion = addr?.state || addr?.region || '';
+
+          const cityTag = formatLocationTag(rawCity);
+          const regionTag = formatLocationTag(rawRegion);
+
+          const detectedTags: string[] = [];
+          if (cityTag && cityTag.toLowerCase() !== 'italia') {
+            detectedTags.push(cityTag);
+          }
+          if (
+            regionTag &&
+            regionTag.toLowerCase() !== 'italia' &&
+            regionTag.toLowerCase() !== cityTag.toLowerCase()
+          ) {
+            detectedTags.push(regionTag);
+          }
+
+          if (detectedTags.length === 0) {
+            setGeoFeedback({
+              type: 'error',
+              message:
+                'Posizione rilevata, ma non è stato possibile identificare città o regione. Aggiungile manualmente qui sotto.',
+            });
+            return;
+          }
+
+          const primaryLocation = cityTag || regionTag;
+          await onAddLocations(detectedTags, { setAsHome: primaryLocation });
+
+          setGeoFeedback({
+            type: 'success',
+            message: `Posizione rilevata: ${detectedTags.map((t) => `#${t}`).join(' · ')} — salvata nel profilo.`,
+          });
+        } catch {
+          setGeoFeedback({
+            type: 'error',
+            message:
+              'Impossibile recuperare il nome della località in questo momento. Riprova o inserisci la città manualmente.',
+          });
+        } finally {
+          window.clearTimeout(timeoutId);
+          setLocating(false);
+        }
+      },
+      (geoError) => {
+        setLocating(false);
+        if (geoError.code === geoError.PERMISSION_DENIED) {
+          setGeoFeedback({
+            type: 'error',
+            message:
+              'Permesso di geolocalizzazione negato. Abilita la posizione nelle impostazioni del browser oppure aggiungi manualmente la tua città.',
+          });
+        } else if (geoError.code === geoError.TIMEOUT) {
+          setGeoFeedback({
+            type: 'error',
+            message:
+              'Tempo scaduto durante il rilevamento della posizione. Riprova o inserisci la città manualmente.',
+          });
+        } else {
+          setGeoFeedback({
+            type: 'error',
+            message:
+              'Posizione attuale non disponibile al momento. Puoi comunque aggiungere manualmente la tua città qui sotto.',
+          });
+        }
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 300000,
+      }
+    );
+  };
+
+  const handleManualAddLocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const formatted = formatLocationTag(manualLocationInput);
+    if (!formatted) {
+      setGeoFeedback({
+        type: 'error',
+        message: 'Inserisci il nome di una città o regione valida.',
+      });
+      return;
+    }
+
+    setGeoFeedback(null);
+    await onAddLocations([formatted]);
+    setManualLocationInput('');
+    setGeoFeedback({
+      type: 'success',
+      message: `Territorio #${formatted} aggiunto e salvato nel tuo profilo.`,
+    });
+  };
+
+  const handleSaveAndRefresh = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const pendingFormatted = formatLocationTag(manualLocationInput);
+      if (pendingFormatted) {
+        await onAddLocations([pendingFormatted]);
+        setManualLocationInput('');
+      }
+      await onSaveAndClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (!open) return null;
 
-  const cityChoices = LOCAL_TAGS.filter((loc) => loc !== 'Italia');
+  const isItaliaFollowed = preferences.followedLocations.some(
+    (l) => l.toLowerCase() === 'italia'
+  );
 
   return (
     <div
@@ -115,7 +363,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               <span>Le tue Preferenze</span>
             </h2>
             <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-              Personalizza il feed «Per Te» scegliendo città, territori e temi che vuoi seguire.
+              Personalizza il feed «Per Te» rilevando la tua posizione o aggiungendo i tuoi territori e temi.
             </p>
           </div>
 
@@ -131,79 +379,114 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
         {/* Body */}
         <div className="overflow-y-auto px-5 py-5 space-y-6">
-          {/* 1. Home City / Region */}
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between">
+          {/* 1. Followed Territories: Auto-Detect + Manual Search + Active Chips */}
+          <section className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A]" />
-                <span>Città o Regione principale</span>
+                <MapPin className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
+                <span>Territori e città seguiti</span>
               </h3>
-              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A]">
-                Priorità massima in «Per Te»
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                {preferences.followedLocations.length}{' '}
+                {preferences.followedLocations.length === 1 ? 'attivo' : 'attivi'}
               </span>
             </div>
 
+            {/* Prominent Geolocation Button */}
+            <button
+              type="button"
+              onClick={handleDetectLocation}
+              disabled={locating}
+              className="w-full min-h-[46px] px-4 rounded-2xl bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.22)] hover:opacity-95 active:scale-[0.98] disabled:opacity-70 disabled:pointer-events-none transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {locating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Rilevamento posizione in corso...</span>
+                </>
+              ) : (
+                <>
+                  <LocateFixed className="w-4 h-4" strokeWidth={2.25} />
+                  <span>Rileva posizione attuale</span>
+                </>
+              )}
+            </button>
+
+            {/* Manual City / Region Search & Add Input */}
+            <form onSubmit={(e) => void handleManualAddLocation(e)} className="flex items-center gap-2">
+              <div className="relative flex-1 flex items-center rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/12 focus-within:ring-2 focus-within:ring-[#84CC16]/50 transition-shadow">
+                <Search className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A] ml-3.5 shrink-0" />
+                <input
+                  type="text"
+                  value={manualLocationInput}
+                  onChange={(e) => setManualLocationInput(e.target.value)}
+                  placeholder="Cerca o aggiungi la tua città/regione..."
+                  aria-label="Cerca o aggiungi città o regione"
+                  className="w-full min-h-[44px] px-2.5 bg-transparent text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!manualLocationInput.trim()}
+                className="min-h-[44px] px-4 rounded-2xl bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs sm:text-sm font-semibold hover:opacity-90 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none transition-all inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+                <span>Aggiungi</span>
+              </button>
+            </form>
+
+            {/* Geolocation / Add Status Feedback */}
+            {geoFeedback && (
+              <div
+                role={geoFeedback.type === 'error' ? 'alert' : 'status'}
+                className={`rounded-2xl px-3.5 py-2.5 text-xs font-medium flex items-start gap-2 ${
+                  geoFeedback.type === 'error'
+                    ? 'bg-[#EF4444]/10 border border-[#EF4444]/25 text-[#DC2626] dark:text-[#F87171]'
+                    : 'bg-[#BEF264]/20 border border-[#84CC16]/35 text-[#365314] dark:text-[#D9F99D]'
+                }`}
+              >
+                {geoFeedback.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <span className="leading-relaxed">{geoFeedback.message}</span>
+              </div>
+            )}
+
+            <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+              Le cronache locali dei territori che segui hanno priorità nel feed «Per Te».
+            </p>
+
+            {/* Active Geographic Tags: #Italia + User's Detected/Added Locations Only */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => onSetHomeLocation(null)}
-                aria-pressed={preferences.homeLocation === null}
+                onClick={() => onToggleLocation('Italia')}
+                aria-pressed={isItaliaFollowed}
                 className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                  preferences.homeLocation === null
+                  isItaliaFollowed
                     ? 'bg-[#BEF264] text-[#111111] shadow-sm'
                     : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
                 }`}
               >
-                {preferences.homeLocation === null && <Check className="w-3.5 h-3.5" />}
-                <span>Solo Nazionale (#Italia)</span>
+                <MapPin className="w-3 h-3" />
+                <span>#Italia</span>
+                {isItaliaFollowed && <Check className="w-3 h-3" strokeWidth={2.5} />}
               </button>
 
-              {cityChoices.map((city) => {
-                const isHome = preferences.homeLocation === city;
-                return (
-                  <button
-                    key={city}
-                    type="button"
-                    onClick={() => onSetHomeLocation(city)}
-                    aria-pressed={isHome}
-                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isHome
-                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                    }`}
-                  >
-                    {isHome && <Check className="w-3.5 h-3.5" />}
-                    <span>#{city}</span>
-                  </button>
+              {userSpecificLocations.map((loc) => {
+                const selected = preferences.followedLocations.some(
+                  (f) => f.toLowerCase() === loc.toLowerCase()
                 );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Additional Followed Territories */}
-          <section className="space-y-2.5 pt-4 border-t border-black/5 dark:border-white/10">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
-                Territori e città seguiti
-              </h3>
-              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-                {preferences.followedLocations.length} attivi
-              </span>
-            </div>
-            <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-              Le cronache locali di altre città non selezionate saranno mostrate in fondo al feed «Per Te».
-            </p>
-
-            <div className="flex flex-wrap gap-2">
-              {LOCAL_TAGS.map((loc) => {
-                const selected = preferences.followedLocations.includes(loc);
                 return (
                   <button
                     key={loc}
                     type="button"
                     onClick={() => onToggleLocation(loc)}
                     aria-pressed={selected}
-                    className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                    title={selected ? `Rimuovi #${loc} dai territori seguiti` : `Segui #${loc}`}
+                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                       selected
                         ? 'bg-[#BEF264] text-[#111111] shadow-sm'
                         : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
@@ -211,6 +494,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   >
                     <MapPin className="w-3 h-3" />
                     <span>#{loc}</span>
+                    {selected && <X className="w-3 h-3 opacity-70" strokeWidth={2.5} />}
                   </button>
                 );
               })}
@@ -218,7 +502,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
             {/* Territorial Email Alerts ("Ricevi via email") */}
             {preferences.followedLocations.length > 0 && (
-              <div className="mt-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/5 dark:border-white/10 p-3 space-y-2">
+              <div className="mt-2 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/5 dark:border-white/10 p-3 space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1.5">
                   <Bell className="w-3 h-3 text-[#84CC16] dark:text-[#A3E635]" />
                   <span>Ricevi via email · Avvisi territoriali</span>
@@ -249,6 +533,62 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                   })}
                 </div>
               </div>
+            )}
+          </section>
+
+          {/* 2. Primary Home City / Region (Only #Italia + User's Own Detected/Added Locations) */}
+          <section className="space-y-2.5 pt-4 border-t border-black/5 dark:border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#666666] dark:text-[#9A9A9A]" />
+                <span>Città o Regione principale</span>
+              </h3>
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A]">
+                Priorità massima in «Per Te»
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onSetHomeLocation(null)}
+                aria-pressed={preferences.homeLocation === null}
+                className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  preferences.homeLocation === null
+                    ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                    : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
+                }`}
+              >
+                {preferences.homeLocation === null && <Check className="w-3.5 h-3.5" />}
+                <span>Solo Nazionale (#Italia)</span>
+              </button>
+
+              {userSpecificLocations.map((city) => {
+                const isHome =
+                  preferences.homeLocation?.toLowerCase() === city.toLowerCase();
+                return (
+                  <button
+                    key={`home-${city}`}
+                    type="button"
+                    onClick={() => onSetHomeLocation(city)}
+                    aria-pressed={isHome}
+                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                      isHome
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
+                    }`}
+                  >
+                    {isHome && <Check className="w-3.5 h-3.5" />}
+                    <span>#{city}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {userSpecificLocations.length === 0 && (
+              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                Rileva la tua posizione o aggiungi una città sopra per selezionarla come territorio principale.
+              </p>
             )}
           </section>
 
@@ -338,10 +678,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         <div className="px-5 py-4 border-t border-black/5 dark:border-white/10 flex justify-end shrink-0">
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[44px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+            disabled={saving}
+            onClick={() => void handleSaveAndRefresh()}
+            className="min-h-[44px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-70 disabled:pointer-events-none transition-opacity inline-flex items-center gap-2 cursor-pointer"
           >
-            Salva e aggiorna «Per Te»
+            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>{saving ? 'Salvataggio...' : 'Salva e aggiorna «Per Te»'}</span>
           </button>
         </div>
       </div>

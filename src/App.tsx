@@ -41,6 +41,7 @@ export default function App() {
     login,
     register,
     updateCurrentUserProfile,
+    syncCurrentUserLocations,
     logout,
   } = useAuthStore();
 
@@ -69,11 +70,13 @@ export default function App() {
     preferences,
     setHomeLocation,
     toggleLocation,
+    addLocations,
+    saveLocationsToSupabase,
     toggleTopic,
     toggleFollowAuthor,
     toggleAuthorEmailAlert,
     toggleLocationEmailAlert,
-  } = usePreferencesStore();
+  } = usePreferencesStore(currentUser, syncCurrentUserLocations);
 
   const { isDark, toggleTheme } = useTheme();
 
@@ -258,6 +261,7 @@ export default function App() {
 
   const handleLogout = async () => {
     setSelectedArticleId(null);
+    setActiveTag('TUTTI');
     setActiveTab('prima-pagina');
     setSearchOpen(false);
     setPrefsModalOpen(false);
@@ -265,6 +269,23 @@ export default function App() {
     setSelectedAuthorId(null);
     setSharedDossier(null);
     await logout();
+  };
+
+  const handleSavePreferencesAndClose = async (): Promise<boolean> => {
+    const ok = await saveLocationsToSupabase();
+    if (activeTag !== 'TUTTI') {
+      const needle = activeTag.toLowerCase();
+      const stillInPrefs =
+        preferences.homeLocation?.toLowerCase() === needle ||
+        preferences.followedLocations.some((l) => l.toLowerCase() === needle) ||
+        preferences.followedTopics.some((t) => t.toLowerCase() === needle);
+      if (!stillInPrefs) {
+        setActiveTag('TUTTI');
+      }
+    }
+    setFeedSort('per-te');
+    setPrefsModalOpen(false);
+    return ok;
   };
 
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
@@ -662,9 +683,11 @@ export default function App() {
         users={users}
         onSetHomeLocation={setHomeLocation}
         onToggleLocation={toggleLocation}
+        onAddLocations={addLocations}
         onToggleLocationEmailAlert={toggleLocationEmailAlert}
         onToggleTopic={toggleTopic}
         onToggleFollowAuthor={toggleFollowAuthor}
+        onSaveAndClose={handleSavePreferencesAndClose}
         onClose={() => setPrefsModalOpen(false)}
       />
 
