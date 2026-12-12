@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { updateUserLocationsInSupabase } from '../lib/supabase';
+import { updateUserPreferencesInSupabase } from '../lib/supabase';
 import { ReaderPreferences, UserAccount } from '../types';
 import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
 
 const PREFS_KEY = 'fonte_aperta_prefs_v5';
+const ONBOARDING_DONE_KEY = 'fonte_aperta_onboarding_done_v1';
 const LEGACY_PREFS_KEYS = [
   'fonte_aperta_prefs_v1',
   'fonte_aperta_prefs_v2',
@@ -25,6 +26,35 @@ function clearLegacyPreferenceKeys() {
     LEGACY_PREFS_KEYS.forEach((key) => {
       window.localStorage.removeItem(key);
     });
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasLocalOnboardingCompleted(userId: string): boolean {
+  if (!userId) return false;
+  try {
+    const raw = window.localStorage.getItem(ONBOARDING_DONE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) && parsed.includes(userId);
+  } catch {
+    return false;
+  }
+}
+
+export function markLocalOnboardingCompleted(userId: string): void {
+  if (!userId) return;
+  try {
+    const raw = window.localStorage.getItem(ONBOARDING_DONE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    const list = Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+    if (!list.includes(userId)) {
+      list.push(userId);
+      window.localStorage.setItem(ONBOARDING_DONE_KEY, JSON.stringify(list));
+    }
   } catch {
     // Ignore storage errors
   }
@@ -59,7 +89,11 @@ function readPrefs(): ReaderPreferences {
 
 export function usePreferencesStore(
   currentUser?: UserAccount | null,
-  onLocationsSynced?: (preferredLocation: string | null, followedLocations: string[]) => void
+  onPreferencesSynced?: (
+    preferredLocation: string | null,
+    followedLocations: string[],
+    followedTopics?: string[]
+  ) => void
 ) {
   const [preferences, setPreferences] = useState<ReaderPreferences>(readPrefs);
   const prefsRef = useRef<ReaderPreferences>(preferences);
@@ -74,7 +108,7 @@ export function usePreferencesStore(
     }
   }, [preferences]);
 
-  // Authoritatively hydrate homeLocation and followedLocations from Supabase public.profiles
+  // Authoritatively hydrate homeLocation, followedLocations, and followedTopics from Supabase profiles
   useEffect(() => {
     if (!currentUser) {
       if (hydratedUserIdRef.current !== null) {
@@ -94,6 +128,9 @@ export function usePreferencesStore(
     const remoteHome = stripHashPrefix(currentUser.preferredLocation) || null;
     const remoteFollowed = Array.isArray(currentUser.followedLocations)
       ? sanitizeTagList(currentUser.followedLocations)
+      : [];
+    const remoteTopics = Array.isArray(currentUser.followedTopics)
+      ? sanitizeTagList(currentUser.followedTopics)
       : [];
 
     const mergedFollowed: string[] = [];
@@ -120,21 +157,33 @@ export function usePreferencesStore(
         ...prev,
         homeLocation: remoteHome,
         followedLocations: authoritativeLocations,
+        followedTopics:
+          remoteTopics.length > 0 ? remoteTopics : prev.followedTopics,
       };
       prefsRef.current = next;
       return next;
     });
   }, [currentUser]);
 
-  const persistLocations = useCallback(
-    async (nextHome: string | null, nextLocations: string[]): Promise<boolean> => {
+  const persistPreferences = useCallback(
+    async (
+      nextHome: string | null,
+      nextLocations: string[],
+      nextTopics?: string[]
+    ): Promise<boolean> => {
       const cleanHome = stripHashPrefix(nextHome) || null;
       const cleanLocations = sanitizeTagList(nextLocations);
-      onLocationsSynced?.(cleanHome, cleanLocations);
+      const cleanTopics =
+        nextTopics !== undefined ? sanitizeTagList(nextTopics) : undefined;
+      onPreferencesSynced?.(cleanHome, cleanLocations, cleanTopics);
       if (!currentUser?.id) return true;
-      return await updateUserLocationsInSupabase(currentUser.id, cleanHome, cleanLocations);
+      return await updateUserPreferencesInSupabase(currentUser.id, {
+        preferredLocation: cleanHome,
+        followedLocations: cleanLocations,
+        followedTopics: cleanTopics,
+      });
     },
-    [currentUser?.id, onLocationsSynced]
+    [currentUser?.id, onPreferencesSynced]
   );
 
   const setHomeLocation = useCallback(
@@ -156,9 +205,9 @@ export function usePreferencesStore(
       prefsRef.current = nextPrefs;
       setPreferences(nextPrefs);
 
-      void persistLocations(cleanLocation, nextLocations);
+      void persistPreferences(cleanLocation, nextLocations);
     },
-    [persistLocations]
+    [persistPreferences]
   );
 
   const toggleLocation = useCallback(
@@ -183,9 +232,9 @@ export function usePreferencesStore(
       prefsRef.current = nextPrefs;
       setPreferences(nextPrefs);
 
-      void persistLocations(nextHome, nextLocations);
+      void persistPreferences(nextHome, nextLocations);
     },
-    [persistLocations]
+    [persistPreferences]
   );
 
   const addLocations = useCallback(
@@ -222,15 +271,62 @@ export function usePreferencesStore(
       prefsRef.current = nextPrefs;
       setPreferences(nextPrefs);
 
-      return await persistLocations(nextHome, nextLocations);
+      return await persistPreferences(nextHome, nextLocations);
     },
-    [persistLocations]
+    [persistPreferences]
   );
 
   const saveLocationsToSupabase = useCallback(async (): Promise<boolean> => {
     const current = prefsRef.current;
-    return await persistLocations(current.homeLocation, current.followedLocations);
-  }, [persistLocations]);
+    return await persistPreferences(
+      current.homeLocation,
+      current.followedLocations,
+      current.followedTopics
+    );
+  }, [persistPreferences]);
+
+  const applyOnboardingPreferences = useCallback(
+    async (input: {
+      followedTopics: string[];
+      homeLocation: string | null;
+      followedLocations: string[];
+    }): Promise<boolean> => {
+      const cleanTopics = sanitizeTagList(input.followedTopics);
+      const cleanLocations = sanitizeTagList(input.followedLocations);
+      const ensuredLocations =
+        cleanLocations.length > 0 ? cleanLocations : ['Italia'];
+      const cleanHome = stripHashPrefix(input.homeLocation) || null;
+
+      if (
+        cleanHome &&
+        !ensuredLocations.some((l) => l.toLowerCase() === cleanHome.toLowerCase())
+      ) {
+        ensuredLocations.unshift(cleanHome);
+      }
+
+      const prev = prefsRef.current;
+      const nextPrefs: ReaderPreferences = {
+        ...prev,
+        homeLocation: cleanHome,
+        followedLocations: ensuredLocations,
+        followedTopics: cleanTopics.length > 0 ? cleanTopics : prev.followedTopics,
+      };
+
+      prefsRef.current = nextPrefs;
+      setPreferences(nextPrefs);
+
+      if (currentUser?.id) {
+        markLocalOnboardingCompleted(currentUser.id);
+      }
+
+      return await persistPreferences(
+        nextPrefs.homeLocation,
+        nextPrefs.followedLocations,
+        nextPrefs.followedTopics
+      );
+    },
+    [currentUser?.id, persistPreferences]
+  );
 
   const toggleTopic = useCallback((topic: string) => {
     const cleanTopic = stripHashPrefix(topic);
@@ -239,12 +335,15 @@ export function usePreferencesStore(
       const exists = prev.followedTopics.some(
         (t) => t.toLowerCase() === cleanTopic.toLowerCase()
       );
-      return {
+      const nextTopics = exists
+        ? prev.followedTopics.filter((t) => t.toLowerCase() !== cleanTopic.toLowerCase())
+        : [...prev.followedTopics, cleanTopic];
+      const nextPrefs = {
         ...prev,
-        followedTopics: exists
-          ? prev.followedTopics.filter((t) => t.toLowerCase() !== cleanTopic.toLowerCase())
-          : [...prev.followedTopics, cleanTopic],
+        followedTopics: nextTopics,
       };
+      prefsRef.current = nextPrefs;
+      return nextPrefs;
     });
   }, []);
 
@@ -291,11 +390,12 @@ export function usePreferencesStore(
   const resetPreferences = useCallback(() => {
     prefsRef.current = DEFAULT_PREFERENCES;
     setPreferences(DEFAULT_PREFERENCES);
-    void persistLocations(
+    void persistPreferences(
       DEFAULT_PREFERENCES.homeLocation,
-      DEFAULT_PREFERENCES.followedLocations
+      DEFAULT_PREFERENCES.followedLocations,
+      DEFAULT_PREFERENCES.followedTopics
     );
-  }, [persistLocations]);
+  }, [persistPreferences]);
 
   return {
     preferences,
@@ -303,6 +403,7 @@ export function usePreferencesStore(
     toggleLocation,
     addLocations,
     saveLocationsToSupabase,
+    applyOnboardingPreferences,
     toggleTopic,
     toggleFollowAuthor,
     toggleAuthorEmailAlert,

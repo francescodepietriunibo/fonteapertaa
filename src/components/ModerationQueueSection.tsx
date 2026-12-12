@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -116,16 +117,22 @@ export const ModerationQueueSection: React.FC<ModerationQueueSectionProps> = ({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {items.map(({ article, reports }) => {
-            const busyAction = busyMap[article.id];
-            const isUnderReview = article.status === 'under_review';
-            const primaryCategory = stripHashPrefix(article.tags[0]) || 'Attualità';
+          <AnimatePresence mode="popLayout" initial={false}>
+            {items.map(({ article, reports }) => {
+              const busyAction = busyMap[article.id];
+              const isUnderReview = article.status === 'under_review';
+              const primaryCategory = stripHashPrefix(article.tags[0]) || 'Attualità';
 
-            return (
-              <article
-                key={`mod-${article.id}`}
-                className="rounded-xl bg-black/[0.025] dark:bg-[#1A1A1A] border border-black/8 dark:border-[#262626] p-4 space-y-3.5"
-              >
+              return (
+                <motion.article
+                  key={`mod-${article.id}`}
+                  layout
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: -8 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="rounded-xl bg-black/[0.025] dark:bg-[#1A1A1A] border border-black/8 dark:border-[#262626] p-4 space-y-3.5"
+                >
                 {/* Status + Metadata */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -242,9 +249,10 @@ export const ModerationQueueSection: React.FC<ModerationQueueSectionProps> = ({
                     <span>Oscura</span>
                   </button>
                 </div>
-              </article>
-            );
-          })}
+                </motion.article>
+              );
+            })}
+          </AnimatePresence>
         </div>
       )}
     </section>

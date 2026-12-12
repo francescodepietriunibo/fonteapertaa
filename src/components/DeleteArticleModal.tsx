@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Loader2, Trash2, X } from 'lucide-react';
 import { Article } from '../types';
 
@@ -30,10 +31,8 @@ export const DeleteArticleModal: React.FC<DeleteArticleModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [article, deleting, onClose]);
 
-  if (!article) return null;
-
   const handleConfirm = async () => {
-    if (deleting) return;
+    if (!article || deleting) return;
     setDeleting(true);
     setError(null);
     try {
@@ -56,16 +55,28 @@ export const DeleteArticleModal: React.FC<DeleteArticleModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-article-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-md ios-backdrop-enter"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !deleting) onClose();
-      }}
-    >
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden pb-safe">
+    <AnimatePresence>
+      {article && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-article-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe"
+          >
         <div className="pt-2.5 pb-1 flex justify-center sm:hidden">
           <span aria-hidden="true" className="w-10 h-1.5 rounded-full bg-black/15 dark:bg-white/25" />
         </div>
@@ -145,7 +156,9 @@ export const DeleteArticleModal: React.FC<DeleteArticleModalProps> = ({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

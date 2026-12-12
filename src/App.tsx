@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Check, Loader2, Search } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
-import { usePreferencesStore } from './hooks/usePreferencesStore';
+import {
+  hasLocalOnboardingCompleted,
+  markLocalOnboardingCompleted,
+  usePreferencesStore,
+} from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
 import { Article, FeedSort, NavTab, NewArticleDraft } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
@@ -22,6 +27,7 @@ import { SearchSavedView } from './components/SearchSavedView';
 import { SpotlightSearchOverlay } from './components/SpotlightSearchOverlay';
 import { AuthorProfileModal } from './components/AuthorProfileModal';
 import { PreferencesModal } from './components/PreferencesModal';
+import { OnboardingInterestsModal } from './components/OnboardingInterestsModal';
 import { EditProfileModal } from './components/EditProfileModal';
 import { DeleteArticleModal } from './components/DeleteArticleModal';
 import { UserAvatar } from './components/UserAvatar';
@@ -33,7 +39,9 @@ export default function App() {
     users,
     authReady,
     authError,
+    justRegistered,
     clearAuthError,
+    clearJustRegistered,
     login,
     register,
     updateCurrentUserProfile,
@@ -73,6 +81,7 @@ export default function App() {
     toggleLocation,
     addLocations,
     saveLocationsToSupabase,
+    applyOnboardingPreferences,
     toggleTopic,
     toggleFollowAuthor,
     toggleAuthorEmailAlert,
@@ -90,6 +99,8 @@ export default function App() {
 
   const [selectedAuthorId, setSelectedAuthorId] = useState<string | null>(null);
   const [prefsModalOpen, setPrefsModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingFirstTime, setOnboardingFirstTime] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [editingArticle, setEditingArticle] = useState<Article | null>(null);
   const [editReturnTarget, setEditReturnTarget] = useState<{
@@ -103,6 +114,22 @@ export default function App() {
   const [chromeHidden, setChromeHidden] = useState(false);
   const [dockCondensed, setDockCondensed] = useState(false);
   const lastScrollYRef = useRef(0);
+
+  // Determine whether the newly registered or first-time user must complete guided "Personalizza il tuo Per Te" first
+  const needsMandatoryOnboarding = useMemo(() => {
+    if (!currentUser) return false;
+    if (justRegistered) return true;
+    const remoteTopicsEmpty =
+      !Array.isArray(currentUser.followedTopics) ||
+      currentUser.followedTopics.length === 0;
+    return remoteTopicsEmpty && !hasLocalOnboardingCompleted(currentUser.id);
+  }, [currentUser, justRegistered]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setOnboardingOpen(false);
+    }
+  }, [currentUser]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -210,17 +237,51 @@ export default function App() {
     );
   }
 
-  // Mandatory Auth Gate: block all app views when unauthenticated
+  // Mandatory Auth Gate: dark-mode Landing Page + Email/Password login
   if (!currentUser) {
     return (
-      <AuthGateView
-        isDark={isDark}
-        onToggleTheme={toggleTheme}
-        externalError={authError}
-        onClearExternalError={clearAuthError}
-        onLogin={login}
-        onRegister={register}
-      />
+      <MotionConfig reducedMotion="user">
+        <AuthGateView
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          externalError={authError}
+          onClearExternalError={clearAuthError}
+          onLogin={login}
+          onRegister={register}
+        />
+      </MotionConfig>
+    );
+  }
+
+  // Immediate Mandatory Guided Onboarding right after registration or first login with empty followed_topics
+  if (needsMandatoryOnboarding) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <OnboardingInterestsModal
+          open
+          mandatory
+          isFirstTime
+          initialPreferences={preferences}
+          onSave={async (input) => {
+            const ok = await applyOnboardingPreferences(input);
+            if (!ok) return false;
+            clearJustRegistered();
+            setActiveTab('prima-pagina');
+            setSelectedArticleId(null);
+            setActiveTag('TUTTI');
+            setFeedSort('per-te');
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+            setToastMessage('Feed Per Te personalizzato con le tue scelte.');
+            return true;
+          }}
+          onClose={() => {
+            if (currentUser?.id) {
+              markLocalOnboardingCompleted(currentUser.id);
+            }
+            clearJustRegistered();
+          }}
+        />
+      </MotionConfig>
     );
   }
 
@@ -355,6 +416,30 @@ export default function App() {
     return ok;
   };
 
+  const handleSaveOnboardingPreferences = async (input: {
+    followedTopics: string[];
+    homeLocation: string | null;
+    followedLocations: string[];
+  }): Promise<boolean> => {
+    const ok = await applyOnboardingPreferences(input);
+    if (!ok) return false;
+    clearJustRegistered();
+    setActiveTab('prima-pagina');
+    setSelectedArticleId(null);
+    setActiveTag('TUTTI');
+    setFeedSort('per-te');
+    setToastMessage('Feed Per Te aggiornato.');
+    return true;
+  };
+
+  const handleCloseOnboarding = () => {
+    if (currentUser?.id) {
+      markLocalOnboardingCompleted(currentUser.id);
+    }
+    clearJustRegistered();
+    setOnboardingOpen(false);
+  };
+
   const handleConfirmDeleteArticle = async (article: Article): Promise<void> => {
     await deleteArticle(article, currentUser);
     setArticleToDelete(null);
@@ -406,11 +491,13 @@ export default function App() {
   const anySheetOpen =
     searchOpen ||
     prefsModalOpen ||
+    onboardingOpen ||
     editProfileOpen ||
     Boolean(articleToDelete) ||
     Boolean(selectedAuthorId);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-[100dvh] flex flex-col text-[#111111] dark:text-[#F5F5F5]">
       <OfflineIndicator />
 
@@ -553,6 +640,10 @@ export default function App() {
               preferences={preferences}
               onOpenArticle={openArticle}
               onOpenPreferences={() => setPrefsModalOpen(true)}
+              onOpenOnboarding={() => {
+                setOnboardingFirstTime(false);
+                setOnboardingOpen(true);
+              }}
               onOpenEditProfile={() => setEditProfileOpen(true)}
               onToggleSaved={toggleSaved}
               onSelectTagInFeed={handleSelectTagAndHome}
@@ -726,7 +817,21 @@ export default function App() {
         onToggleTopic={toggleTopic}
         onToggleFollowAuthor={toggleFollowAuthor}
         onSaveAndClose={handleSavePreferencesAndClose}
+        onOpenQuickSetup={() => {
+          setPrefsModalOpen(false);
+          setOnboardingFirstTime(false);
+          setOnboardingOpen(true);
+        }}
         onClose={() => setPrefsModalOpen(false)}
+      />
+
+      {/* Interactive Feed Personalization Onboarding (Interessi & Territorio) */}
+      <OnboardingInterestsModal
+        open={onboardingOpen}
+        isFirstTime={onboardingFirstTime}
+        initialPreferences={preferences}
+        onSave={handleSaveOnboardingPreferences}
+        onClose={handleCloseOnboarding}
       />
 
       {/* Native iOS Bottom Sheet: Edit Profile Avatar & Bio */}
@@ -745,18 +850,26 @@ export default function App() {
       />
 
       {/* Liquid Glass Confirmation Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-[72px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full liquid-glass-sheet shadow-xl inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] ios-sheet-enter"
-        >
-          <span className="w-5 h-5 rounded-full bg-[#BEF264] text-[#111111] inline-flex items-center justify-center shrink-0">
-            <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
-          </span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            key={toastMessage}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className="fixed top-[72px] left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full liquid-glass-sheet shadow-xl inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]"
+          >
+            <span className="w-5 h-5 rounded-full bg-[#BEF264] text-[#111111] inline-flex items-center justify-center shrink-0">
+              <Check className="w-3.5 h-3.5" strokeWidth={2.75} />
+            </span>
+            <span>{toastMessage}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

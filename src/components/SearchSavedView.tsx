@@ -13,6 +13,7 @@ import {
   Plus,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -42,6 +43,7 @@ interface SearchSavedViewProps {
   preferences: ReaderPreferences;
   onOpenArticle: (articleId: string) => void;
   onOpenPreferences: () => void;
+  onOpenOnboarding?: () => void;
   onOpenEditProfile: () => void;
   onToggleSaved: (articleId: string) => void;
   onSelectTagInFeed: (tag: string) => void;
@@ -65,6 +67,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   preferences,
   onOpenArticle,
   onOpenPreferences,
+  onOpenOnboarding,
   onOpenEditProfile,
   onToggleSaved,
   onSelectTagInFeed,
@@ -389,6 +392,16 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                           {article.title}
                         </h3>
                       </button>
+
+                      <div className="flex items-center gap-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] pt-0.5">
+                        <span className="font-medium text-[#111111]/85 dark:text-[#E5E5E5] truncate">
+                          {article.authorName || currentUser.name}
+                        </span>
+                        <RoleBadge
+                          role={article.authorAccountRole || currentUser.accountRole}
+                          size="xs"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -631,13 +644,25 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenPreferences}
-          className="self-start md:self-auto min-h-[42px] px-4 rounded-xl bg-black/[0.04] dark:bg-[#1A1A1A] border border-black/10 dark:border-[#262626] text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/[0.08] dark:hover:bg-[#222222] active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          Modifica preferenze
-        </button>
+        <div className="self-start md:self-auto flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenOnboarding && (
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              className="min-h-[42px] px-4 rounded-xl bg-[#c4f82a] text-[#111111] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 hover:brightness-95 active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" strokeWidth={2.3} />
+              <span>Personalizza il tuo feed</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenPreferences}
+            className="min-h-[42px] px-4 rounded-xl bg-black/[0.04] dark:bg-[#1A1A1A] border border-black/10 dark:border-[#262626] text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/[0.08] dark:hover:bg-[#222222] active:scale-[0.98] transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Modifica preferenze
+          </button>
+        </div>
       </section>
 
       {/* 6. Dedicated "Installa App sul Telefono" Section */}

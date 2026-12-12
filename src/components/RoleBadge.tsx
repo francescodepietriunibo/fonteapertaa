@@ -1,5 +1,6 @@
 import React from 'react';
-import { Award, CheckCircle2, Shield, User } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Award, CheckCircle2, ShieldCheck, User } from 'lucide-react';
 import { UserRole } from '../types';
 
 export function normalizeUserRole(raw: unknown): UserRole {
@@ -44,21 +45,21 @@ export function getRoleMeta(rawRole?: UserRole | string | null): RoleMeta {
         role: 'admin',
         label: 'Admin',
         className:
-          'bg-amber-400/20 dark:bg-amber-400/18 text-amber-800 dark:text-amber-300 border border-amber-500/40 dark:border-amber-400/40',
+          'bg-[#c4f82a]/25 border border-[#c4f82a] text-[#4D7C0F] dark:text-[#c4f82a] shadow-[0_0_10px_rgba(196,248,42,0.25)] backdrop-blur-md',
       };
     case 'editor':
       return {
         role: 'editor',
         label: 'Editor',
         className:
-          'bg-[#c4f82a] text-[#111111] border border-[#a3d919] shadow-[0_1px_4px_rgba(196,248,42,0.22)]',
+          'bg-[#c4f82a]/20 border border-[#c4f82a]/50 text-[#4D7C0F] dark:text-[#c4f82a] backdrop-blur-md',
       };
     case 'contributor':
       return {
         role: 'contributor',
         label: 'Autore Verificato',
         className:
-          'bg-emerald-500/15 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 dark:border-emerald-400/30',
+          'bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 backdrop-blur-md',
       };
     case 'reader':
     default:
@@ -66,7 +67,7 @@ export function getRoleMeta(rawRole?: UserRole | string | null): RoleMeta {
         role: 'reader',
         label: 'Lettore',
         className:
-          'bg-black/[0.06] dark:bg-white/[0.09] text-[#525252] dark:text-[#C4C4C4] border border-black/10 dark:border-white/12',
+          'bg-zinc-500/15 border border-zinc-500/30 text-zinc-600 dark:text-zinc-300 backdrop-blur-md',
       };
   }
 }
@@ -74,38 +75,64 @@ export function getRoleMeta(rawRole?: UserRole | string | null): RoleMeta {
 interface RoleBadgeProps {
   role?: UserRole | string | null;
   size?: 'xs' | 'sm';
+  showLabel?: boolean;
   className?: string;
 }
 
 export const RoleBadge: React.FC<RoleBadgeProps> = ({
   role,
   size = 'xs',
+  showLabel = false,
   className = '',
 }) => {
   const meta = getRoleMeta(role);
 
-  const sizeClasses =
-    size === 'sm'
-      ? 'px-2.5 py-0.5 text-[11px] gap-1'
-      : 'px-2 py-[2px] text-[10px] gap-1';
-
-  const iconSize = size === 'sm' ? 'w-3 h-3' : 'w-2.5 h-2.5';
+  // 18x18px in articles/cards (xs), 22x22px in Profile/Author headers (sm)
+  const boxSizeClasses = size === 'sm' ? 'w-[22px] h-[22px]' : 'w-[18px] h-[18px]';
+  const iconSizeClasses = size === 'sm' ? 'w-[13px] h-[13px]' : 'w-[11px] h-[11px]';
 
   const Icon =
     meta.role === 'admin'
-      ? Shield
+      ? ShieldCheck
       : meta.role === 'editor'
       ? Award
       : meta.role === 'contributor'
       ? CheckCircle2
       : User;
 
+  if (showLabel) {
+    return (
+      <span className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${className}`}>
+        <motion.span
+          title={meta.label}
+          aria-hidden="true"
+          initial={{ opacity: 0, scale: 0.88 }}
+          animate={{ opacity: 1, scale: 1 }}
+          whileHover={{ scale: 1.08 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className={`inline-flex items-center justify-center rounded-full shrink-0 ${boxSizeClasses} ${meta.className}`}
+        >
+          <Icon className={`${iconSizeClasses} shrink-0`} strokeWidth={2.3} />
+        </motion.span>
+        <span className="text-xs font-bold tracking-[0.01em] text-[#F5F5F5]">
+          {meta.label}
+        </span>
+      </span>
+    );
+  }
+
   return (
-    <span
-      className={`inline-flex items-center rounded-full font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0 ${sizeClasses} ${meta.className} ${className}`}
+    <motion.span
+      role="img"
+      title={meta.label}
+      aria-label={meta.label}
+      initial={{ opacity: 0, scale: 0.88 }}
+      animate={{ opacity: 1, scale: 1 }}
+      whileHover={{ scale: 1.1 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      className={`inline-flex items-center justify-center rounded-full shrink-0 select-none ${boxSizeClasses} ${meta.className} ${className}`}
     >
-      <Icon className={`${iconSize} shrink-0`} strokeWidth={2.4} />
-      <span>{meta.label}</span>
-    </span>
+      <Icon className={`${iconSizeClasses} shrink-0`} strokeWidth={2.3} />
+    </motion.span>
   );
 };

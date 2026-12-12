@@ -66,6 +66,11 @@
   letter-spacing: -0.005em;
 }
 
+.editorial-perspective {
+  perspective: 1200px;
+  -webkit-perspective: 1200px;
+}
+
 /* ==========================================================================
    APPLE HIG LIQUID GLASS (iOS 26 / iOS 27) MATERIAL SYSTEM
    - Editorial content cards prioritize high-contrast, low-glare legibility.

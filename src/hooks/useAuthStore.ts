@@ -55,6 +55,7 @@ export function useAuthStore() {
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [authReady, setAuthReady] = useState<boolean>(() => !isSupabaseConfigured);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [justRegistered, setJustRegistered] = useState<boolean>(false);
 
   // Restore active Supabase session and hydrate public.profiles
   useEffect(() => {
@@ -136,6 +137,10 @@ export function useAuthStore() {
     setAuthError(null);
   }, []);
 
+  const clearJustRegistered = useCallback(() => {
+    setJustRegistered(false);
+  }, []);
+
   const register = useCallback(async (input: RegisterInput): Promise<AuthActionResult> => {
     const cleanName = input.name.trim();
     const cleanEmail = input.email.trim().toLowerCase();
@@ -208,6 +213,7 @@ export function useAuthStore() {
       };
 
       const savedProfile = await upsertUserProfile(draftAccount);
+      setJustRegistered(true);
       setCurrentUser(savedProfile);
       setAuthError(null);
       setUsers((prev) => [savedProfile, ...prev.filter((u) => u.id !== savedProfile.id)]);
@@ -289,19 +295,29 @@ export function useAuthStore() {
   );
 
   const syncCurrentUserLocations = useCallback(
-    (preferredLocation: string | null, followedLocations: string[]) => {
+    (
+      preferredLocation: string | null,
+      followedLocations: string[],
+      followedTopics?: string[]
+    ) => {
       setCurrentUser((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
           preferredLocation,
           followedLocations,
+          ...(followedTopics !== undefined ? { followedTopics } : {}),
         };
       });
       setUsers((prev) =>
         prev.map((u) =>
           currentUser && u.id === currentUser.id
-            ? { ...u, preferredLocation, followedLocations }
+            ? {
+                ...u,
+                preferredLocation,
+                followedLocations,
+                ...(followedTopics !== undefined ? { followedTopics } : {}),
+              }
             : u
         )
       );
@@ -333,6 +349,7 @@ export function useAuthStore() {
       }
     }
     setCurrentUser(null);
+    setJustRegistered(false);
     setAuthError(null);
   }, []);
 
@@ -341,8 +358,10 @@ export function useAuthStore() {
     users,
     authReady,
     authError,
+    justRegistered,
     isSupabaseSession: Boolean(currentUser),
     clearAuthError,
+    clearJustRegistered,
     register,
     login,
     updateCurrentUserProfile,

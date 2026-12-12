@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  addArticleLikeInSupabase,
   deleteArticleFromSupabase,
+  fetchArticleLikesFromSupabase,
   fetchArticlesFromSupabase,
   fetchModerationQueueFromSupabase,
   fetchUserArticlesFromSupabase,
@@ -9,6 +11,7 @@ import {
   isSafeHttpUrl,
   isSupabaseConfigured,
   moderateArticleInSupabase,
+  removeArticleLikeInSupabase,
   removeBookmarkInSupabase,
   reportArticleInSupabase,
   saveBookmarkInSupabase,
@@ -27,7 +30,6 @@ import {
 import { estimateReadingMinutes } from '../utils/dateUtils';
 import { sanitizeTagList } from '../utils/tagUtils';
 
-const UPVOTED_KEY = 'fonte_aperta_upvotes_v4';
 const SOURCE_VOTES_KEY = 'fonte_aperta_source_votes_v4';
 const POLL_VOTES_KEY = 'fonte_aperta_poll_votes_v2';
 const READ_HISTORY_KEY = 'fonte_aperta_read_history_v2';
@@ -45,10 +47,12 @@ function readStorage<T>(key: string, fallback: T): T {
 
 export interface ArchiveStoreOptions {
   currentUser?: UserAccount | null;
+  onRequireAuth?: () => void;
 }
 
 export function useArchiveStore(options?: ArchiveStoreOptions) {
   const activeUserId = options?.currentUser?.id ?? null;
+  const onRequireAuth = options?.onRequireAuth;
   const activeUserRole = options?.currentUser?.accountRole ?? 'reader';
   const canModerate = isModeratorRole(activeUserRole);
 
@@ -63,9 +67,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
   const [moderationQueue, setModerationQueue] = useState<ModerationQueueItem[]>([]);
   const [moderationLoading, setModerationLoading] = useState<boolean>(false);
 
-  const [upvotedIds, setUpvotedIds] = useState<string[]>(() =>
-    readStorage<string[]>(UPVOTED_KEY, [])
-  );
+  const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
+  const upvotedIdsRef = useRef<string[]>([]);
+  const pendingLikeIdsRef = useRef<Set<string>>(new Set());
 
   const [savedIds, setSavedIds] = useState<string[]>([]);
 
@@ -81,10 +85,39 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     readStorage<ReadHistoryEntry[]>(READ_HISTORY_KEY, [])
   );
 
-  // Load main feed exclusively from Supabase public.articles (ordered by created_at desc)
+  useEffect(() => {
+    upvotedIdsRef.current = upvotedIds;
+  }, [upvotedIds]);
+
+  const hydrateLikesForArticles = useCallback(
+    async (list: Article[], userId: string | null): Promise<Article[]> => {
+      if (list.length === 0) return list;
+      const summary = await fetchArticleLikesFromSupabase(
+        list.map((a) => a.id),
+        userId
+      );
+
+      if (userId) {
+        setUpvotedIds((prev) => {
+          const loadedSet = new Set(list.map((a) => a.id));
+          const preservedOtherIds = prev.filter((id) => !loadedSet.has(id));
+          return Array.from(new Set([...preservedOtherIds, ...summary.likedArticleIds]));
+        });
+      }
+
+      return list.map((article) => ({
+        ...article,
+        upvotes: summary.countsByArticleId[article.id] ?? 0,
+      }));
+    },
+    []
+  );
+
+  // Load main feed exclusively from Supabase public.articles + hydrate public.article_likes
   useEffect(() => {
     if (!isSupabaseConfigured || !activeUserId) {
       setArticles([]);
+      setUpvotedIds([]);
       setArticlesLoading(false);
       return;
     }
@@ -93,9 +126,11 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     setArticlesLoading(true);
 
     void fetchArticlesFromSupabase()
-      .then((remoteArticles) => {
+      .then(async (remoteArticles) => {
         if (cancelled) return;
-        setArticles(remoteArticles);
+        const withLikes = await hydrateLikesForArticles(remoteArticles, activeUserId);
+        if (cancelled) return;
+        setArticles(withLikes);
       })
       .finally(() => {
         if (!cancelled) setArticlesLoading(false);
@@ -104,9 +139,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     return () => {
       cancelled = true;
     };
-  }, [activeUserId]);
+  }, [activeUserId, hydrateLikesForArticles]);
 
-  // Load authenticated user's own articles (author_id === user.id) ordered newest first
+  // Load authenticated user's own articles (author_id === user.id) + hydrate public.article_likes
   useEffect(() => {
     if (!isSupabaseConfigured || !activeUserId) {
       setMyArticles([]);
@@ -118,9 +153,11 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     setMyArticlesLoading(true);
 
     void fetchUserArticlesFromSupabase(activeUserId)
-      .then((remoteMyArticles) => {
+      .then(async (remoteMyArticles) => {
         if (cancelled) return;
-        setMyArticles(remoteMyArticles);
+        const withLikes = await hydrateLikesForArticles(remoteMyArticles, activeUserId);
+        if (cancelled) return;
+        setMyArticles(withLikes);
       })
       .finally(() => {
         if (!cancelled) setMyArticlesLoading(false);
@@ -129,7 +166,7 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     return () => {
       cancelled = true;
     };
-  }, [activeUserId]);
+  }, [activeUserId, hydrateLikesForArticles]);
 
   // Load user's saved bookmarks exclusively from Supabase public.bookmarks
   useEffect(() => {
@@ -190,14 +227,6 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(UPVOTED_KEY, JSON.stringify(upvotedIds));
-    } catch {
-      // Ignore
-    }
-  }, [upvotedIds]);
-
-  useEffect(() => {
-    try {
       window.localStorage.setItem(SOURCE_VOTES_KEY, JSON.stringify(sourceVotes));
     } catch {
       // Ignore
@@ -237,19 +266,75 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     });
   }, []);
 
-  const toggleUseful = useCallback((articleId: string) => {
-    setUpvotedIds((prev) => {
-      const already = prev.includes(articleId);
-      setArticles((current) =>
-        current.map((item) =>
+  const applyLikeDeltaLocally = useCallback(
+    (articleId: string, nextLiked: boolean, delta: number) => {
+      setUpvotedIds((prev) => {
+        const exists = prev.includes(articleId);
+        if (nextLiked && !exists) return [...prev, articleId];
+        if (!nextLiked && exists) return prev.filter((id) => id !== articleId);
+        return prev;
+      });
+
+      const adjustList = (list: Article[]) =>
+        list.map((item) =>
           item.id === articleId
-            ? { ...item, upvotes: Math.max(0, item.upvotes + (already ? -1 : 1)) }
+            ? { ...item, upvotes: Math.max(0, item.upvotes + delta) }
             : item
+        );
+
+      setArticles(adjustList);
+      setMyArticles(adjustList);
+      setModerationQueue((prev) =>
+        prev.map((entry) =>
+          entry.article.id === articleId
+            ? {
+                ...entry,
+                article: {
+                  ...entry.article,
+                  upvotes: Math.max(0, entry.article.upvotes + delta),
+                },
+              }
+            : entry
         )
       );
-      return already ? prev.filter((id) => id !== articleId) : [...prev, articleId];
-    });
-  }, []);
+    },
+    []
+  );
+
+  const toggleUseful = useCallback(
+    (articleId: string) => {
+      if (!activeUserId) {
+        onRequireAuth?.();
+        return;
+      }
+
+      if (pendingLikeIdsRef.current.has(articleId)) return;
+      pendingLikeIdsRef.current.add(articleId);
+
+      const alreadyLiked = upvotedIdsRef.current.includes(articleId);
+      const nextLiked = !alreadyLiked;
+      const delta = nextLiked ? 1 : -1;
+
+      // Immediate Optimistic UI update
+      applyLikeDeltaLocally(articleId, nextLiked, delta);
+
+      const persistPromise = nextLiked
+        ? addArticleLikeInSupabase(articleId, activeUserId).then((res) => res.ok)
+        : removeArticleLikeInSupabase(articleId, activeUserId);
+
+      void persistPromise
+        .then((ok) => {
+          if (!ok) {
+            // Rollback optimistic update if Supabase write failed
+            applyLikeDeltaLocally(articleId, alreadyLiked, -delta);
+          }
+        })
+        .finally(() => {
+          pendingLikeIdsRef.current.delete(articleId);
+        });
+    },
+    [activeUserId, onRequireAuth, applyLikeDeltaLocally]
+  );
 
   const toggleSaved = useCallback(
     (articleId: string) => {
@@ -420,7 +505,7 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         coAuthor: draft.coAuthor,
         publishedAt: now,
         readMinutes,
-        upvotes: 1,
+        upvotes: 0,
         facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
         sources: cleanSources,
         sourceTrustCount: cleanSources.length > 0 ? 1 : 0,
@@ -444,13 +529,19 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       };
 
       const persisted = await insertArticleToSupabase(draftArticle, author.id);
+      const persistedWithZeroLikes: Article = { ...persisted, upvotes: 0 };
 
-      if (persisted.status === 'published') {
-        setArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
+      if (persistedWithZeroLikes.status === 'published') {
+        setArticles((prev) => [
+          persistedWithZeroLikes,
+          ...prev.filter((a) => a.id !== persistedWithZeroLikes.id),
+        ]);
       }
-      setMyArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
-      setUpvotedIds((prev) => [persisted.id, ...prev]);
-      return persisted;
+      setMyArticles((prev) => [
+        persistedWithZeroLikes,
+        ...prev.filter((a) => a.id !== persistedWithZeroLikes.id),
+      ]);
+      return persistedWithZeroLikes;
     },
     []
   );
@@ -535,12 +626,13 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       await reportArticleInSupabase(articleId, activeUserId, reason, details);
       // Sync feed & moderation queue in case DB triggers move the article to under_review
       const refreshedArticles = await fetchArticlesFromSupabase();
-      setArticles(refreshedArticles);
+      const withLikes = await hydrateLikesForArticles(refreshedArticles, activeUserId);
+      setArticles(withLikes);
       if (canModerate) {
         void refreshModerationQueue();
       }
     },
-    [activeUserId, canModerate, refreshModerationQueue]
+    [activeUserId, canModerate, refreshModerationQueue, hydrateLikesForArticles]
   );
 
   const moderateArticle = useCallback(
@@ -554,14 +646,15 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
       if (nextStatus === 'published') {
         const refreshed = await fetchArticlesFromSupabase();
-        setArticles(refreshed);
+        const withLikes = await hydrateLikesForArticles(refreshed, activeUserId);
+        setArticles(withLikes);
       } else {
         setArticles((prev) => prev.filter((a) => a.id !== articleId));
       }
 
       return nextStatus;
     },
-    []
+    [activeUserId, hydrateLikesForArticles]
   );
 
   return {

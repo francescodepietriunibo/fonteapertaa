@@ -138,6 +138,7 @@ export interface UserAccount {
   authProvider?: 'email';
   preferredLocation?: string | null;
   followedLocations?: string[];
+  followedTopics?: string[];
 }
 
 export interface AvatarGradientPreset {
@@ -195,12 +196,18 @@ export type SourceVote = 'trust' | 'flag';
 
 export const TOPIC_TAGS = [
   'Attualità',
-  'Tecnologia',
-  'Politica',
-  'Cultura',
   'Economia',
-  'Sport',
+  'Finanza',
+  'Tecnologia',
+  'Intelligenza Artificiale',
+  'Politica',
+  'Esteri',
   'Scienza',
+  'Clima ed Energia',
+  'Salute',
+  'Cultura',
+  'Sport',
+  'Cronaca Locale',
 ] as const;
 
 export const LOCAL_TAGS = ['Italia'] as const;

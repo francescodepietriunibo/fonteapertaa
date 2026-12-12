@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { motion } from 'motion/react';
 import {
   Bell,
   BellRing,
@@ -294,16 +295,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
           aria-label="Ordinamento Prima Pagina"
           className="relative inline-grid grid-cols-2 p-1 rounded-full liquid-glass-control"
         >
-          {/* Hardware-accelerated iOS Spring Sliding Capsule */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#111111] dark:bg-[#F5F5F5] shadow-[0_2px_10px_rgba(0,0,0,0.16)] transition-transform duration-300 ios-spring-capsule"
-            style={{
-              transform:
-                feedSort === 'recenti' ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)',
-            }}
-          />
-
           <button
             type="button"
             role="tab"
@@ -315,6 +306,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
+            {feedSort === 'per-te' && (
+              <motion.span
+                layoutId="feed-sort-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 -z-10 rounded-full bg-[#111111] dark:bg-[#F5F5F5] shadow-[0_2px_10px_rgba(0,0,0,0.16)]"
+              />
+            )}
             <Sparkles
               className="w-4 h-4 shrink-0"
               strokeWidth={1.85}
@@ -334,6 +332,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 : 'text-[#666666] dark:text-[#A1A1A6] hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
+            {feedSort === 'recenti' && (
+              <motion.span
+                layoutId="feed-sort-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 -z-10 rounded-full bg-[#111111] dark:bg-[#F5F5F5] shadow-[0_2px_10px_rgba(0,0,0,0.16)]"
+              />
+            )}
             <span>Ultime</span>
           </button>
         </div>
@@ -365,13 +370,20 @@ export const FeedView: React.FC<FeedViewProps> = ({
             role="tab"
             aria-selected={activeTag === 'TUTTI'}
             onClick={() => onSelectTag('TUTTI')}
-            className={`min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold ios-spring-nav transition-all active:scale-[0.97] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`relative min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold transition-colors active:scale-[0.97] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
               activeTag === 'TUTTI'
-                ? 'bg-[#BEF264] text-[#111111] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]'
+                ? 'text-[#111111]'
                 : 'liquid-glass-control text-[#111111]/85 dark:text-[#F5F5F5]/85 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
             }`}
           >
-            Tutte
+            {activeTag === 'TUTTI' && (
+              <motion.span
+                layoutId="feed-active-tab-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-[#BEF264] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]"
+              />
+            )}
+            <span className="relative z-10">Tutte</span>
           </button>
 
           {sectionPills.map(({ label, isLocal }) => {
@@ -383,21 +395,28 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => onSelectTag(label)}
-                className={`min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold ios-spring-nav transition-all active:scale-[0.97] duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`relative min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold transition-colors active:scale-[0.97] duration-150 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
                   isActive
-                    ? 'bg-[#BEF264] text-[#111111] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]'
+                    ? 'text-[#111111]'
                     : 'liquid-glass-control text-[#111111]/85 dark:text-[#F5F5F5]/85 hover:text-[#111111] dark:hover:text-[#F5F5F5]'
                 }`}
               >
+                {isActive && (
+                  <motion.span
+                    layoutId="feed-active-tab-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[#BEF264] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.28)]"
+                  />
+                )}
                 {isLocal && (
                   <MapPin
-                    className={`w-3.5 h-3.5 shrink-0 ${
+                    className={`relative z-10 w-3.5 h-3.5 shrink-0 ${
                       isActive ? 'text-[#111111]' : 'text-[#666666] dark:text-[#9A9A9A]'
                     }`}
                     strokeWidth={1.85}
                   />
                 )}
-                <span>{label}</span>
+                <span className="relative z-10">{label}</span>
               </button>
             );
           })}
@@ -523,7 +542,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <div className="space-y-5">
           {/* #1 Featured Hero Card */}
           {heroItem && (
-            <article className="group rounded-3xl liquid-glass overflow-hidden transition-transform duration-150 active:scale-[0.99]">
+            <motion.article
+              key={`hero-${heroItem.article.id}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.992 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="group rounded-3xl liquid-glass overflow-hidden"
+            >
               <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
                 {/* Wide Rounded Cover Photography */}
                 <div className="lg:col-span-7 p-3 sm:p-4 flex flex-col">
@@ -672,21 +699,30 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   </div>
                 </div>
               </div>
-            </article>
+            </motion.article>
           )}
 
           {/* Subsequent Stories: Sleek Apple News Compact Horizontal Row Layout */}
           {streamItems.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-              {streamItems.map(({ article }) => {
+              {streamItems.map(({ article }, idx) => {
                 const isUpvoted = upvotedIds.includes(article.id);
                 const isSaved = savedIds.includes(article.id);
                 const unifiedTags = buildUnifiedCardTags(article, 3);
 
                 return (
-                  <article
+                  <motion.article
                     key={article.id}
-                    className="group rounded-2xl liquid-glass p-4 flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform duration-150"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      duration: 0.24,
+                      delay: Math.min(idx * 0.035, 0.2),
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="group rounded-2xl liquid-glass p-4 flex flex-col justify-between gap-3"
                   >
                     {/* Top Horizontal Row: Text Left, Crisp 88x88 Square Thumbnail Right */}
                     <div className="flex items-start justify-between gap-3.5">
@@ -822,7 +858,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         </button>
                       </div>
                     </div>
-                  </article>
+                  </motion.article>
                 );
               })}
             </div>

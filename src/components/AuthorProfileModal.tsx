@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   Bell,
@@ -162,23 +163,39 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
     [authoredArticles]
   );
 
-  if (!authorId || !resolvedAuthor) return null;
-
-  const isFollowing = followedAuthorIds.includes(resolvedAuthor.id);
-  const isEmailAlertActive = emailAlertAuthorIds.includes(resolvedAuthor.id);
-  const followerCount = resolvedAuthor.baseFollowers + (isFollowing ? 1 : 0);
+  const isFollowing = resolvedAuthor
+    ? followedAuthorIds.includes(resolvedAuthor.id)
+    : false;
+  const isEmailAlertActive = resolvedAuthor
+    ? emailAlertAuthorIds.includes(resolvedAuthor.id)
+    : false;
+  const followerCount = resolvedAuthor
+    ? resolvedAuthor.baseFollowers + (isFollowing ? 1 : 0)
+    : 0;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="author-profile-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md ios-backdrop-enter"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden pb-safe">
+    <AnimatePresence>
+      {authorId && resolvedAuthor && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="author-profile-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 26, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe"
+          >
         {/* Native iOS Bottom Sheet Grabber Handle */}
         <div className="pt-2.5 pb-1 flex justify-center shrink-0">
           <span
@@ -392,7 +409,9 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

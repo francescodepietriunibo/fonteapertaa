@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  BadgeCheck,
   Bell,
   BellRing,
   ChevronRight,
@@ -12,6 +12,7 @@ import {
 import { Article, ReaderPreferences } from '../types';
 import { formatRelativeTime } from '../utils/dateUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
+import { RoleBadge } from './RoleBadge';
 import { SwissImage } from './SwissImage';
 
 interface SpotlightSearchOverlayProps {
@@ -122,23 +123,33 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
     });
   }, [articles, query]);
 
-  if (!open) return null;
-
   const isMatchedLocationAlerted = matchedLocation
     ? preferences.emailAlertLocations.includes(matchedLocation)
     : false;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Ricerca rapida su Fonte Aperta"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-14 px-3 sm:px-4 bg-black/50 backdrop-blur-md ios-backdrop-enter"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden shadow-2xl">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ricerca rapida su Fonte Aperta"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-14 px-3 sm:px-4 bg-black/50 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: -16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            className="w-full max-w-2xl max-h-[86dvh] flex flex-col rounded-3xl liquid-glass-sheet overflow-hidden shadow-2xl"
+          >
         {/* Top Spotlight Search Input */}
         <div className="p-3.5 sm:p-4 border-b border-black/8 dark:border-white/10 flex items-center gap-2.5 shrink-0">
           <span className="w-10 h-10 rounded-xl bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
@@ -372,15 +383,10 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
                           onClose();
                           onOpenAuthor(article.authorId);
                         }}
-                        className="font-semibold text-[#111111] dark:text-[#F5F5F5] hover:underline decoration-[#84CC16] inline-flex items-center gap-1 cursor-pointer"
+                        className="font-semibold text-[#111111] dark:text-[#F5F5F5] hover:underline decoration-[#84CC16] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <span>{article.authorName}</span>
-                        {article.authorVerified && (
-                          <BadgeCheck
-                            className="w-3 h-3 text-[#84CC16] dark:text-[#A3E635]"
-                            strokeWidth={2.25}
-                          />
-                        )}
+                        <RoleBadge role={article.authorAccountRole} size="xs" />
                       </button>
                       <span aria-hidden="true">·</span>
                       <span className="truncate">
@@ -409,7 +415,9 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

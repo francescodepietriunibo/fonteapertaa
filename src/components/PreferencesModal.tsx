@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   BadgeCheck,
@@ -12,6 +13,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -22,6 +24,10 @@ import {
   UserAccount,
 } from '../types';
 import { getInitials } from '../utils/dateUtils';
+import {
+  detectCurrentBrowserLocation,
+  formatLocationTag,
+} from '../utils/locationUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
 
 interface PreferencesModalProps {
@@ -39,43 +45,11 @@ interface PreferencesModalProps {
   onToggleTopic: (topic: string) => void;
   onToggleFollowAuthor: (authorId: string) => void;
   onSaveAndClose: () => Promise<boolean>;
+  onOpenQuickSetup?: () => void;
   onClose: () => void;
 }
 
-interface NominatimAddress {
-  city?: string;
-  town?: string;
-  village?: string;
-  municipality?: string;
-  hamlet?: string;
-  state?: string;
-  region?: string;
-}
 
-interface NominatimResponse {
-  address?: NominatimAddress;
-}
-
-function formatLocationTag(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .replace(/^#+/, '')
-    .replace(/[\u0000-\u001F\u007F]/g, '');
-
-  if (!cleaned) return '';
-
-  const parts = cleaned
-    .split(/[\s\-_/']+/)
-    .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ''))
-    .filter(Boolean);
-
-  if (parts.length === 0) return '';
-
-  return parts
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join('')
-    .slice(0, 48);
-}
 
 export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   open,
@@ -89,6 +63,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
   onToggleTopic,
   onToggleFollowAuthor,
   onSaveAndClose,
+  onOpenQuickSetup,
   onClose,
 }) => {
   const [manualLocationInput, setManualLocationInput] = useState('');
@@ -163,134 +138,31 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
       );
   }, [preferences.followedAuthorIds, users, articles]);
 
-  const handleDetectLocation = () => {
+  const handleDetectLocation = async () => {
     if (locating) return;
     setGeoFeedback(null);
-
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setGeoFeedback({
-        type: 'error',
-        message:
-          'La geolocalizzazione non è supportata dal tuo browser. Puoi aggiungere manualmente la tua città qui sotto.',
-      });
-      return;
-    }
-
     setLocating(true);
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-          setLocating(false);
-          setGeoFeedback({
-            type: 'error',
-            message:
-              'Coordinate non valide ricevute dal dispositivo. Inserisci la città manualmente qui sotto.',
-          });
-          return;
-        }
-
-        const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 10000);
-
-        try {
-          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
-            String(latitude)
-          )}&lon=${encodeURIComponent(String(longitude))}&accept-language=it`;
-
-          const response = await fetch(url, {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: controller.signal,
-          });
-
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-
-          const data = (await response.json()) as NominatimResponse;
-          const addr = data?.address;
-
-          const rawCity =
-            addr?.city ||
-            addr?.town ||
-            addr?.village ||
-            addr?.municipality ||
-            addr?.hamlet ||
-            '';
-          const rawRegion = addr?.state || addr?.region || '';
-
-          const cityTag = formatLocationTag(rawCity);
-          const regionTag = formatLocationTag(rawRegion);
-
-          const detectedTags: string[] = [];
-          if (cityTag && cityTag.toLowerCase() !== 'italia') {
-            detectedTags.push(cityTag);
-          }
-          if (
-            regionTag &&
-            regionTag.toLowerCase() !== 'italia' &&
-            regionTag.toLowerCase() !== cityTag.toLowerCase()
-          ) {
-            detectedTags.push(regionTag);
-          }
-
-          if (detectedTags.length === 0) {
-            setGeoFeedback({
-              type: 'error',
-              message:
-                'Posizione rilevata, ma non è stato possibile identificare città o regione. Aggiungile manualmente qui sotto.',
-            });
-            return;
-          }
-
-          const primaryLocation = cityTag || regionTag;
-          await onAddLocations(detectedTags, { setAsHome: primaryLocation });
-
-          setGeoFeedback({
-            type: 'success',
-            message: `Posizione rilevata: ${detectedTags.join(' · ')} — salvata nel profilo.`,
-          });
-        } catch {
-          setGeoFeedback({
-            type: 'error',
-            message:
-              'Impossibile recuperare il nome della località in questo momento. Riprova o inserisci la città manualmente.',
-          });
-        } finally {
-          window.clearTimeout(timeoutId);
-          setLocating(false);
-        }
-      },
-      (geoError) => {
-        setLocating(false);
-        if (geoError.code === geoError.PERMISSION_DENIED) {
-          setGeoFeedback({
-            type: 'error',
-            message:
-              'Permesso di geolocalizzazione negato. Abilita la posizione nelle impostazioni del browser oppure aggiungi manualmente la tua città.',
-          });
-        } else if (geoError.code === geoError.TIMEOUT) {
-          setGeoFeedback({
-            type: 'error',
-            message:
-              'Tempo scaduto durante il rilevamento della posizione. Riprova o inserisci la città manualmente.',
-          });
-        } else {
-          setGeoFeedback({
-            type: 'error',
-            message:
-              'Posizione attuale non disponibile al momento. Puoi comunque aggiungere manualmente la tua città qui sotto.',
-          });
-        }
-      },
-      {
-        enableHighAccuracy: false,
-        timeout: 10000,
-        maximumAge: 300000,
+    try {
+      const result = await detectCurrentBrowserLocation();
+      if (!result.ok) {
+        setGeoFeedback({
+          type: 'error',
+          message: result.error,
+        });
+        return;
       }
-    );
+
+      await onAddLocations(result.detectedTags, {
+        setAsHome: result.primaryLocation,
+      });
+
+      setGeoFeedback({
+        type: 'success',
+        message: `Posizione rilevata: ${result.detectedTags.join(' · ')} — salvata nel profilo.`,
+      });
+    } finally {
+      setLocating(false);
+    }
   };
 
   const handleManualAddLocation = async (e: React.FormEvent) => {
@@ -328,23 +200,33 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     }
   };
 
-  if (!open) return null;
-
   const isItaliaFollowed = preferences.followedLocations.some(
     (l) => l.toLowerCase() === 'italia'
   );
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="preferences-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-md ios-backdrop-enter"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet ios-sheet-enter overflow-hidden pb-safe">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preferences-modal-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 28, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="w-full sm:max-w-xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl liquid-glass-sheet overflow-hidden pb-safe"
+          >
         {/* Native iOS Bottom Sheet Grabber Handle */}
         <div className="pt-2.5 pb-1 flex justify-center shrink-0">
           <span
@@ -396,7 +278,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             {/* Prominent Geolocation Button */}
             <button
               type="button"
-              onClick={handleDetectLocation}
+              onClick={() => void handleDetectLocation()}
               disabled={locating}
               className="w-full min-h-[46px] px-4 rounded-2xl bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.65),0_4px_14px_rgba(190,242,100,0.22)] hover:opacity-95 active:scale-[0.98] disabled:opacity-70 disabled:pointer-events-none transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -550,19 +432,26 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onSetHomeLocation(null)}
-                aria-pressed={preferences.homeLocation === null}
-                className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                  preferences.homeLocation === null
-                    ? 'bg-[#BEF264] text-[#111111] shadow-sm'
-                    : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
-                }`}
-              >
-                {preferences.homeLocation === null && <Check className="w-3.5 h-3.5" />}
-                <span>Solo Nazionale (Italia)</span>
-              </button>
+              {(() => {
+                const isNationalOnly =
+                  !preferences.homeLocation ||
+                  stripHashPrefix(preferences.homeLocation).toLowerCase() === 'italia';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSetHomeLocation(null)}
+                    aria-pressed={isNationalOnly}
+                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                      isNationalOnly
+                        ? 'bg-[#BEF264] text-[#111111] shadow-sm'
+                        : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5]'
+                    }`}
+                  >
+                    {isNationalOnly && <Check className="w-3.5 h-3.5" />}
+                    <span>Solo Nazionale (Italia)</span>
+                  </button>
+                );
+              })()}
 
               {userSpecificLocations.map((city) => {
                 const isHome =
@@ -607,7 +496,9 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
             <div className="flex flex-wrap gap-2">
               {TOPIC_TAGS.map((topic) => {
-                const selected = preferences.followedTopics.includes(topic);
+                const selected = preferences.followedTopics.some(
+                  (t) => stripHashPrefix(t).toLowerCase() === topic.toLowerCase()
+                );
                 return (
                   <button
                     key={topic}
@@ -676,18 +567,33 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 border-t border-black/5 dark:border-white/10 flex justify-end shrink-0">
+        <div className="px-5 py-4 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          {onOpenQuickSetup ? (
+            <button
+              type="button"
+              onClick={onOpenQuickSetup}
+              className="min-h-[42px] px-4 rounded-full bg-black/[0.05] dark:bg-white/[0.08] text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-black/[0.09] dark:hover:bg-white/[0.13] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#65A30D] dark:text-[#c4f82a]" />
+              <span>Personalizza il tuo feed</span>
+            </button>
+          ) : (
+            <span />
+          )}
+
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSaveAndRefresh()}
-            className="min-h-[44px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-70 disabled:pointer-events-none transition-opacity inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-6 rounded-full bg-[#BEF264] text-[#111111] text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-70 disabled:pointer-events-none transition-opacity inline-flex items-center gap-2 cursor-pointer ml-auto"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{saving ? 'Salvataggio...' : 'Salva e aggiorna «Per Te»'}</span>
           </button>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

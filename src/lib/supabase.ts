@@ -162,6 +162,7 @@ export interface ProfileRow {
   is_verified?: boolean | null;
   preferred_location?: string | null;
   followed_locations?: string[] | null;
+  followed_topics?: string[] | null;
   created_at?: string | null;
 }
 
@@ -234,6 +235,9 @@ export function mapProfileRowToUser(
 
   const preferredLocation = sanitizeLocationTag(row?.preferred_location);
   const followedLocations = sanitizeLocationList(row?.followed_locations);
+  const followedTopics = Array.isArray(row?.followed_topics)
+    ? sanitizeTagList(row.followed_topics)
+    : [];
 
   return {
     id: row?.id || fallback.id,
@@ -251,6 +255,7 @@ export function mapProfileRowToUser(
     authProvider: 'email',
     preferredLocation,
     followedLocations,
+    followedTopics,
   };
 }
 
@@ -410,10 +415,13 @@ export async function ensureProfileForAuthUser(
   }
 }
 
-export async function updateUserLocationsInSupabase(
+export async function updateUserPreferencesInSupabase(
   userId: string,
-  preferredLocation: string | null,
-  followedLocations: string[]
+  payload: {
+    preferredLocation: string | null;
+    followedLocations: string[];
+    followedTopics?: string[];
+  }
 ): Promise<boolean> {
   if (!supabase || !userId) return false;
 
@@ -423,41 +431,75 @@ export async function updateUserLocationsInSupabase(
     } = await supabase.auth.getUser();
     if (!user || user.id !== userId) return false;
 
-    const cleanPreferred = sanitizeLocationTag(preferredLocation);
-    const cleanFollowed = sanitizeLocationList(followedLocations);
+    const cleanPreferred = sanitizeLocationTag(payload.preferredLocation);
+    const cleanFollowed = sanitizeLocationList(payload.followedLocations);
+    const hasTopics = Array.isArray(payload.followedTopics);
+    const cleanTopics = hasTopics ? sanitizeTagList(payload.followedTopics!) : undefined;
 
-    const { data, error } = await supabase
-      .from('profiles')
-      .update({
-        preferred_location: cleanPreferred,
-        followed_locations: cleanFollowed,
-      })
-      .eq('id', user.id)
-      .select('id')
-      .maybeSingle();
-
-    if (!error && data) {
-      return true;
+    const fullFields: Record<string, unknown> = {
+      preferred_location: cleanPreferred,
+      followed_locations: cleanFollowed,
+    };
+    if (hasTopics) {
+      fullFields.followed_topics = cleanTopics;
     }
 
-    if (!error && !data) {
-      const { error: upsertError } = await supabase
+    const attemptSave = async (fields: Record<string, unknown>) => {
+      const updated = await supabase
         .from('profiles')
-        .upsert(
-          {
-            id: user.id,
-            preferred_location: cleanPreferred,
-            followed_locations: cleanFollowed,
-          },
-          { onConflict: 'id' }
-        );
-      return !upsertError;
+        .update(fields)
+        .eq('id', user.id)
+        .select('id')
+        .maybeSingle();
+
+      if (!updated.error && updated.data) {
+        return { ok: true as const, error: null };
+      }
+
+      if (!updated.error && !updated.data) {
+        const upserted = await supabase
+          .from('profiles')
+          .upsert({ id: user.id, ...fields }, { onConflict: 'id' });
+        return { ok: !upserted.error, error: upserted.error };
+      }
+
+      return { ok: false as const, error: updated.error };
+    };
+
+    const firstTry = await attemptSave(fullFields);
+    if (firstTry.ok) return true;
+
+    // Fallback if followed_topics column is absent in remote profiles schema
+    if (
+      hasTopics &&
+      firstTry.error &&
+      (firstTry.error.code === 'PGRST204' || firstTry.error.code === '42703') &&
+      `${firstTry.error.message ?? ''} ${firstTry.error.details ?? ''}`
+        .toLowerCase()
+        .includes('followed_topics')
+    ) {
+      const retryLocationsOnly = await attemptSave({
+        preferred_location: cleanPreferred,
+        followed_locations: cleanFollowed,
+      });
+      return retryLocationsOnly.ok;
     }
 
     return false;
   } catch {
     return false;
   }
+}
+
+export async function updateUserLocationsInSupabase(
+  userId: string,
+  preferredLocation: string | null,
+  followedLocations: string[]
+): Promise<boolean> {
+  return updateUserPreferencesInSupabase(userId, {
+    preferredLocation,
+    followedLocations,
+  });
 }
 
 export async function fetchProfilesFromSupabase(): Promise<UserAccount[]> {
@@ -772,6 +814,66 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   };
 }
 
+async function hydrateMissingProfilesForArticleRows(
+  rows: ArticleRow[]
+): Promise<ArticleRow[]> {
+  if (!supabase || rows.length === 0) return rows;
+
+  const missingAuthorIds = Array.from(
+    new Set(
+      rows
+        .filter((row) => {
+          if (!row.author_id) return false;
+          const joined = Array.isArray(row.profiles)
+            ? row.profiles[0] ?? null
+            : row.profiles ?? null;
+          return !joined || !joined.role;
+        })
+        .map((row) => row.author_id!)
+    )
+  );
+
+  if (missingAuthorIds.length === 0) return rows;
+
+  try {
+    let { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .in('id', missingAuthorIds);
+
+    if (error) {
+      const retryMinimal = await supabase
+        .from('profiles')
+        .select('id, full_name, role')
+        .in('id', missingAuthorIds);
+      data = retryMinimal.data;
+      error = retryMinimal.error;
+    }
+
+    if (error || !Array.isArray(data) || data.length === 0) return rows;
+
+    const byId = new Map<string, ProfileRow>();
+    (data as ProfileRow[]).forEach((profile) => {
+      if (profile.id) byId.set(profile.id, profile);
+    });
+
+    return rows.map((row) => {
+      if (!row.author_id) return row;
+      const fetched = byId.get(row.author_id);
+      if (!fetched) return row;
+      const existing = Array.isArray(row.profiles)
+        ? row.profiles[0] ?? null
+        : row.profiles ?? null;
+      return {
+        ...row,
+        profiles: existing ? { ...existing, ...fetched } : fetched,
+      };
+    });
+  } catch {
+    return rows;
+  }
+}
+
 export async function fetchArticlesFromSupabase(): Promise<Article[]> {
   if (!supabase) return [];
 
@@ -791,6 +893,27 @@ export async function fetchArticlesFromSupabase(): Promise<Article[]> {
         .limit(60);
       data = retryNoStatus.data;
       error = retryNoStatus.error;
+    }
+
+    if (error) {
+      const retryLightJoin = await supabase
+        .from('articles')
+        .select('*, profiles(full_name, role)')
+        .eq('status', 'published')
+        .order('created_at', { ascending: false })
+        .limit(60);
+      data = retryLightJoin.data;
+      error = retryLightJoin.error;
+
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        const retryLightNoStatus = await supabase
+          .from('articles')
+          .select('*, profiles(full_name, role)')
+          .order('created_at', { ascending: false })
+          .limit(60);
+        data = retryLightNoStatus.data;
+        error = retryLightNoStatus.error;
+      }
     }
 
     if (error) {
@@ -816,8 +939,10 @@ export async function fetchArticlesFromSupabase(): Promise<Article[]> {
 
     if (error || !Array.isArray(data)) return [];
 
-    return data
-      .map((row) => mapArticleRowToArticle(row as ArticleRow))
+    const hydratedRows = await hydrateMissingProfilesForArticleRows(data as ArticleRow[]);
+
+    return hydratedRows
+      .map((row) => mapArticleRowToArticle(row))
       .filter((a): a is Article => a !== null && a.status === 'published');
   } catch {
     return [];
@@ -835,6 +960,16 @@ export async function fetchUserArticlesFromSupabase(userId: string): Promise<Art
       .order('created_at', { ascending: false });
 
     if (error) {
+      const retryLightJoin = await supabase
+        .from('articles')
+        .select('*, profiles(full_name, role)')
+        .eq('author_id', userId)
+        .order('created_at', { ascending: false });
+      data = retryLightJoin.data;
+      error = retryLightJoin.error;
+    }
+
+    if (error) {
       const retry = await supabase
         .from('articles')
         .select('*')
@@ -846,8 +981,10 @@ export async function fetchUserArticlesFromSupabase(userId: string): Promise<Art
 
     if (error || !Array.isArray(data)) return [];
 
-    return data
-      .map((row) => mapArticleRowToArticle(row as ArticleRow))
+    const hydratedRows = await hydrateMissingProfilesForArticleRows(data as ArticleRow[]);
+
+    return hydratedRows
+      .map((row) => mapArticleRowToArticle(row))
       .filter((a): a is Article => Boolean(a));
   } catch {
     return [];
@@ -1351,6 +1488,127 @@ export async function removeBookmarkInSupabase(
   }
 }
 
+interface ArticleLikeRow {
+  article_id?: string | null;
+  user_id?: string | null;
+}
+
+export interface ArticleLikesSummary {
+  countsByArticleId: Record<string, number>;
+  likedArticleIds: string[];
+}
+
+export async function fetchArticleLikesFromSupabase(
+  articleIds: string[],
+  currentUserId?: string | null
+): Promise<ArticleLikesSummary> {
+  const empty: ArticleLikesSummary = {
+    countsByArticleId: {},
+    likedArticleIds: [],
+  };
+  if (!supabase) return empty;
+
+  const uniqueArticleIds = Array.from(
+    new Set(articleIds.map((id) => String(id).trim()).filter(Boolean))
+  );
+  if (uniqueArticleIds.length === 0) return empty;
+
+  try {
+    const { data, error } = await supabase
+      .from('article_likes')
+      .select('article_id, user_id')
+      .in('article_id', uniqueArticleIds);
+
+    if (error || !Array.isArray(data)) return empty;
+
+    const usersByArticle = new Map<string, Set<string>>();
+    const likedSet = new Set<string>();
+
+    (data as ArticleLikeRow[]).forEach((row) => {
+      const aid = row.article_id ? String(row.article_id) : '';
+      const uid = row.user_id ? String(row.user_id) : '';
+      if (!aid || !uid) return;
+
+      let set = usersByArticle.get(aid);
+      if (!set) {
+        set = new Set<string>();
+        usersByArticle.set(aid, set);
+      }
+      set.add(uid);
+
+      if (currentUserId && uid === currentUserId) {
+        likedSet.add(aid);
+      }
+    });
+
+    const countsByArticleId: Record<string, number> = {};
+    uniqueArticleIds.forEach((aid) => {
+      countsByArticleId[aid] = usersByArticle.get(aid)?.size ?? 0;
+    });
+
+    return {
+      countsByArticleId,
+      likedArticleIds: Array.from(likedSet),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function addArticleLikeInSupabase(
+  articleId: string,
+  userId: string
+): Promise<{ ok: boolean; duplicate?: boolean }> {
+  if (!supabase || !articleId || !userId) return { ok: false };
+
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user || user.id !== userId) return { ok: false };
+
+    const { error } = await supabase.from('article_likes').insert({
+      article_id: articleId,
+      user_id: user.id,
+    });
+
+    if (error) {
+      if (error.code === '23505') {
+        return { ok: true, duplicate: true };
+      }
+      return { ok: false };
+    }
+
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function removeArticleLikeInSupabase(
+  articleId: string,
+  userId: string
+): Promise<boolean> {
+  if (!supabase || !articleId || !userId) return false;
+
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user || user.id !== userId) return false;
+
+    const { error } = await supabase
+      .from('article_likes')
+      .delete()
+      .eq('article_id', articleId)
+      .eq('user_id', user.id);
+
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 interface ArticleReportRow {
   id?: string;
   article_id?: string;
@@ -1440,6 +1698,17 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
       .limit(50);
 
     if (error) {
+      const retryLightJoin = await supabase
+        .from('articles')
+        .select('*, profiles(full_name, role)')
+        .in('status', ['pending', 'under_review'])
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = retryLightJoin.data;
+      error = retryLightJoin.error;
+    }
+
+    if (error) {
       const retry = await supabase
         .from('articles')
         .select('*')
@@ -1452,8 +1721,10 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
 
     if (error || !Array.isArray(data)) return [];
 
-    const queuedArticles = data
-      .map((row) => mapArticleRowToArticle(row as ArticleRow))
+    const hydratedRows = await hydrateMissingProfilesForArticleRows(data as ArticleRow[]);
+
+    const queuedArticles = hydratedRows
+      .map((row) => mapArticleRowToArticle(row))
       .filter((a): a is Article => Boolean(a));
 
     if (queuedArticles.length === 0) return [];
