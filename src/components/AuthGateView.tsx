@@ -679,7 +679,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                 aria-label="Chiudi finestra di accesso"
                 className="absolute top-4 right-4"
               >
-                <X className="w-4 h-4" />
+                <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
               </IconButton>
 
               <div className="text-center space-y-2 pt-1">

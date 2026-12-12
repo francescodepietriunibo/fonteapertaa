@@ -8,6 +8,9 @@ export type IconButtonSize = 'sm' | 'md' | 'dock';
 const BASE_INTERACTION =
   'rounded-full inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer select-none active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] disabled:opacity-50 disabled:pointer-events-none';
 
+const ICON_BASE_INTERACTION =
+  'p-0 rounded-full flex items-center justify-center shrink-0 cursor-pointer select-none active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] disabled:opacity-50 disabled:pointer-events-none';
+
 const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
   xs: 'h-8 px-3 text-xs font-medium',
   sm: 'h-9 px-3.5 text-xs sm:text-[13px] font-semibold',
@@ -17,9 +20,9 @@ const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
 };
 
 const ICON_SIZE_CLASSES: Record<IconButtonSize, string> = {
-  sm: 'w-8 h-8 shrink-0',
-  md: 'w-10 h-10 shrink-0',
-  dock: 'w-11 h-11 shrink-0',
+  sm: 'w-8 h-8',
+  md: 'w-10 h-10',
+  dock: 'w-11 h-11',
 };
 
 export function getButtonVariantClasses(
@@ -57,7 +60,7 @@ export function getIconButtonClasses(
   darkSurface = false,
   extra = ''
 ): string {
-  return `${BASE_INTERACTION} ${ICON_SIZE_CLASSES[size]} ${getButtonVariantClasses(
+  return `${ICON_BASE_INTERACTION} ${ICON_SIZE_CLASSES[size]} ${getButtonVariantClasses(
     variant,
     darkSurface
   )} ${extra}`.trim();
@@ -173,7 +176,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
         aria-label={ariaLabel}
         aria-expanded={typeof ariaExpanded === 'boolean' ? ariaExpanded : undefined}
         aria-pressed={typeof ariaPressed === 'boolean' ? ariaPressed : undefined}
-        className={`${BASE_INTERACTION} ${ICON_SIZE_CLASSES[size]} ${hoverTone} ${className}`.trim()}
+        className={`${ICON_BASE_INTERACTION} ${ICON_SIZE_CLASSES[size]} ${hoverTone} ${className}`.trim()}
       >
         {children}
       </LiquidGlass>

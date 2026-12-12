@@ -774,22 +774,23 @@ export default function App() {
 
             {/* Right: Uniform Circular Liquid Glass IconButtons (40x40px) */}
             <div className="flex items-center gap-2 shrink-0">
-              <IconButton
-                variant="secondary"
-                size="md"
-                disabled={isRefreshing}
-                onClick={() => void handleGlobalRefresh()}
-                aria-label="Aggiorna notizie e mercati"
-                title="Aggiorna notizie, like e mercati"
-                className="hidden md:inline-flex"
-              >
-                <RefreshCw
-                  className={`w-[18px] h-[18px] ${
-                    isRefreshing ? 'animate-spin text-[#4D7C0F] dark:text-[#c4f82a]' : ''
-                  }`}
-                  strokeWidth={1.9}
-                />
-              </IconButton>
+              <div className="hidden md:flex">
+                <IconButton
+                  variant="secondary"
+                  size="md"
+                  disabled={isRefreshing}
+                  onClick={() => void handleGlobalRefresh()}
+                  aria-label="Aggiorna notizie e mercati"
+                  title="Aggiorna notizie, like e mercati"
+                >
+                  <RefreshCw
+                    className={`w-[18px] h-[18px] shrink-0 ${
+                      isRefreshing ? 'animate-spin text-[#4D7C0F] dark:text-[#c4f82a]' : ''
+                    }`}
+                    strokeWidth={1.9}
+                  />
+                </IconButton>
+              </div>
 
               <IconButton
                 variant="secondary"
@@ -798,7 +799,7 @@ export default function App() {
                 aria-label="Cerca su Fonte Aperta"
                 title="Cerca notizie, città o autori (⌘K)"
               >
-                <Search className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                <Search className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
               </IconButton>
 
               <IconButton
@@ -811,9 +812,9 @@ export default function App() {
                 className="dark:text-[#c4f82a]"
               >
                 {isDark ? (
-                  <ThemeSunIcon className="w-[18px] h-[18px]" />
+                  <ThemeSunIcon className="w-[18px] h-[18px] shrink-0" />
                 ) : (
-                  <ThemeMoonIcon className="w-[18px] h-[18px]" />
+                  <ThemeMoonIcon className="w-[18px] h-[18px] shrink-0" />
                 )}
               </IconButton>
             </div>

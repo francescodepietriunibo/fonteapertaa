@@ -469,7 +469,7 @@ export const PressCardShareModal: React.FC<PressCardShareModalProps> = ({
             onClick={onClose}
             aria-label="Chiudi condivisione"
           >
-            <X className="w-4 h-4" strokeWidth={2.35} />
+            <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         </div>
 

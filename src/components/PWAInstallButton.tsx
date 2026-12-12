@@ -67,7 +67,7 @@ const IOSInstallGuideSheet: React.FC<InstallGuideSheetProps> = ({ open, onClose 
             onClick={onClose}
             aria-label="Chiudi guida installazione"
           >
-            <X className="w-4 h-4" strokeWidth={2.25} />
+            <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         </div>
 
@@ -239,7 +239,7 @@ export const PWAInstallCard: React.FC<PWAInstallCardProps> = ({
                 onClick={handleDismiss}
                 aria-label="Nascondi suggerimento installazione"
               >
-                <X className="w-4 h-4" strokeWidth={2.25} />
+                <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
               </IconButton>
             )}
           </div>

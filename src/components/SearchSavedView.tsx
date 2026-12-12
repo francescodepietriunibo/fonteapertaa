@@ -448,7 +448,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             aria-label="Modifica profilo"
             title="Modifica profilo"
           >
-            <Edit3 className="w-[18px] h-[18px]" strokeWidth={2} />
+            <Edit3 className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
 
           <IconButton
@@ -460,7 +460,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             title="Esci"
             className="hover:text-red-500 dark:hover:text-red-400 hover:border-red-500/35"
           >
-            <LogOut className="w-[18px] h-[18px]" strokeWidth={2} />
+            <LogOut className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         </div>
       </section>
@@ -751,7 +751,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             aria-label="Modifica preferenze del feed Per Te"
             title="Modifica preferenze"
           >
-            <SlidersHorizontal className="w-[18px] h-[18px]" strokeWidth={2} />
+            <SlidersHorizontal className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         </motion.section>
 

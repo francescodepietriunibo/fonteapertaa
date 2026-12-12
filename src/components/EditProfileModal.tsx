@@ -154,7 +154,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             onClick={onClose}
             aria-label="Chiudi modifica profilo"
           >
-            <X className="w-4 h-4" />
+            <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         </div>
 
@@ -182,7 +182,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   aria-label="Rimuovi foto profilo"
                   className="absolute -top-2 -right-2 !w-7 !h-7"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 </IconButton>
               )}
             </div>

@@ -296,7 +296,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28">
-      {/* Top Distraction-Free Utility Row (Uniform 40x40px Circular IconButtons & Pills) */}
+      {/* Top Distraction-Free Utility Row (Uniform 40x40px Circular IconButtons) */}
       <div className="mb-6 flex items-center justify-between gap-3">
         <IconButton
           variant="secondary"
@@ -305,7 +305,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           aria-label="Torna indietro"
           title="Torna indietro"
         >
-          <ArrowLeft className="w-[18px] h-[18px]" strokeWidth={1.9} />
+          <ArrowLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
         </IconButton>
 
         <div className="flex items-center gap-2">
@@ -316,7 +316,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
           >
             <Bookmark
-              className="w-[18px] h-[18px]"
+              className="w-[18px] h-[18px] shrink-0"
               strokeWidth={1.9}
               fill={isSaved ? 'currentColor' : 'none'}
             />
@@ -328,35 +328,34 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             onClick={() => setShareSheetOpen(true)}
             aria-label="Condividi articolo e genera Card Stampa"
           >
-            <Share2 className="w-[18px] h-[18px]" strokeWidth={1.9} />
+            <Share2 className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
           </IconButton>
 
           {isPrimaryAuthor && onRequestEdit && (
-            <Button
+            <IconButton
               variant="secondary"
               size="md"
               onClick={() => onRequestEdit(article)}
               aria-label="Modifica articolo"
               title="Modifica articolo"
-              className="w-10 px-0 sm:w-auto sm:px-3.5 text-xs"
             >
-              <Edit3 className="w-[16px] h-[16px] text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2} />
-              <span className="hidden sm:inline">Modifica</span>
-            </Button>
+              <Edit3
+                className="w-[18px] h-[18px] shrink-0 text-[#4D7C0F] dark:text-[#c4f82a]"
+                strokeWidth={1.9}
+              />
+            </IconButton>
           )}
 
           {isPrimaryAuthor && onRequestDelete && (
-            <Button
+            <IconButton
               variant="danger"
               size="md"
               onClick={() => onRequestDelete(article)}
               aria-label="Elimina articolo"
               title="Elimina articolo"
-              className="w-10 px-0 sm:w-auto sm:px-3.5 text-xs"
             >
-              <Trash2 className="w-[16px] h-[16px]" strokeWidth={2} />
-              <span className="hidden sm:inline">Elimina</span>
-            </Button>
+              <Trash2 className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+            </IconButton>
           )}
         </div>
       </div>

@@ -177,7 +177,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
               }}
               aria-label="Cancella testo ricerca"
             >
-              <X className="w-4 h-4" strokeWidth={2.35} />
+              <X className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             </IconButton>
           )}
 

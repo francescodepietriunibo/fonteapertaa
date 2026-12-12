@@ -281,7 +281,7 @@ export const OnboardingInterestsModal: React.FC<OnboardingInterestsModalProps> =
             onClick={onClose}
             aria-label="Chiudi personalizzazione"
           >
-            <X className="w-4 h-4" />
+            <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         )}
       </div>

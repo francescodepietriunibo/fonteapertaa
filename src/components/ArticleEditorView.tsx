@@ -841,7 +841,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 }}
                 aria-label="Chiudi selezione co-autore"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4 shrink-0" strokeWidth={2} />
               </IconButton>
             </div>
 
@@ -1087,7 +1087,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                     }
                     title="Immagine della sezione"
                   >
-                    <ImagePlus className="w-3.5 h-3.5" strokeWidth={2.2} />
+                    <ImagePlus className="w-4 h-4 shrink-0" strokeWidth={2} />
                   </IconButton>
 
                   {sections.length > 1 && (
@@ -1100,7 +1100,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         aria-label="Sposta sezione in alto"
                         title="Sposta su"
                       >
-                        <ArrowUp className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2} />
                       </IconButton>
                       <IconButton
                         variant="secondary"
@@ -1110,7 +1110,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         aria-label="Sposta sezione in basso"
                         title="Sposta giù"
                       >
-                        <ArrowDown className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <ArrowDown className="w-4 h-4 shrink-0" strokeWidth={2} />
                       </IconButton>
                       <IconButton
                         variant="danger"
@@ -1119,7 +1119,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         aria-label="Elimina sezione"
                         title="Elimina sezione"
                       >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={2.2} />
+                        <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                       </IconButton>
                     </>
                   )}
@@ -1553,7 +1553,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aria-label="Rimuovi fonte"
                   className="col-span-1 justify-self-center"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                 </IconButton>
               </div>
             ))}
@@ -1613,7 +1613,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aria-label="Rimuovi riga"
                   className="col-span-1 justify-self-center"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                 </IconButton>
               </div>
             ))}
@@ -1683,7 +1683,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                     onClick={() => removePollOption(opt.id)}
                     aria-label={`Rimuovi opzione ${idx + 1}`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                   </IconButton>
                 )}
               </div>

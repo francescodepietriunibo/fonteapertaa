@@ -238,7 +238,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
             onClick={onClose}
             aria-label="Chiudi profilo autore"
           >
-            <X className="w-4 h-4" />
+            <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </IconButton>
         </div>
 

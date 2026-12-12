@@ -159,7 +159,7 @@ export const SavedArticlesView: React.FC<SavedArticlesViewProps> = ({
                     title="Rimuovi dai salvati"
                     className="text-[#4D7C0F] dark:text-[#c4f82a]"
                   >
-                    <Bookmark className="w-3.5 h-3.5" strokeWidth={2.2} fill="currentColor" />
+                    <Bookmark className="w-4 h-4 shrink-0" strokeWidth={2.1} fill="currentColor" />
                   </IconButton>
                 </div>
 

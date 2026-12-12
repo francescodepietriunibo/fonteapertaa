@@ -1,11 +1,8 @@
 import React, { useMemo } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
   BellRing,
-  Bookmark,
-  Clock,
-  Heart,
   MapPin,
   PenSquare,
   SlidersHorizontal,
@@ -17,16 +14,15 @@ import {
   LOCAL_TAGS,
   ReaderPreferences,
 } from '../types';
-import {
-  formatRelativeTime,
-  getInitials,
-} from '../utils/dateUtils';
 import { stripHashPrefix } from '../utils/tagUtils';
-import { RoleBadge } from './RoleBadge';
-import { Button, IconButton, getButtonVariantClasses } from './Button';
-import { SwissImage } from './SwissImage';
+import { Button, getButtonVariantClasses } from './Button';
 import { PWAInstallCard } from './PWAInstallButton';
 import { EconomiaMarketStrip } from './MarketWidgets';
+import {
+  FEED_EASE_SILK,
+  HeroArticleCard,
+  StreamArticleCard,
+} from './FeedCardMotion';
 
 interface FeedViewProps {
   articles: Article[];
@@ -111,6 +107,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onToggleSaved,
   onRequestWrite,
 }) => {
+  const prefersReduced = Boolean(useReducedMotion());
+
   const activeTerritory = useMemo(() => {
     if (activeTag === 'TUTTI') return null;
     const lower = activeTag.toLowerCase();
@@ -260,30 +258,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   }, [publishedArticles, activeTag, feedSort, preferences]);
 
   const [heroItem, ...streamItems] = rankedArticles;
-
-  const renderStoryMetaBadge = (article: Article) => {
-    if (article.format === 'flash' && article.isLive) {
-      return (
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#EF4444]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-pulse shrink-0" />
-          <span>IN DIRETTA</span>
-        </span>
-      );
-    }
-    if (article.format === 'flash') {
-      return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#EF4444]">
-          <span>ULTIMA ORA</span>
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-        <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
-        <span>{article.readMinutes ?? 5} min di lettura</span>
-      </span>
-    );
-  };
+  const feedContextKey = `${feedSort}::${activeTag.toLowerCase()}`;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 sm:pt-5 pb-24 sm:pb-28 space-y-4">
@@ -426,44 +401,65 @@ export const FeedView: React.FC<FeedViewProps> = ({
       </div>
 
       {/* Live Market Ticker Strip revealed when Economia is selected */}
-      {activeTag.toLowerCase() === 'economia' && <EconomiaMarketStrip />}
+      <AnimatePresence initial={false}>
+        {activeTag.toLowerCase() === 'economia' && (
+          <motion.div
+            key="economia-market-strip"
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.99 }}
+            transition={{ duration: 0.24, ease: FEED_EASE_SILK }}
+          >
+            <EconomiaMarketStrip />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Territory Email Alert Strip when a City/Region Tag is Selected */}
-      {activeTerritory && (
-        <div className="rounded-2xl liquid-glass px-4 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0 text-xs">
-            <MapPin className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a] shrink-0" strokeWidth={2.25} />
-            <span className="font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-              Cronaca {stripHashPrefix(activeTerritory)}
-            </span>
-            <span className="hidden sm:inline text-[#666666] dark:text-[#9A9A9A] truncate">
-              · Digest pulito quando escono nuovi articoli locali
-            </span>
-          </div>
-
-          <Button
-            variant={preferences.emailAlertLocations.includes(activeTerritory) ? 'primary' : 'secondary'}
-            size="xs"
-            onClick={() => onToggleLocationAlert(activeTerritory)}
-            aria-pressed={preferences.emailAlertLocations.includes(activeTerritory)}
-            className="shrink-0"
+      <AnimatePresence initial={false}>
+        {activeTerritory && (
+          <motion.div
+            key={`territory-strip-${activeTerritory.toLowerCase()}`}
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.99 }}
+            transition={{ duration: 0.24, ease: FEED_EASE_SILK }}
+            className="rounded-2xl liquid-glass px-4 py-2.5 flex items-center justify-between gap-3"
           >
-            {preferences.emailAlertLocations.includes(activeTerritory) ? (
-              <>
-                <BellRing className="w-3.5 h-3.5" strokeWidth={2.25} />
-                <span>Alert email attivo</span>
-              </>
-            ) : (
-              <>
-                <Bell className="w-3.5 h-3.5" strokeWidth={2.25} />
-                <span>Ricevi via email</span>
-              </>
-            )}
-          </Button>
-        </div>
-      )}
+            <div className="flex items-center gap-2 min-w-0 text-xs">
+              <MapPin className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a] shrink-0" strokeWidth={2.25} />
+              <span className="font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                Cronaca {stripHashPrefix(activeTerritory)}
+              </span>
+              <span className="hidden sm:inline text-[#666666] dark:text-[#9A9A9A] truncate">
+                · Digest pulito quando escono nuovi articoli locali
+              </span>
+            </div>
 
-      {/* Loading & Empty States */}
+            <Button
+              variant={preferences.emailAlertLocations.includes(activeTerritory) ? 'primary' : 'secondary'}
+              size="xs"
+              onClick={() => onToggleLocationAlert(activeTerritory)}
+              aria-pressed={preferences.emailAlertLocations.includes(activeTerritory)}
+              className="shrink-0"
+            >
+              {preferences.emailAlertLocations.includes(activeTerritory) ? (
+                <>
+                  <BellRing className="w-3.5 h-3.5" strokeWidth={2.25} />
+                  <span>Alert email attivo</span>
+                </>
+              ) : (
+                <>
+                  <Bell className="w-3.5 h-3.5" strokeWidth={2.25} />
+                  <span>Ricevi via email</span>
+                </>
+              )}
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Loading, Empty States & Animated Prima Pagina Cards */}
       {articlesLoading && publishedArticles.length === 0 ? (
         <div className="space-y-4" aria-busy="true" aria-label="Caricamento articoli">
           <div className="rounded-3xl liquid-glass p-5 sm:p-6 animate-pulse space-y-4">
@@ -488,7 +484,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </div>
         </div>
       ) : publishedArticles.length === 0 ? (
-        <div className="rounded-3xl liquid-glass p-8 sm:p-14 text-center space-y-4">
+        <motion.div
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.36, ease: FEED_EASE_SILK }}
+          className="rounded-3xl liquid-glass p-8 sm:p-14 text-center space-y-4"
+        >
           <div className="mx-auto w-12 h-12 rounded-full bg-[#c4f82a] text-[#09090b] flex items-center justify-center">
             <PenSquare className="w-5 h-5" strokeWidth={2.25} />
           </div>
@@ -506,337 +507,84 @@ export const FeedView: React.FC<FeedViewProps> = ({
               <span>Scrivi il primo articolo</span>
             </Button>
           </div>
-        </div>
-      ) : rankedArticles.length === 0 ? (
-        <div className="rounded-3xl liquid-glass p-8 sm:p-12 text-center space-y-4">
-          <h2 className="text-xl font-bold text-[#111111] dark:text-[#F5F5F5]">
-            Nessun articolo in questa sezione
-          </h2>
-          <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-md mx-auto">
-            Prova a rimuovere il filtro attivo oppure pubblica tu il primo aggiornamento su {stripHashPrefix(activeTag)}.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <Button variant="secondary" size="md" onClick={() => onSelectTag('TUTTI')}>
-              Mostra tutte
-            </Button>
-            <Button variant="primary" size="md" onClick={onRequestWrite}>
-              <PenSquare className="w-4 h-4" strokeWidth={2.25} />
-              <span>Scrivi un articolo</span>
-            </Button>
-          </div>
-        </div>
+        </motion.div>
       ) : (
-        <div className="space-y-5">
-          {/* #1 Featured Hero Card */}
-          {heroItem && (
-            <motion.article
-              key={`hero-${heroItem.article.id}`}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.992 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="group rounded-3xl liquid-glass overflow-hidden"
-            >
-              <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                {/* Wide Rounded Cover Photography */}
-                <div className="lg:col-span-7 p-3 sm:p-4 flex flex-col">
-                  <button
-                    type="button"
-                    onClick={() => onOpenArticle(heroItem.article.id)}
-                    className="relative block w-full flex-1 rounded-2xl overflow-hidden cursor-pointer text-left"
-                  >
-                    <SwissImage
-                      src={heroItem.article.coverImage}
-                      alt={heroItem.article.title}
-                      aspectClassName="aspect-[16/10] lg:h-full lg:aspect-auto min-h-[220px]"
-                      className="rounded-2xl transition-transform duration-300 group-hover:scale-[1.015]"
-                    />
-                  </button>
+        <LayoutGroup id="prima-pagina-feed">
+          <AnimatePresence mode="wait">
+            {rankedArticles.length === 0 ? (
+              <motion.div
+                key={`empty-${feedContextKey}`}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
+                transition={{ duration: 0.24, ease: FEED_EASE_SILK }}
+                className="rounded-3xl liquid-glass p-8 sm:p-12 text-center space-y-4"
+              >
+                <h2 className="text-xl font-bold text-[#111111] dark:text-[#F5F5F5]">
+                  Nessun articolo in questa sezione
+                </h2>
+                <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-md mx-auto">
+                  Prova a rimuovere il filtro attivo oppure pubblica tu il primo aggiornamento su {stripHashPrefix(activeTag)}.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <Button variant="secondary" size="md" onClick={() => onSelectTag('TUTTI')}>
+                    Mostra tutte
+                  </Button>
+                  <Button variant="primary" size="md" onClick={onRequestWrite}>
+                    <PenSquare className="w-4 h-4" strokeWidth={2.25} />
+                    <span>Scrivi un articolo</span>
+                  </Button>
                 </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`feed-${feedContextKey}`}
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.16, ease: FEED_EASE_SILK }}
+                className="space-y-5"
+              >
+                {/* #1 Featured Hero Card */}
+                {heroItem && (
+                  <HeroArticleCard
+                    key={`hero-${heroItem.article.id}`}
+                    article={heroItem.article}
+                    tags={buildUnifiedCardTags(heroItem.article, 4)}
+                    isUpvoted={upvotedIds.includes(heroItem.article.id)}
+                    isSaved={savedIds.includes(heroItem.article.id)}
+                    onOpenArticle={onOpenArticle}
+                    onOpenAuthor={onOpenAuthor}
+                    onSelectTag={onSelectTag}
+                    onToggleUseful={onToggleUseful}
+                    onToggleSaved={onToggleSaved}
+                  />
+                )}
 
-                {/* Editorial Lead Copy */}
-                <div className="lg:col-span-5 px-4 pb-5 pt-1 sm:px-6 sm:pb-6 lg:py-6 lg:pr-6 lg:pl-2 flex flex-col justify-between gap-4">
-                  <div className="space-y-3">
-                    {/* Top Metadata Kicker Line: strictly live/breaking status + timestamp or reading time */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center flex-wrap gap-2">
-                        {renderStoryMetaBadge(heroItem.article)}
-
-                        <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-                          · {formatRelativeTime(heroItem.article.publishedAt)}
-                        </span>
-                      </div>
-
-                      <IconButton
-                        variant={savedIds.includes(heroItem.article.id) ? 'primary' : 'secondary'}
-                        size="md"
-                        onClick={() => onToggleSaved(heroItem.article.id)}
-                        aria-label={
-                          savedIds.includes(heroItem.article.id)
-                            ? `Rimuovi ${heroItem.article.title} dai salvati`
-                            : `Salva ${heroItem.article.title}`
-                        }
-                      >
-                        <Bookmark
-                          className="w-[17px] h-[17px]"
-                          strokeWidth={1.9}
-                          fill={savedIds.includes(heroItem.article.id) ? 'currentColor' : 'none'}
-                        />
-                      </IconButton>
-                    </div>
-
-                    {/* Prominent Headline */}
-                    <button
-                      type="button"
-                      onClick={() => onOpenArticle(heroItem.article.id)}
-                      className="block text-left cursor-pointer"
-                    >
-                      <h2 className="text-2xl sm:text-[27px] font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] leading-snug text-balance group-hover:underline decoration-[#84CC16] dark:decoration-[#c4f82a] decoration-2 underline-offset-4 transition-colors">
-                        {heroItem.article.title}
-                      </h2>
-                    </button>
-
-                    {/* Single Unified Tag Row Directly Underneath Headline */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {buildUnifiedCardTags(heroItem.article, 4).map(({ label, isLocal }) => (
-                        <button
-                          key={`hero-tag-${label}`}
-                          type="button"
-                          onClick={() => onSelectTag(label)}
-                          className="px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs font-medium text-[#111111] dark:text-zinc-100 hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-1 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer"
-                        >
-                          {isLocal && <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />}
-                          <span>{label}</span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <p className="text-sm sm:text-[15px] leading-relaxed text-[#666666] dark:text-[#A1A1A6] line-clamp-3">
-                      {heroItem.article.summary}
-                    </p>
-                  </div>
-
-                  {/* Clickable Author & Consiglia */}
-                  <div className="pt-3 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAuthor(heroItem.article.authorId)}
-                        className="flex items-center gap-2.5 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
-                      >
-                        <div className="flex items-center -space-x-2 shrink-0">
-                          {heroItem.article.authorAvatarUrl ? (
-                            <img
-                              src={heroItem.article.authorAvatarUrl}
-                              alt={heroItem.article.authorName}
-                              className="w-8 h-8 rounded-[10px] object-cover ring-2 ring-white dark:ring-[#151515]"
-                            />
-                          ) : (
-                            <span className="w-8 h-8 rounded-[10px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
-                              {getInitials(heroItem.article.authorName)}
-                            </span>
-                          )}
-                          {heroItem.article.coAuthor && (
-                            <span className="w-8 h-8 rounded-[10px] bg-[#BEF264] text-[#111111] text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#151515]">
-                              {getInitials(heroItem.article.coAuthor.name)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 max-w-full">
-                            <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors truncate">
-                              {heroItem.article.authorName}
-                              {heroItem.article.coAuthor
-                                ? ` & ${heroItem.article.coAuthor.name}`
-                                : ''}
-                            </p>
-                            <RoleBadge role={heroItem.article.authorAccountRole} size="xs" />
-                          </div>
-                          <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
-                            {heroItem.article.coAuthor
-                              ? `${heroItem.article.authorHandle} · ${heroItem.article.coAuthor.handle}`
-                              : heroItem.article.authorHandle}
-                          </p>
-                        </div>
-                      </button>
-                    </div>
-
-                    <Button
-                      variant={upvotedIds.includes(heroItem.article.id) ? 'primary' : 'secondary'}
-                      size="md"
-                      onClick={() => onToggleUseful(heroItem.article.id)}
-                      aria-pressed={upvotedIds.includes(heroItem.article.id)}
-                      className="px-3.5 text-xs tabular-nums-clean shrink-0"
-                    >
-                      <Heart
-                        className="w-4 h-4"
-                        strokeWidth={1.9}
-                        fill={upvotedIds.includes(heroItem.article.id) ? 'currentColor' : 'none'}
+                {/* Subsequent Stories: Sleek Apple News Compact Horizontal Row Layout */}
+                {streamItems.length > 0 && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                    {streamItems.map(({ article }, idx) => (
+                      <StreamArticleCard
+                        key={article.id}
+                        article={article}
+                        index={idx}
+                        tags={buildUnifiedCardTags(article, 3)}
+                        isUpvoted={upvotedIds.includes(article.id)}
+                        isSaved={savedIds.includes(article.id)}
+                        onOpenArticle={onOpenArticle}
+                        onOpenAuthor={onOpenAuthor}
+                        onSelectTag={onSelectTag}
+                        onToggleUseful={onToggleUseful}
+                        onToggleSaved={onToggleSaved}
                       />
-                      <span>{heroItem.article.upvotes}</span>
-                    </Button>
+                    ))}
                   </div>
-                </div>
-              </div>
-            </motion.article>
-          )}
-
-          {/* Subsequent Stories: Sleek Apple News Compact Horizontal Row Layout */}
-          {streamItems.length > 0 && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-              {streamItems.map(({ article }, idx) => {
-                const isUpvoted = upvotedIds.includes(article.id);
-                const isSaved = savedIds.includes(article.id);
-                const unifiedTags = buildUnifiedCardTags(article, 3);
-
-                return (
-                  <motion.article
-                    key={article.id}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.99 }}
-                    transition={{
-                      duration: 0.24,
-                      delay: Math.min(idx * 0.035, 0.2),
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="group rounded-2xl liquid-glass p-4 flex flex-col justify-between gap-3"
-                  >
-                    {/* Top Horizontal Row: Text Left, Crisp 88x88 Square Thumbnail Right */}
-                    <div className="flex items-start justify-between gap-3.5">
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        {/* Top Metadata Kicker Line: strictly status + timestamp / reading time */}
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {renderStoryMetaBadge(article)}
-                          <span className="text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-                            · {formatRelativeTime(article.publishedAt)}
-                          </span>
-                        </div>
-
-                        {/* Story Headline */}
-                        <button
-                          type="button"
-                          onClick={() => onOpenArticle(article.id)}
-                          className="block text-left cursor-pointer"
-                        >
-                          <h3 className="text-[16px] sm:text-[17px] font-bold tracking-[-0.015em] text-[#111111] dark:text-[#F5F5F5] leading-snug line-clamp-3 group-hover:underline decoration-[#84CC16] dark:decoration-[#A3E635] decoration-2 underline-offset-2 transition-colors">
-                            {article.title}
-                          </h3>
-                        </button>
-
-                        {/* Single Unified Tag Row Below Headline (each tag once) */}
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {unifiedTags.map(({ label, isLocal }) => (
-                            <button
-                              key={`stream-tag-${label}`}
-                              type="button"
-                              onClick={() => onSelectTag(label)}
-                              className={`px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-[11px] font-medium hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-0.5 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
-                                isLocal
-                                  ? 'text-[#111111] dark:text-zinc-100'
-                                  : 'text-[#666666] dark:text-zinc-400'
-                              }`}
-                            >
-                              {isLocal && (
-                                <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
-                              )}
-                              <span>{label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Crisp Square 88x88px Thumbnail on Right */}
-                      <button
-                        type="button"
-                        onClick={() => onOpenArticle(article.id)}
-                        className="w-[88px] h-[88px] sm:w-24 sm:h-24 rounded-2xl overflow-hidden shrink-0 cursor-pointer block border border-black/8 dark:border-white/10"
-                      >
-                        <SwissImage
-                          src={article.coverImage}
-                          alt={article.title}
-                          aspectClassName="aspect-square"
-                          className="rounded-2xl transition-transform duration-300 group-hover:scale-[1.04]"
-                        />
-                      </button>
-                    </div>
-
-                    {/* Subtle Footer Row: Author + Quick Actions */}
-                    <div className="pt-2.5 border-t border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpenAuthor(article.authorId)}
-                        className="flex items-center gap-2 min-w-0 text-left group/author active:scale-[0.98] transition-transform duration-150 cursor-pointer"
-                      >
-                        <div className="flex items-center -space-x-1.5 shrink-0">
-                          {article.authorAvatarUrl ? (
-                            <img
-                              src={article.authorAvatarUrl}
-                              alt={article.authorName}
-                              className="w-6 h-6 rounded-[8px] object-cover ring-1 ring-white dark:ring-[#151515]"
-                            />
-                          ) : (
-                            <span className="w-6 h-6 rounded-[8px] bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
-                              {getInitials(article.authorName)}
-                            </span>
-                          )}
-                          {article.coAuthor && (
-                            <span className="w-6 h-6 rounded-[8px] bg-[#BEF264] text-[#111111] text-[10px] font-bold flex items-center justify-center ring-1 ring-white dark:ring-[#151515]">
-                              {getInitials(article.coAuthor.name)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors truncate">
-                            {article.authorName}
-                            {article.coAuthor ? ` & ${article.coAuthor.name}` : ''}
-                          </span>
-                          <RoleBadge role={article.authorAccountRole} size="xs" />
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          variant={isUpvoted ? 'primary' : 'secondary'}
-                          size="md"
-                          onClick={() => onToggleUseful(article.id)}
-                          aria-pressed={isUpvoted}
-                          className="px-3 text-xs tabular-nums-clean"
-                        >
-                          <Heart
-                            className="w-[15px] h-[15px]"
-                            strokeWidth={1.9}
-                            fill={isUpvoted ? 'currentColor' : 'none'}
-                          />
-                          <span>{article.upvotes}</span>
-                        </Button>
-
-                        <IconButton
-                          variant={isSaved ? 'primary' : 'secondary'}
-                          size="md"
-                          onClick={() => onToggleSaved(article.id)}
-                          aria-label={
-                            isSaved
-                              ? `Rimuovi ${article.title} dai salvati`
-                              : `Salva ${article.title}`
-                          }
-                        >
-                          <Bookmark
-                            className="w-[15px] h-[15px]"
-                            strokeWidth={1.9}
-                            fill={isSaved ? 'currentColor' : 'none'}
-                          />
-                        </IconButton>
-                      </div>
-                    </div>
-                  </motion.article>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </LayoutGroup>
       )}
 
       {/* Dismissible Apple Liquid Glass Install Card */}
