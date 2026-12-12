@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Article, ReaderPreferences } from '../types';
 import { formatRelativeTime } from '../utils/dateUtils';
+import { stripHashPrefix } from '../utils/tagUtils';
 import { SwissImage } from './SwissImage';
 
 interface SpotlightSearchOverlayProps {
@@ -56,7 +57,9 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
     const map = new Map<string, number>();
     articles.forEach((a) => {
       a.localTags.forEach((loc) => {
-        map.set(loc, (map.get(loc) ?? 0) + 1);
+        const clean = stripHashPrefix(loc);
+        if (!clean) return;
+        map.set(clean, (map.get(clean) ?? 0) + 1);
       });
     });
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -66,7 +69,9 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
     const map = new Map<string, number>();
     articles.forEach((a) => {
       a.tags.forEach((tag) => {
-        map.set(tag, (map.get(tag) ?? 0) + 1);
+        const clean = stripHashPrefix(tag);
+        if (!clean) return;
+        map.set(clean, (map.get(clean) ?? 0) + 1);
       });
     });
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -145,7 +150,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cerca notizie, autori, città o #tag..."
+            placeholder="Cerca notizie, autori, città o tag..."
             aria-label="Cerca articoli su Fonte Aperta"
             className="flex-1 min-h-[42px] bg-transparent text-base font-medium text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] dark:placeholder:text-[#9A9A9A] focus:outline-none"
           />
@@ -193,7 +198,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
                       : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                   }`}
                 >
-                  #{loc}
+                  {loc}
                 </button>
               );
             })}
@@ -216,7 +221,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
                       : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                   }`}
                 >
-                  #{tag}
+                  {tag}
                 </button>
               );
             })}
@@ -234,7 +239,7 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[#111111] dark:text-[#F5F5F5] truncate">
-                    Sezione territoriale #{matchedLocation}
+                    Sezione territoriale {matchedLocation}
                   </p>
                   <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
                     Filtra in Prima Pagina o attiva il digest email
@@ -380,9 +385,10 @@ export const SpotlightSearchOverlay: React.FC<SpotlightSearchOverlayProps> = ({
                       <span aria-hidden="true">·</span>
                       <span className="truncate">
                         {[...article.localTags, ...article.tags]
+                          .map((t) => stripHashPrefix(t))
+                          .filter(Boolean)
                           .slice(0, 3)
-                          .map((t) => `#${t}`)
-                          .join(' ')}
+                          .join(' · ')}
                       </span>
                     </div>
                   </div>

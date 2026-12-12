@@ -1,4 +1,21 @@
 export type ArticleFormat = 'flash' | 'deep-dive';
+export type UserRole = 'reader' | 'contributor' | 'editor' | 'admin';
+export type ArticleStatus = 'published' | 'pending' | 'under_review' | 'rejected';
+
+export interface ArticleReport {
+  id: string;
+  articleId: string;
+  reporterId: string;
+  reason: string;
+  details?: string;
+  status: string;
+  createdAt: number;
+}
+
+export interface ModerationQueueItem {
+  article: Article;
+  reports: ArticleReport[];
+}
 
 export interface FactRow {
   id: string;
@@ -43,6 +60,7 @@ export interface CoAuthorInfo {
   name: string;
   handle: string;
   role: string;
+  accountRole?: UserRole;
   verified?: boolean;
   avatarUrl?: string;
   avatarGradient?: string;
@@ -57,6 +75,7 @@ export interface ReadHistoryEntry {
 
 export interface Article {
   id: string;
+  status: ArticleStatus;
   format: ArticleFormat;
   isLive?: boolean;
   title: string;
@@ -69,6 +88,7 @@ export interface Article {
   authorName: string;
   authorHandle: string;
   authorRole: string;
+  authorAccountRole: UserRole;
   authorVerified?: boolean;
   authorAvatarUrl?: string;
   coAuthor?: CoAuthorInfo;
@@ -107,6 +127,8 @@ export interface UserAccount {
   name: string;
   handle: string;
   role: string;
+  accountRole: UserRole;
+  verifiedArticlesCount: number;
   email: string;
   password: string;
   verified: boolean;

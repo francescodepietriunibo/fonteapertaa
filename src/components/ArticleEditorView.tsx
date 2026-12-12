@@ -21,11 +21,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  GlobalMarketSearchResult,
   extractTickersFromText,
-  formatItalianPercent,
-  formatItalianQuote,
-  resolveMarketAsset,
-  searchMarketCatalog,
+  normalizeCustomTickerInput,
+  registerDynamicMarketAsset,
+  resolveOrCreateMarketAsset,
+  searchGlobalMarketSymbols,
 } from '../services/marketDataService';
 import {
   Article,
@@ -41,6 +42,8 @@ import {
 } from '../types';
 import { estimateReadingMinutes } from '../utils/dateUtils';
 import { compressImageFile } from '../utils/imageUtils';
+import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
+import { RoleBadge, canPublishDirectly } from './RoleBadge';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 
@@ -151,6 +154,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     Boolean(editingArticle?.marketTickers && editingArticle.marketTickers.length > 0)
   );
   const [marketQuery, setMarketQuery] = useState('');
+  const [marketSearchResults, setMarketSearchResults] = useState<GlobalMarketSearchResult[]>([]);
+  const [marketSearching, setMarketSearching] = useState(false);
+  const [marketSearchSettled, setMarketSearchSettled] = useState(false);
+  const [marketSearchUnavailable, setMarketSearchUnavailable] = useState(false);
   const [attachedTickers, setAttachedTickers] = useState<string[]>(
     editingArticle?.marketTickers ? [...editingArticle.marketTickers] : []
   );
@@ -168,15 +175,15 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   );
 
   const [sectionUploadingId, setSectionUploadingId] = useState<string | null>(null);
-  const [tags, setTags] = useState<string[]>(
-    editingArticle?.tags && editingArticle.tags.length > 0 ? [...editingArticle.tags] : ['Attualità']
-  );
+  const [tags, setTags] = useState<string[]>(() => {
+    const cleaned = sanitizeTagList(editingArticle?.tags ?? []);
+    return cleaned.length > 0 ? cleaned : ['Attualità'];
+  });
   const [customTagInput, setCustomTagInput] = useState('');
-  const [localTags, setLocalTags] = useState<string[]>(
-    editingArticle?.localTags && editingArticle.localTags.length > 0
-      ? [...editingArticle.localTags]
-      : ['Italia']
-  );
+  const [localTags, setLocalTags] = useState<string[]>(() => {
+    const cleaned = sanitizeTagList(editingArticle?.localTags ?? []);
+    return cleaned.length > 0 ? cleaned : ['Italia'];
+  });
   const [customLocalInput, setCustomLocalInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
@@ -230,10 +237,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           ? editingArticle.sections.map((s) => ({ ...s }))
           : [{ id: makeId('sec'), heading: '', content: '' }]
       );
-      setTags(editingArticle.tags.length > 0 ? [...editingArticle.tags] : ['Attualità']);
-      setLocalTags(
-        editingArticle.localTags.length > 0 ? [...editingArticle.localTags] : ['Italia']
-      );
+      const cleanedEditTags = sanitizeTagList(editingArticle.tags);
+      const cleanedEditLocal = sanitizeTagList(editingArticle.localTags);
+      setTags(cleanedEditTags.length > 0 ? cleanedEditTags : ['Attualità']);
+      setLocalTags(cleanedEditLocal.length > 0 ? cleanedEditLocal : ['Italia']);
     } else {
       setFormat('deep-dive');
       setIsLive(false);
@@ -284,10 +291,48 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     return Array.from(merged);
   }, [attachedTickers, detectedInlineTickers]);
 
-  const marketSearchResults = useMemo(
-    () => searchMarketCatalog(marketQuery),
-    [marketQuery]
-  );
+  // Debounced (300ms) dynamic global financial search (Twelve Data -> Yahoo Finance fallback)
+  useEffect(() => {
+    const trimmed = marketQuery.trim();
+    if (!showMarketPicker || !trimmed) {
+      setMarketSearchResults([]);
+      setMarketSearching(false);
+      setMarketSearchSettled(false);
+      setMarketSearchUnavailable(false);
+      return;
+    }
+
+    const abortController = new AbortController();
+    setMarketSearching(true);
+    setMarketSearchSettled(false);
+    setMarketSearchUnavailable(false);
+
+    const timer = window.setTimeout(() => {
+      void searchGlobalMarketSymbols(trimmed, abortController.signal)
+        .then(({ results, providerUsed }) => {
+          if (abortController.signal.aborted) return;
+          setMarketSearchResults(results);
+          setMarketSearchUnavailable(providerUsed === 'none' && results.length === 0);
+          setMarketSearchSettled(true);
+        })
+        .catch(() => {
+          if (abortController.signal.aborted) return;
+          setMarketSearchResults([]);
+          setMarketSearchUnavailable(true);
+          setMarketSearchSettled(true);
+        })
+        .finally(() => {
+          if (!abortController.signal.aborted) {
+            setMarketSearching(false);
+          }
+        });
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      abortController.abort();
+    };
+  }, [marketQuery, showMarketPicker]);
 
   const availableCoAuthors = useMemo<CoAuthorInfo[]>(() => {
     const map = new Map<string, CoAuthorInfo>();
@@ -298,6 +343,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         name: u.name,
         handle: u.handle,
         role: u.role,
+        accountRole: u.accountRole,
         verified: u.verified,
         avatarUrl: u.avatarUrl,
         avatarGradient: u.avatarGradient,
@@ -480,19 +526,43 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   };
 
   const toggleAttachedTicker = (code: string) => {
+    const normalized = code.trim().replace(/^\$+/, '').toUpperCase();
+    if (!normalized) return;
     setAttachedTickers((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+      prev.includes(normalized)
+        ? prev.filter((c) => c !== normalized)
+        : [...prev, normalized]
     );
   };
 
-  const insertTickerIntoDraft = (code: string) => {
+  const handleSelectSearchTicker = (result: GlobalMarketSearchResult) => {
+    const asset = registerDynamicMarketAsset(result);
+    toggleAttachedTicker(asset.code);
+  };
+
+  const handleAttachManualTicker = () => {
+    const manualSymbol = normalizeCustomTickerInput(marketQuery);
+    if (!manualSymbol) return;
+    const asset = resolveOrCreateMarketAsset(manualSymbol);
+    const code = asset?.code ?? manualSymbol;
     setAttachedTickers((prev) => (prev.includes(code) ? prev : [...prev, code]));
+    setMarketQuery('');
+  };
+
+  const insertTickerIntoDraft = (code: string, result?: GlobalMarketSearchResult) => {
+    const resolvedCode = result
+      ? registerDynamicMarketAsset(result).code
+      : resolveOrCreateMarketAsset(code)?.code ?? normalizeCustomTickerInput(code);
+    if (!resolvedCode) return;
+    setAttachedTickers((prev) =>
+      prev.includes(resolvedCode) ? prev : [...prev, resolvedCode]
+    );
     setSections((prev) => {
       if (prev.length === 0) return prev;
       return prev.map((sec, idx) => {
         if (idx !== prev.length - 1) return sec;
         const spacer = sec.content && !sec.content.endsWith(' ') ? ' ' : '';
-        return { ...sec, content: `${sec.content}${spacer}$${code} ` };
+        return { ...sec, content: `${sec.content}${spacer}$${resolvedCode} ` };
       });
     });
   };
@@ -677,13 +747,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
               )}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]">
                 <span className="truncate">
                   {coAuthor ? `${currentUser.name} & ${coAuthor.name}` : currentUser.name}
                 </span>
-                {currentUser.verified && (
-                  <BadgeCheck className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
-                )}
+                <RoleBadge role={currentUser.accountRole} size="xs" />
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -840,11 +908,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             <Radio className="w-4 h-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-              Aggiornamenti in diretta (Live Thread)
+            <p className="text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] leading-tight">
+              Articolo in diretta
             </p>
-            <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
-              Contrassegna l’articolo «In Diretta» con cronologia in tempo reale
+            <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] leading-tight mt-0.5">
+              Aggiorna il pezzo in tempo reale
             </p>
           </div>
         </div>
@@ -853,7 +921,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           type="button"
           role="switch"
           aria-checked={isLive}
-          aria-label="Attiva aggiornamenti in diretta (Live Thread)"
+          aria-label="Attiva articolo in diretta"
           onClick={() => {
             const next = !isLive;
             setIsLive(next);
@@ -1296,27 +1364,22 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         {allSelectedTickers.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {allSelectedTickers.map((code) => {
-              const asset = resolveMarketAsset(code);
+              const asset = resolveOrCreateMarketAsset(code);
               if (!asset) return null;
               const isManuallyAttached = attachedTickers.includes(code);
               const isInline = detectedInlineTickers.includes(code);
-              const isPos = asset.changePercent >= 0;
               return (
                 <span
                   key={`selected-ticker-${code}`}
                   className="inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 rounded-full bg-black/5 dark:bg-white/8 border border-black/8 dark:border-white/10 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5]"
                 >
-                  <span className="font-bold">{asset.shortName}</span>
-                  <span className="text-[11px] opacity-65">{asset.exchangeSymbol}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums-clean ${
-                      isPos
-                        ? 'bg-[#BEF264] text-[#111111]'
-                        : 'bg-[#FB7185]/20 text-[#BE123C] dark:text-[#FB7185]'
-                    }`}
-                  >
-                    {formatItalianPercent(asset.changePercent)}
-                  </span>
+                  <span className="font-mono font-bold text-[11px]">{asset.exchangeSymbol}</span>
+                  {asset.shortName.toUpperCase() !== asset.exchangeSymbol.toUpperCase() && (
+                    <span className="text-[11px] opacity-75 truncate max-w-[120px]">
+                      {asset.shortName}
+                    </span>
+                  )}
+                  <span className="text-[10px] opacity-60">{asset.exchange}</span>
                   {isInline && !isManuallyAttached ? (
                     <span className="text-[10px] opacity-60 pr-0.5">nel testo</span>
                   ) : (
@@ -1336,22 +1399,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         )}
       </div>
 
-      {/* Collapsible Searchable "+ Titolo / Borsa" Market Ticker Picker */}
+      {/* Collapsible Dynamic Global Market Ticker Autocomplete Picker */}
       {showMarketPicker && (
         <section
           ref={marketSectionRef}
-          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5"
+          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3"
         >
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-                <TrendingUp className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
-                <span>Cita Titoli, Indici &amp; Mercati</span>
-              </h2>
-              <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-                Cerca per nome azienda o indice (es. Leonardo, Intesa, Eni, Ferrari, FTSE MIB, Apple) oppure digita <code className="font-semibold">$LDO</code> nel testo.
-              </p>
-            </div>
+            <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+              <TrendingUp className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
+              <span>Cita titolo o indice</span>
+            </h2>
             <button
               type="button"
               onClick={() => setShowMarketPicker(false)}
@@ -1361,88 +1419,154 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </button>
           </div>
 
-          <div className="relative flex items-center rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10">
-            <Search className="w-4 h-4 text-[#666666] ml-3 shrink-0" />
-            <input
-              type="text"
-              value={marketQuery}
-              onChange={(e) => setMarketQuery(e.target.value)}
-              placeholder="Cerca Leonardo, Intesa, Eni, Ferrari, FTSE MIB, Apple, Bitcoin..."
-              aria-label="Cerca titolo azionario o indice di borsa"
-              className="w-full min-h-[42px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
-            />
-            {marketQuery && (
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 flex items-center rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 focus-within:ring-2 focus-within:ring-[#84CC16]/50">
+              {marketSearching ? (
+                <Loader2 className="w-4 h-4 text-[#84CC16] dark:text-[#BEF264] ml-3 shrink-0 animate-spin" />
+              ) : (
+                <Search className="w-4 h-4 text-[#666666] ml-3 shrink-0" />
+              )}
+              <input
+                type="text"
+                value={marketQuery}
+                onChange={(e) => setMarketQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (marketSearchResults.length > 0 && !marketSearching) {
+                      handleSelectSearchTicker(marketSearchResults[0]);
+                      setMarketQuery('');
+                    } else if (normalizeCustomTickerInput(marketQuery)) {
+                      handleAttachManualTicker();
+                    }
+                  }
+                }}
+                placeholder="Cerca ticker o azienda, es. RACE.MI, NVDA..."
+                aria-label="Cerca ticker o azienda"
+                className="w-full min-h-[42px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
+              />
+              {marketQuery && (
+                <button
+                  type="button"
+                  onClick={() => setMarketQuery('')}
+                  aria-label="Cancella ricerca titoli"
+                  className="mr-2.5 w-6 h-6 rounded-full bg-black/8 dark:bg-white/12 flex items-center justify-center text-[#666666] dark:text-[#F5F5F5] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {normalizeCustomTickerInput(marketQuery) && (
               <button
                 type="button"
-                onClick={() => setMarketQuery('')}
-                aria-label="Cancella ricerca titoli"
-                className="mr-2.5 w-6 h-6 rounded-full bg-black/8 dark:bg-white/12 flex items-center justify-center text-[#666666] dark:text-[#F5F5F5] cursor-pointer"
+                onClick={handleAttachManualTicker}
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#BEF264] text-[#111111] text-xs font-semibold hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
-                <X className="w-3.5 h-3.5" />
+                Allega {normalizeCustomTickerInput(marketQuery)}
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5">
-            {marketSearchResults.length === 0 ? (
-              <p className="col-span-full text-xs text-[#666666] dark:text-[#9A9A9A] py-3 text-center">
-                Nessun titolo trovato per «{marketQuery}».
-              </p>
-            ) : (
-              marketSearchResults.map((asset) => {
-                const isSelected = allSelectedTickers.includes(asset.code);
-                const isPos = asset.changePercent >= 0;
-                return (
-                  <div
-                    key={asset.code}
-                    className={`rounded-2xl p-3 border transition-all flex items-center justify-between gap-2.5 ${
-                      isSelected
-                        ? 'bg-[#BEF264]/28 dark:bg-[#BEF264]/12 border-[#84CC16]/45'
-                        : 'bg-black/[0.03] dark:bg-white/[0.04] border-black/6 dark:border-white/10'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleAttachedTicker(asset.code)}
-                      className="min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-[#111111] dark:text-[#F5F5F5] truncate">
-                          {asset.name}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-                        <span className="font-semibold text-[#111111]/80 dark:text-[#F5F5F5]/80">
-                          {asset.exchangeSymbol} · ${asset.code}
-                        </span>
-                        <span>· {formatItalianQuote(asset)}</span>
-                        <span
-                          className={`font-bold ${
-                            isPos
-                              ? 'text-[#4D7C0F] dark:text-[#BEF264]'
-                              : 'text-[#BE123C] dark:text-[#FB7185]'
-                          }`}
+          {/* Autocomplete Dropdown Results */}
+          {marketQuery.trim().length > 0 && (
+            <div className="rounded-2xl bg-black/[0.025] dark:bg-[#141414] border border-black/8 dark:border-[#262626] overflow-hidden">
+              {marketSearching && marketSearchResults.length === 0 ? (
+                <div className="px-4 py-5 flex items-center justify-center gap-2 text-xs text-[#666666] dark:text-[#9A9A9A]">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16] dark:text-[#BEF264]" />
+                  <span>Ricerca per «{marketQuery.trim()}»...</span>
+                </div>
+              ) : (
+                <div className="divide-y divide-black/6 dark:divide-[#262626] max-h-72 overflow-y-auto">
+                  {marketSearchResults.map((item) => {
+                    const resolved = resolveOrCreateMarketAsset(item.symbol);
+                    const tickerCode = resolved?.code ?? item.symbol;
+                    const isSelected = allSelectedTickers.includes(tickerCode);
+                    return (
+                      <div
+                        key={`${item.symbol}-${item.exchange}`}
+                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                          isSelected
+                            ? 'bg-[#BEF264]/20 dark:bg-[#BEF264]/10'
+                            : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSearchTicker(item)}
+                          className="min-w-0 flex-1 text-left cursor-pointer"
                         >
-                          {formatItalianPercent(asset.changePercent)}
-                        </span>
-                      </div>
-                    </button>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-mono text-xs font-bold text-[#111111] dark:text-[#c4f82a]">
+                              {item.symbol}
+                            </span>
+                            <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                              {item.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-[#666666] dark:text-[#9A9A9A]">
+                            <span className="font-semibold text-[#111111]/75 dark:text-[#D4D4D4]">
+                              {item.exchange}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.instrumentType}</span>
+                            {item.currency && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{item.currency}</span>
+                              </>
+                            )}
+                          </div>
+                        </button>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectSearchTicker(item)}
+                            className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              isSelected
+                                ? 'bg-[#BEF264] text-[#111111]'
+                                : 'bg-black/6 dark:bg-white/10 text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111]'
+                            }`}
+                          >
+                            {isSelected ? 'Allegato' : 'Allega'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => insertTickerIntoDraft(item.symbol, item)}
+                            title={`Inserisci $${item.symbol} nel testo`}
+                            className="min-h-[30px] px-2 rounded-lg bg-black/5 dark:bg-white/8 hover:bg-[#BEF264] hover:text-[#111111] font-mono text-[10.5px] font-bold text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            +${item.symbol}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Always-available manual custom ticker fallback row */}
+                  {marketSearchSettled && normalizeCustomTickerInput(marketQuery) && (
+                    <div className="px-3.5 py-2.5 bg-black/[0.02] dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A]">
+                        {marketSearchResults.length === 0
+                          ? marketSearchUnavailable
+                            ? 'Ricerca momentaneamente non disponibile'
+                            : `Nessun risultato per «${marketQuery.trim()}»`
+                          : 'Simbolo personalizzato:'}
+                      </p>
                       <button
                         type="button"
-                        onClick={() => insertTickerIntoDraft(asset.code)}
-                        title={`Inserisci $${asset.code} nel testo`}
-                        className="px-2 py-1 rounded-lg bg-black/6 dark:bg-white/10 hover:bg-[#BEF264] hover:text-[#111111] text-[10.5px] font-bold text-[#111111] dark:text-[#F5F5F5] transition-colors cursor-pointer"
+                        onClick={handleAttachManualTicker}
+                        className="min-h-[32px] px-3 rounded-lg bg-[#111111] dark:bg-[#F5F5F5] text-white dark:text-[#111111] text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                       >
-                        +${asset.code}
+                        Allega {normalizeCustomTickerInput(marketQuery)}
                       </button>
                     </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -1668,14 +1792,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
-            {Array.from(
-              new Set<string>([
-                ...LOCAL_TAGS,
-                ...(currentUser.preferredLocation ? [currentUser.preferredLocation] : []),
-                ...(currentUser.followedLocations ?? []),
-                ...localTags,
-              ])
-            ).map((loc) => {
+            {sanitizeTagList([
+              ...LOCAL_TAGS,
+              ...(currentUser.preferredLocation ? [currentUser.preferredLocation] : []),
+              ...(currentUser.followedLocations ?? []),
+              ...localTags,
+            ]).map((loc) => {
               const selected = localTags.some((l) => l.toLowerCase() === loc.toLowerCase());
               return (
                 <button
@@ -1689,7 +1811,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                       : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                   }`}
                 >
-                  <span>#{loc}</span>
+                  <span>{loc}</span>
                 </button>
               );
             })}
@@ -1707,7 +1829,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 }
               }}
               placeholder="Aggiungi comune o regione..."
-              aria-label="Nuovo tag territoriale"
+              aria-label="Nuova località territoriale"
               className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />
             <button
@@ -1720,11 +1842,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
         </div>
 
-        {/* Argomenti (#Tag) */}
+        {/* Argomenti (Tag) */}
         <div className="pt-4 border-t border-black/8 dark:border-white/10 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
-              Argomenti (#Tag)
+              Argomenti (Tag)
             </h2>
             <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
               {tags.length} selezionati
@@ -1746,7 +1868,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                       : 'bg-black/5 dark:bg-white/8 text-[#111111] dark:text-[#F5F5F5] hover:bg-black/10 dark:hover:bg-white/14'
                   }`}
                 >
-                  #{tag}
+                  {tag}
                 </button>
               );
             })}
@@ -1763,7 +1885,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   addCustomTag();
                 }
               }}
-              placeholder="Aggiungi #tag personalizzato (es. Clima)..."
+              placeholder="Aggiungi tag personalizzato (es. Clima)..."
               aria-label="Nuovo tag personalizzato"
               className="flex-1 min-h-[40px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
             />
@@ -1778,17 +1900,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleTag(tag)}
-                  className="px-2.5 py-1 rounded-full bg-[#D9F99D] text-xs font-semibold text-[#111111] inline-flex items-center gap-1 hover:opacity-85 cursor-pointer"
-                >
-                  <span>#{tag}</span>
-                  <X className="w-3 h-3" />
-                </button>
-              ))}
+              {tags.map((tag) => {
+                const cleanTag = stripHashPrefix(tag);
+                if (!cleanTag) return null;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleTag(tag)}
+                    className="px-2.5 py-1 rounded-full bg-[#D9F99D] text-xs font-semibold text-[#111111] inline-flex items-center gap-1 hover:opacity-85 cursor-pointer"
+                  >
+                    <span>{cleanTag}</span>
+                    <X className="w-3 h-3" />
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1806,8 +1932,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
           {isEditMode
-            ? 'Le modifiche saranno salvate su Supabase e aggiornate subito in Prima Pagina.'
-            : 'L’articolo sarà pubblicato immediatamente in Prima Pagina a tuo nome.'}
+            ? 'Le modifiche saranno salvate su Supabase.'
+            : canPublishDirectly(currentUser.accountRole)
+            ? 'L’articolo sarà pubblicato immediatamente in Prima Pagina a tuo nome.'
+            : 'Il tuo articolo verrà inviato in attesa di approvazione prima di apparire in Prima Pagina.'}
         </p>
 
         <div className="flex items-center justify-end gap-2.5">
@@ -1830,12 +1958,14 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             {publishing ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{isEditMode ? 'Salvataggio modifiche...' : 'Pubblicazione in corso...'}</span>
+                <span>{isEditMode ? 'Salvataggio modifiche...' : 'Invio in corso...'}</span>
               </>
             ) : (
               <span>
                 {isEditMode
                   ? 'Salva modifiche'
+                  : !canPublishDirectly(currentUser.accountRole)
+                  ? 'Invia per approvazione'
                   : isLive
                   ? 'Pubblica in diretta'
                   : 'Pubblica articolo'}

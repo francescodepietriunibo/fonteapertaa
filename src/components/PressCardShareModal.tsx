@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Share2, Sparkles, X } from 'lucide-react';
 import { Article } from '../types';
 import { formatMastheadDate } from '../utils/dateUtils';
+import { stripHashPrefix } from '../utils/tagUtils';
 
 interface PressCardShareModalProps {
   open: boolean;
@@ -187,9 +188,11 @@ function renderPressCard(canvas: HTMLCanvasElement, article: Article) {
 
   // City & Topic Tags next to kicker
   const allTags = [
-    ...article.localTags.filter((l) => l !== 'Italia').slice(0, 1),
+    ...article.localTags.filter((l) => stripHashPrefix(l).toLowerCase() !== 'italia').slice(0, 1),
     ...article.tags.slice(0, 2),
-  ].map((t) => `#${t}`);
+  ]
+    .map((t) => stripHashPrefix(t))
+    .filter(Boolean);
 
   let tagX = innerX + kickerW + 16;
   ctx.font = `600 22px ${fontStack}`;

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import {
   Award,
-  BadgeCheck,
   Bell,
   BellRing,
   ChevronRight,
@@ -11,8 +10,9 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { Article, UserAccount } from '../types';
+import { Article, UserAccount, UserRole } from '../types';
 import { formatRelativeTime } from '../utils/dateUtils';
+import { RoleBadge } from './RoleBadge';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 
@@ -33,6 +33,7 @@ interface ResolvedAuthor {
   name: string;
   handle: string;
   role: string;
+  accountRole: UserRole;
   verified: boolean;
   baseFollowers: number;
   avatarUrl?: string;
@@ -76,6 +77,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         name: registered.name,
         handle: registered.handle,
         role: registered.role,
+        accountRole: registered.accountRole,
         verified: registered.verified,
         baseFollowers: 0,
         avatarUrl: registered.avatarUrl,
@@ -91,6 +93,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
           name: fromArticle.coAuthor.name,
           handle: fromArticle.coAuthor.handle,
           role: fromArticle.coAuthor.role,
+          accountRole: fromArticle.coAuthor.accountRole ?? 'reader',
           verified: Boolean(fromArticle.coAuthor.verified),
           baseFollowers: 0,
           avatarUrl: fromArticle.coAuthor.avatarUrl,
@@ -102,6 +105,7 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
         name: fromArticle.authorName,
         handle: fromArticle.authorHandle,
         role: fromArticle.authorRole,
+        accountRole: fromArticle.authorAccountRole,
         verified: Boolean(fromArticle.authorVerified),
         baseFollowers: 0,
         avatarUrl: fromArticle.authorAvatarUrl,
@@ -195,15 +199,15 @@ export const AuthorProfileModal: React.FC<AuthorProfileModalProps> = ({
               roundedClassName="rounded-2xl shadow-sm"
             />
             <div className="min-w-0">
-              <h2
-                id="author-profile-title"
-                className="text-xl font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 max-w-full"
-              >
-                <span className="truncate">{resolvedAuthor.name}</span>
-                {resolvedAuthor.verified && (
-                  <BadgeCheck className="w-5 h-5 text-[#84CC16] dark:text-[#A3E635] shrink-0" />
-                )}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2 max-w-full">
+                <h2
+                  id="author-profile-title"
+                  className="text-xl font-bold tracking-tight text-[#111111] dark:text-[#F5F5F5] truncate"
+                >
+                  {resolvedAuthor.name}
+                </h2>
+                <RoleBadge role={resolvedAuthor.accountRole} size="sm" />
+              </div>
               <p className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] truncate">
                 {resolvedAuthor.handle}
               </p>

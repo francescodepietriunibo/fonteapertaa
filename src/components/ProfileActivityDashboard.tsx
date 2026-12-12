@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, Bookmark, FileText, MapPin } from 'lucide-react';
 import { Article } from '../types';
+import { stripHashPrefix } from '../utils/tagUtils';
 
 interface ProfileActivityDashboardProps {
   authoredArticles: Article[];
@@ -142,7 +143,7 @@ export const ProfileActivityDashboard: React.FC<ProfileActivityDashboardProps> =
       const seenInArticle = new Set<string>();
 
       article.tags.forEach((rawTag) => {
-        const clean = rawTag.replace(/^#/, '').trim();
+        const clean = stripHashPrefix(rawTag);
         if (!clean) return;
         const key = `tema:${clean.toLowerCase()}`;
         if (seenInArticle.has(key)) return;
@@ -156,7 +157,7 @@ export const ProfileActivityDashboard: React.FC<ProfileActivityDashboardProps> =
       });
 
       article.localTags.forEach((rawLoc) => {
-        const clean = rawLoc.replace(/^#/, '').trim();
+        const clean = stripHashPrefix(rawLoc);
         if (!clean) return;
         const key = `territorio:${clean.toLowerCase()}`;
         if (seenInArticle.has(key)) return;
@@ -244,14 +245,12 @@ export const ProfileActivityDashboard: React.FC<ProfileActivityDashboardProps> =
   }, [slices, totalMentions, donutCircumference]);
 
   const territoriesSubtitle = useMemo(() => {
-    if (followedTerritories.length === 0) return 'Nessun territorio attivo';
-    if (followedTerritories.length <= 2) {
-      return followedTerritories.map((t) => `#${t}`).join(' · ');
+    const cleanTerritories = followedTerritories.map((t) => stripHashPrefix(t)).filter(Boolean);
+    if (cleanTerritories.length === 0) return 'Nessun territorio attivo';
+    if (cleanTerritories.length <= 2) {
+      return cleanTerritories.join(' · ');
     }
-    return `${followedTerritories
-      .slice(0, 2)
-      .map((t) => `#${t}`)
-      .join(' · ')} +${followedTerritories.length - 2}`;
+    return `${cleanTerritories.slice(0, 2).join(' · ')} +${cleanTerritories.length - 2}`;
   }, [followedTerritories]);
 
   return (
@@ -588,11 +587,7 @@ export const ProfileActivityDashboard: React.FC<ProfileActivityDashboardProps> =
                     {activeSlice ? `${activeSlice.percent}%` : totalMentions}
                   </span>
                   <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] truncate max-w-[92px] mt-0.5">
-                    {activeSlice
-                      ? activeSlice.kind === 'altro'
-                        ? activeSlice.label
-                        : `#${activeSlice.label}`
-                      : 'tag totali'}
+                    {activeSlice ? activeSlice.label : 'tag totali'}
                   </span>
                 </div>
               </div>
@@ -609,7 +604,7 @@ export const ProfileActivityDashboard: React.FC<ProfileActivityDashboardProps> =
                           className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${slice.swatchClassName}`}
                         />
                         <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-                          {slice.kind === 'altro' ? slice.label : `#${slice.label}`}
+                          {slice.label}
                         </span>
                         {slice.kind === 'territorio' && (
                           <span className="text-[10px] text-[#737373] dark:text-[#8E8E93] shrink-0">

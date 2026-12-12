@@ -38,6 +38,7 @@ export default function App() {
     register,
     updateCurrentUserProfile,
     syncCurrentUserLocations,
+    refreshCurrentUserProfile,
     logout,
   } = useAuthStore();
 
@@ -46,6 +47,8 @@ export default function App() {
     articlesLoading,
     myArticles,
     myArticlesLoading,
+    moderationQueue,
+    moderationLoading,
     upvotedIds,
     savedIds,
     sourceVotes,
@@ -59,6 +62,9 @@ export default function App() {
     publishArticle,
     updateArticle,
     deleteArticle,
+    refreshModerationQueue,
+    reportArticle,
+    moderateArticle,
   } = useArchiveStore({ currentUser });
 
   const {
@@ -140,8 +146,9 @@ export default function App() {
     () =>
       articles.find((a) => a.id === selectedArticleId) ??
       myArticles.find((a) => a.id === selectedArticleId) ??
+      moderationQueue.find((item) => item.article.id === selectedArticleId)?.article ??
       null,
-    [articles, myArticles, selectedArticleId]
+    [articles, myArticles, moderationQueue, selectedArticleId]
   );
 
   // Reading Progress Bar + Adaptive iOS 26/27 Scroll-Minimizing Dock & Reader Header Auto-Hide
@@ -232,7 +239,8 @@ export default function App() {
   const openArticle = (articleId: string) => {
     const found =
       articles.find((a) => a.id === articleId) ??
-      myArticles.find((a) => a.id === articleId);
+      myArticles.find((a) => a.id === articleId) ??
+      moderationQueue.find((item) => item.article.id === articleId)?.article;
     if (found) {
       recordArticleRead(found);
     }
@@ -256,9 +264,21 @@ export default function App() {
   const handlePublish = async (draft: NewArticleDraft) => {
     const created = await publishArticle(draft, currentUser);
     setEditingArticle(null);
+    void refreshCurrentUserProfile();
+    if (created.status === 'pending') {
+      setSelectedArticleId(null);
+      setActiveTab('profilo');
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      setToastMessage('Articolo inviato! È in attesa di approvazione redazionale.');
+      return;
+    }
     setActiveTag('TUTTI');
     setActiveTab('prima-pagina');
     openArticle(created.id);
+    setToastMessage('Articolo pubblicato in Prima Pagina.');
   };
 
   const handleStartEditArticle = (article: Article) => {
@@ -346,6 +366,36 @@ export default function App() {
       }
     }
     setToastMessage('Articolo eliminato definitivamente.');
+  };
+
+  const handleReportArticle = async (
+    articleId: string,
+    reason: string,
+    details?: string
+  ): Promise<void> => {
+    await reportArticle(articleId, reason, details);
+    setToastMessage('Segnalazione inviata alla redazione.');
+  };
+
+  const handleModerateArticle = async (
+    articleId: string,
+    decision: 'approve' | 'reject'
+  ) => {
+    const nextStatus = await moderateArticle(articleId, decision);
+    void refreshCurrentUserProfile();
+    if (decision === 'reject' && selectedArticleId === articleId) {
+      setSelectedArticleId(null);
+      setChromeHidden(false);
+      if (window.location.hash.startsWith('#articolo-')) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    }
+    setToastMessage(
+      decision === 'approve'
+        ? 'Articolo approvato e pubblicato in Prima Pagina.'
+        : 'Articolo oscurato.'
+    );
+    return nextStatus;
   };
 
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
@@ -460,6 +510,8 @@ export default function App() {
               onAddLiveUpdate={addLiveUpdate}
               onRequestEdit={handleStartEditArticle}
               onRequestDelete={setArticleToDelete}
+              onReportArticle={handleReportArticle}
+              onModerateArticle={handleModerateArticle}
             />
           ) : activeTab === 'prima-pagina' ? (
             <FeedView
@@ -494,6 +546,8 @@ export default function App() {
               articles={articles}
               myArticles={myArticles}
               myArticlesLoading={myArticlesLoading}
+              moderationQueue={moderationQueue}
+              moderationLoading={moderationLoading}
               savedIds={savedIds}
               currentUser={currentUser}
               preferences={preferences}
@@ -504,6 +558,8 @@ export default function App() {
               onSelectTagInFeed={handleSelectTagAndHome}
               onRequestEditArticle={handleStartEditArticle}
               onRequestDeleteArticle={setArticleToDelete}
+              onRefreshModeration={() => void refreshModerationQueue()}
+              onModerateArticle={handleModerateArticle}
               onLogout={() => void handleLogout()}
               onRequestWrite={() => navigateToTab('scrivi')}
               onGoHome={() => navigateToTab('prima-pagina')}

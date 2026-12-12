@@ -1,15 +1,21 @@
 import { createClient, SupabaseClient, User as SupabaseAuthUser } from '@supabase/supabase-js';
 import {
   Article,
+  ArticleReport,
   ArticleSection,
+  ArticleStatus,
   CivicPoll,
   CoAuthorInfo,
   FactRow,
   LiveUpdate,
+  ModerationQueueItem,
   PrimarySource,
   UserAccount,
+  UserRole,
 } from '../types';
+import { isSystemRoleValue, normalizeUserRole } from '../components/RoleBadge';
 import { estimateReadingMinutes } from '../utils/dateUtils';
+import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
 
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const rawSupabaseAnonKey =
@@ -148,6 +154,7 @@ export interface ProfileRow {
   username?: string | null;
   role?: string | null;
   bio?: string | null;
+  verified_articles_count?: number | null;
   email?: string | null;
   avatar_url?: string | null;
   avatar_gradient?: string | null;
@@ -156,6 +163,15 @@ export interface ProfileRow {
   preferred_location?: string | null;
   followed_locations?: string[] | null;
   created_at?: string | null;
+}
+
+export function normalizeArticleStatus(raw: unknown): ArticleStatus {
+  if (typeof raw !== 'string') return 'published';
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'pending') return 'pending';
+  if (normalized === 'under_review') return 'under_review';
+  if (normalized === 'rejected') return 'rejected';
+  return 'published';
 }
 
 export function mapProfileRowToUser(
@@ -174,6 +190,7 @@ export function mapProfileRowToUser(
       ? meta.name
       : '';
   const metaHandle = typeof meta.handle === 'string' ? meta.handle : '';
+  const metaBio = typeof meta.bio === 'string' ? meta.bio : '';
   const metaRole = typeof meta.role === 'string' ? meta.role : '';
   const metaAvatar =
     typeof meta.avatar_url === 'string' && meta.avatar_url.trim()
@@ -190,12 +207,27 @@ export function mapProfileRowToUser(
     row?.handle || row?.username || metaHandle,
     emailPrefix || resolvedName
   );
+
+  // Authorization role hierarchy from public.profiles.role ('reader' | 'contributor' | 'editor' | 'admin')
+  const accountRole: UserRole = normalizeUserRole(row?.role);
+  const rawVerifiedCount = row?.verified_articles_count;
+  const verifiedArticlesCount =
+    typeof rawVerifiedCount === 'number' && Number.isFinite(rawVerifiedCount) && rawVerifiedCount >= 0
+      ? Math.floor(rawVerifiedCount)
+      : 0;
+
+  // Editorial bio text (never display raw system role token like "reader" as bio)
+  const bioFromRow =
+    (row?.bio && row.bio.trim()) ||
+    (row?.role && !isSystemRoleValue(row.role) ? row.role.trim() : '');
+  const bioFromMeta =
+    metaBio.trim() || (!isSystemRoleValue(metaRole) ? metaRole.trim() : '');
   const resolvedRole = (
-    row?.role ||
-    row?.bio ||
-    metaRole ||
+    bioFromRow ||
+    bioFromMeta ||
     'Lettore e contributore indipendente'
   ).trim();
+
   const avatarCandidate = row?.avatar_url || metaAvatar || undefined;
   const safeAvatar = sanitizeImageUrl(avatarCandidate) || undefined;
   const parsedDate = row?.created_at ? Date.parse(row.created_at) : NaN;
@@ -208,9 +240,11 @@ export function mapProfileRowToUser(
     name: resolvedName,
     handle: resolvedHandle,
     role: resolvedRole,
+    accountRole,
+    verifiedArticlesCount,
     email,
     password: '',
-    verified: Boolean(row?.verified ?? row?.is_verified ?? false),
+    verified: Boolean(row?.verified ?? row?.is_verified ?? accountRole !== 'reader'),
     joinedAt: Number.isFinite(parsedDate) ? parsedDate : Date.now(),
     avatarUrl: safeAvatar,
     avatarGradient: row?.avatar_gradient || 'cobalt',
@@ -224,16 +258,16 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
   if (!supabase) return user;
 
   const safeAvatar = sanitizeImageUrl(user.avatarUrl) || null;
+  // IMPORTANT: Never overwrite public.profiles.role with free-text bio strings.
   const fullPayload = {
     id: user.id,
     name: user.name,
     full_name: user.name,
     handle: user.handle,
-    role: user.role,
+    bio: user.role,
     email: user.email,
     avatar_url: safeAvatar,
     avatar_gradient: user.avatarGradient ?? 'cobalt',
-    verified: user.verified,
   };
 
   try {
@@ -250,7 +284,7 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
       });
     }
 
-    // Fallback 1: common standard columns (name, handle, role, avatar_url)
+    // Fallback 1: standard columns without optional email/avatar_gradient/full_name
     if (error && (error.code === 'PGRST204' || error.code === '42703')) {
       const alt1 = await supabase
         .from('profiles')
@@ -259,7 +293,7 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
             id: user.id,
             name: user.name,
             handle: user.handle,
-            role: user.role,
+            bio: user.role,
             avatar_url: safeAvatar,
           },
           { onConflict: 'id' }
@@ -274,8 +308,30 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
         });
       }
 
-      // Fallback 2: Supabase starter schema (full_name, username, avatar_url)
+      // Fallback 2: minimal columns (name, handle, avatar_url)
       const alt2 = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: user.id,
+            name: user.name,
+            handle: user.handle,
+            avatar_url: safeAvatar,
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .maybeSingle();
+
+      if (!alt2.error && alt2.data) {
+        return mapProfileRowToUser(alt2.data as ProfileRow, {
+          id: user.id,
+          email: user.email,
+        });
+      }
+
+      // Fallback 3: Supabase starter schema (full_name, username, avatar_url)
+      const alt3 = await supabase
         .from('profiles')
         .upsert(
           {
@@ -289,8 +345,8 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
         .select('*')
         .maybeSingle();
 
-      if (!alt2.error && alt2.data) {
-        return mapProfileRowToUser(alt2.data as ProfileRow, {
+      if (!alt3.error && alt3.data) {
+        return mapProfileRowToUser(alt3.data as ProfileRow, {
           id: user.id,
           email: user.email,
         });
@@ -421,6 +477,7 @@ export async function fetchProfilesFromSupabase(): Promise<UserAccount[]> {
 
 interface ArticleRow {
   id: string;
+  status?: string | null;
   format?: string | null;
   is_live?: boolean | null;
   title?: string | null;
@@ -607,15 +664,19 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
     authorName
   );
 
+  const authorAccountRole: UserRole = normalizeUserRole(joinedProfile?.role);
   const authorRole = (
-    joinedProfile?.role ||
     joinedProfile?.bio ||
+    (joinedProfile?.role && !isSystemRoleValue(joinedProfile.role) ? joinedProfile.role : '') ||
     row.author_role ||
     'Contributore indipendente'
   ).trim();
 
   const authorVerified = Boolean(
-    joinedProfile?.verified ?? joinedProfile?.is_verified ?? row.author_verified ?? false
+    joinedProfile?.verified ??
+      joinedProfile?.is_verified ??
+      row.author_verified ??
+      authorAccountRole !== 'reader'
   );
 
   const authorAvatarUrl = sanitizeImageUrl(joinedProfile?.avatar_url) || undefined;
@@ -645,9 +706,9 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
     parsedReadMinutes ?? Math.max(1, estimateReadingMinutes(combinedText));
 
   const rawTags = Array.isArray(row.tags)
-    ? row.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    ? sanitizeTagList(row.tags.filter((t): t is string => typeof t === 'string'))
     : [];
-  const category = typeof row.category === 'string' ? row.category.trim() : '';
+  const category = typeof row.category === 'string' ? stripHashPrefix(row.category) : '';
   const tags =
     rawTags.length > 0 ? rawTags : category ? [category] : ['Attualità'];
 
@@ -660,9 +721,11 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
 
   const format = row.format === 'flash' || row.is_live ? 'flash' : 'deep-dive';
   const sources = normalizeSources(row.verified_sources ?? row.sources);
+  const status = normalizeArticleStatus(row.status);
 
   return {
     id: String(row.id),
+    status,
     format,
     isLive: Boolean(row.is_live),
     title,
@@ -675,6 +738,7 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
     authorName,
     authorHandle,
     authorRole,
+    authorAccountRole,
     authorVerified,
     authorAvatarUrl,
     coAuthor: row.co_author ?? undefined,
@@ -715,24 +779,46 @@ export async function fetchArticlesFromSupabase(): Promise<Article[]> {
     let { data, error } = await supabase
       .from('articles')
       .select('*, profiles(*)')
+      .eq('status', 'published')
       .order('created_at', { ascending: false })
       .limit(60);
+
+    if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+      const retryNoStatus = await supabase
+        .from('articles')
+        .select('*, profiles(*)')
+        .order('created_at', { ascending: false })
+        .limit(60);
+      data = retryNoStatus.data;
+      error = retryNoStatus.error;
+    }
 
     if (error) {
       const retry = await supabase
         .from('articles')
         .select('*')
+        .eq('status', 'published')
         .order('created_at', { ascending: false })
         .limit(60);
       data = retry.data;
       error = retry.error;
+
+      if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+        const retryPlain = await supabase
+          .from('articles')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(60);
+        data = retryPlain.data;
+        error = retryPlain.error;
+      }
     }
 
     if (error || !Array.isArray(data)) return [];
 
     return data
       .map((row) => mapArticleRowToArticle(row as ArticleRow))
-      .filter((a): a is Article => Boolean(a));
+      .filter((a): a is Article => a !== null && a.status === 'published');
   } catch {
     return [];
   }
@@ -857,12 +943,15 @@ export async function insertArticleToSupabase(
     : null;
 
   const safeSources = (article.sources ?? []).filter((s) => isSafeHttpUrl(s.url));
-  const cleanedTags = article.tags.map((t) => t.trim()).filter(Boolean);
+  const cleanedTags = sanitizeTagList(article.tags);
   const cleanedLocalTags = sanitizeLocationList(article.localTags);
   const primaryLocationTag =
     cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
     cleanedLocalTags[0] ??
     null;
+  const cleanedTickers = (article.marketTickers ?? [])
+    .map((t) => t.trim().replace(/^\$+/, '').toUpperCase())
+    .filter(Boolean);
 
   const serializedContent = article.sections
     .map((sec) => {
@@ -878,6 +967,7 @@ export async function insertArticleToSupabase(
     author_id: user.id,
     title: article.title.trim(),
     cover_url: uploadedCoverUrl,
+    status: article.status,
   };
 
   if (article.summary.trim()) {
@@ -902,12 +992,37 @@ export async function insertArticleToSupabase(
   if (safeSources.length > 0) {
     insertPayload.verified_sources = safeSources;
   }
+  if (cleanedTickers.length > 0) {
+    insertPayload.market_tickers = Array.from(new Set(cleanedTickers));
+  }
 
-  const { data, error } = await supabase
+  let currentInsertPayload: Record<string, unknown> = { ...insertPayload };
+  let { data, error } = await supabase
     .from('articles')
-    .insert(insertPayload)
+    .insert(currentInsertPayload)
     .select('*')
     .maybeSingle();
+
+  // Graceful retry if remote articles table omits optional columns
+  for (const optionalCol of ['market_tickers', 'status'] as const) {
+    if (
+      error &&
+      (error.code === 'PGRST204' || error.code === '42703') &&
+      optionalCol in currentInsertPayload &&
+      `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes(optionalCol)
+    ) {
+      const fallbackPayload = { ...currentInsertPayload };
+      delete fallbackPayload[optionalCol];
+      currentInsertPayload = fallbackPayload;
+      const retry = await supabase
+        .from('articles')
+        .insert(currentInsertPayload)
+        .select('*')
+        .maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
+  }
 
   if (error) {
     throw new Error(formatSupabaseError(error));
@@ -922,12 +1037,23 @@ export async function insertArticleToSupabase(
     ? {
         ...article,
         ...mapped,
+        status:
+          typeof (data as ArticleRow).status === 'string'
+            ? normalizeArticleStatus((data as ArticleRow).status)
+            : article.status,
         authorName: article.authorName,
         authorHandle: article.authorHandle,
         authorRole: article.authorRole,
+        authorAccountRole: article.authorAccountRole,
         authorVerified: article.authorVerified,
         authorAvatarUrl: article.authorAvatarUrl,
         coverImage: mapped.coverImage || uploadedCoverUrl || '',
+        marketTickers:
+          mapped.marketTickers && mapped.marketTickers.length > 0
+            ? mapped.marketTickers
+            : cleanedTickers.length > 0
+            ? Array.from(new Set(cleanedTickers))
+            : undefined,
       }
     : { ...article, coverImage: uploadedCoverUrl || '' };
 }
@@ -967,12 +1093,15 @@ export async function updateArticleInSupabase(
       )
     : null;
 
-  const cleanedTags = article.tags.map((t) => t.trim()).filter(Boolean);
+  const cleanedTags = sanitizeTagList(article.tags);
   const cleanedLocalTags = sanitizeLocationList(article.localTags);
   const primaryLocationTag =
     cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
     cleanedLocalTags[0] ??
     'Italia';
+  const cleanedTickers = (article.marketTickers ?? [])
+    .map((t) => t.trim().replace(/^\$+/, '').toUpperCase())
+    .filter(Boolean);
 
   const serializedContent = article.sections
     .map((sec) => {
@@ -995,32 +1124,41 @@ export async function updateArticleInSupabase(
     cover_url: resolvedCoverUrl,
   };
 
-  let { data, error } = await supabase
-    .from('articles')
-    .update({
-      ...basePayload,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', articleId)
-    .eq('author_id', user.id)
-    .select('*')
-    .maybeSingle();
+  if (cleanedTickers.length > 0) {
+    basePayload.market_tickers = Array.from(new Set(cleanedTickers));
+  }
 
-  // Graceful retry if the table schema does not include an updated_at column
-  if (
-    error &&
-    (error.code === 'PGRST204' || error.code === '42703') &&
-    `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes('updated_at')
-  ) {
-    const retry = await supabase
+  const attemptUpdate = async (payload: Record<string, unknown>) =>
+    supabase
       .from('articles')
-      .update(basePayload)
+      .update(payload)
       .eq('id', articleId)
       .eq('author_id', user.id)
       .select('*')
       .maybeSingle();
-    data = retry.data;
-    error = retry.error;
+
+  let currentPayload: Record<string, unknown> = {
+    ...basePayload,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await attemptUpdate(currentPayload);
+
+  // Gracefully omit optional columns (updated_at, market_tickers) if absent in remote schema
+  for (const optionalCol of ['updated_at', 'market_tickers'] as const) {
+    if (
+      error &&
+      (error.code === 'PGRST204' || error.code === '42703') &&
+      optionalCol in currentPayload &&
+      `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes(optionalCol)
+    ) {
+      const nextPayload = { ...currentPayload };
+      delete nextPayload[optionalCol];
+      currentPayload = nextPayload;
+      const retry = await attemptUpdate(currentPayload);
+      data = retry.data;
+      error = retry.error;
+    }
   }
 
   if (error) {
@@ -1039,9 +1177,16 @@ export async function updateArticleInSupabase(
         authorName: article.authorName,
         authorHandle: article.authorHandle,
         authorRole: article.authorRole,
+        authorAccountRole: article.authorAccountRole,
         authorVerified: article.authorVerified,
         authorAvatarUrl: article.authorAvatarUrl,
         coverImage: resolvedCoverUrl ?? '',
+        marketTickers:
+          mapped.marketTickers && mapped.marketTickers.length > 0
+            ? mapped.marketTickers
+            : cleanedTickers.length > 0
+            ? Array.from(new Set(cleanedTickers))
+            : undefined,
       }
     : { ...article, coverImage: resolvedCoverUrl ?? '' };
 }
@@ -1204,4 +1349,198 @@ export async function removeBookmarkInSupabase(
   } catch {
     return false;
   }
+}
+
+interface ArticleReportRow {
+  id?: string;
+  article_id?: string;
+  reporter_id?: string;
+  reason?: string | null;
+  details?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+}
+
+export async function reportArticleInSupabase(
+  articleId: string,
+  expectedReporterId: string,
+  reason: string,
+  details?: string
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase non configurato.');
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+  if (!user || user.id !== expectedReporterId) {
+    throw new Error('Effettua l’accesso per inviare una segnalazione.');
+  }
+
+  const cleanReason = reason.trim();
+  const cleanDetails = details?.trim() ?? '';
+  if (!cleanReason) {
+    throw new Error('Seleziona un motivo per la segnalazione.');
+  }
+
+  const combinedReason = cleanDetails ? `${cleanReason}: ${cleanDetails}` : cleanReason;
+
+  let payload: Record<string, unknown> = {
+    article_id: articleId,
+    reporter_id: user.id,
+    reason: cleanReason,
+    details: cleanDetails || null,
+    status: 'open',
+  };
+
+  let { error } = await supabase.from('article_reports').insert(payload);
+
+  // Gracefully omit optional columns (details, status) if absent in remote article_reports schema
+  for (const optionalCol of ['details', 'status'] as const) {
+    if (
+      error &&
+      (error.code === 'PGRST204' || error.code === '42703') &&
+      optionalCol in payload &&
+      `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes(optionalCol)
+    ) {
+      const nextPayload = { ...payload };
+      delete nextPayload[optionalCol];
+      if (optionalCol === 'details' && cleanDetails) {
+        nextPayload.reason = combinedReason;
+      }
+      payload = nextPayload;
+      const retry = await supabase.from('article_reports').insert(payload);
+      error = retry.error;
+    }
+  }
+
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error('Hai già segnalato questo articolo.');
+    }
+    throw new Error(formatSupabaseError(error));
+  }
+}
+
+export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueueItem[]> {
+  if (!supabase) return [];
+
+  try {
+    let { data, error } = await supabase
+      .from('articles')
+      .select('*, profiles(*)')
+      .in('status', ['pending', 'under_review'])
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (error) {
+      const retry = await supabase
+        .from('articles')
+        .select('*')
+        .in('status', ['pending', 'under_review'])
+        .order('created_at', { ascending: false })
+        .limit(50);
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !Array.isArray(data)) return [];
+
+    const queuedArticles = data
+      .map((row) => mapArticleRowToArticle(row as ArticleRow))
+      .filter((a): a is Article => Boolean(a));
+
+    if (queuedArticles.length === 0) return [];
+
+    const articleIds = queuedArticles.map((a) => a.id);
+    const reportsByArticle = new Map<string, ArticleReport[]>();
+
+    try {
+      const { data: reportsData, error: reportsError } = await supabase
+        .from('article_reports')
+        .select('*')
+        .in('article_id', articleIds)
+        .order('created_at', { ascending: false });
+
+      if (!reportsError && Array.isArray(reportsData)) {
+        (reportsData as ArticleReportRow[]).forEach((row, idx) => {
+          const aid = row.article_id ? String(row.article_id) : '';
+          if (!aid) return;
+          const parsedAt = row.created_at ? Date.parse(row.created_at) : NaN;
+          const report: ArticleReport = {
+            id: row.id ? String(row.id) : `rep-${aid}-${idx}`,
+            articleId: aid,
+            reporterId: row.reporter_id ? String(row.reporter_id) : '',
+            reason: (row.reason ?? 'Segnalazione utente').trim(),
+            details: row.details?.trim() || undefined,
+            status: (row.status ?? 'open').trim(),
+            createdAt: Number.isFinite(parsedAt) ? parsedAt : Date.now(),
+          };
+          const list = reportsByArticle.get(aid) ?? [];
+          list.push(report);
+          reportsByArticle.set(aid, list);
+        });
+      }
+    } catch {
+      // Proceed showing queued articles even if article_reports query fails
+    }
+
+    return queuedArticles.map((article) => ({
+      article,
+      reports: reportsByArticle.get(article.id) ?? [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function moderateArticleInSupabase(
+  articleId: string,
+  decision: 'approve' | 'reject'
+): Promise<ArticleStatus> {
+  if (!supabase) {
+    throw new Error('Supabase non configurato.');
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+  if (!user) {
+    throw new Error('Sessione scaduta. Effettua nuovamente l’accesso.');
+  }
+
+  const nextArticleStatus: ArticleStatus = decision === 'approve' ? 'published' : 'rejected';
+  const nextReportStatus = decision === 'approve' ? 'dismissed' : 'confirmed';
+
+  const { error: articleError } = await supabase
+    .from('articles')
+    .update({ status: nextArticleStatus })
+    .eq('id', articleId);
+
+  if (articleError) {
+    throw new Error(formatSupabaseError(articleError));
+  }
+
+  // Update related reports status (best-effort; article may be pending without any reports)
+  try {
+    await supabase
+      .from('article_reports')
+      .update({ status: nextReportStatus })
+      .eq('article_id', articleId);
+  } catch {
+    // Ignore if article_reports has no matching rows or different status constraints
+  }
+
+  return nextArticleStatus;
 }

@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
-  BadgeCheck,
   BarChart3,
   Bookmark,
   Check,
@@ -10,8 +9,11 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  EyeOff,
   FileText,
+  Flag,
   Heart,
+  Loader2,
   MapPin,
   Plus,
   Radio,
@@ -20,15 +22,18 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import { Article, SourceVote, UserAccount } from '../types';
+import { Article, ArticleStatus, SourceVote, UserAccount } from '../types';
 import {
   formatFullTimestamp,
   formatRelativeTime,
   formatTimeItalian,
   getInitials,
 } from '../utils/dateUtils';
+import { stripHashPrefix } from '../utils/tagUtils';
+import { RoleBadge, isModeratorRole } from './RoleBadge';
 import { SwissImage } from './SwissImage';
 import { PressCardShareModal } from './PressCardShareModal';
+import { ReportArticleModal } from './ReportArticleModal';
 import { CitedMarketsSection, InlineTickerText } from './MarketWidgets';
 import {
   collectArticleTickers,
@@ -54,6 +59,8 @@ interface ArticleReaderViewProps {
   onAddLiveUpdate: (articleId: string, headline: string, text: string) => void;
   onRequestEdit?: (article: Article) => void;
   onRequestDelete?: (article: Article) => void;
+  onReportArticle?: (articleId: string, reason: string, details?: string) => Promise<void>;
+  onModerateArticle?: (articleId: string, decision: 'approve' | 'reject') => Promise<ArticleStatus>;
 }
 
 /**
@@ -98,9 +105,13 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   onAddLiveUpdate,
   onRequestEdit,
   onRequestDelete,
+  onReportArticle,
+  onModerateArticle,
 }) => {
-  // Share Sheet Modal state
+  // Share Sheet & Report Modal state
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [moderationBusy, setModerationBusy] = useState<'approve' | 'reject' | null>(null);
 
   // Live update composer state (visible when logged-in user is author of a flash article)
   const [showLiveComposer, setShowLiveComposer] = useState(false);
@@ -115,12 +126,19 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   const isAuthorSelf =
     currentUser?.id === article.authorId || currentUser?.id === article.coAuthor?.id;
   const isPrimaryAuthor = Boolean(currentUser && currentUser.id === article.authorId);
+  const canModerate = isModeratorRole(currentUser?.accountRole);
+  const canReport = Boolean(
+    currentUser && currentUser.id !== article.authorId && onReportArticle
+  );
 
   const citedTickerCodes = useMemo(() => collectArticleTickers(article), [article]);
   const {
     quotes: citedQuotes,
     quotesMap,
     updatedAt: marketsUpdatedAt,
+    isLoading: marketsLoading,
+    marketStatusSummary: marketsStatusSummary,
+    refresh: refreshMarkets,
   } = useMarketQuotes(citedTickerCodes);
 
   const handleSelectInlineTicker = (code: string) => {
@@ -226,6 +244,85 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         </div>
       </div>
 
+      {/* Moderation Status Banner when viewing pending / under_review / rejected articles */}
+      {article.status !== 'published' && (
+        <div
+          className={`mb-5 max-w-3xl rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
+            article.status === 'rejected'
+              ? 'bg-[#EF4444]/10 border-[#EF4444]/30 text-[#DC2626] dark:text-[#F87171]'
+              : article.status === 'under_review'
+              ? 'bg-[#EF4444]/10 border-[#EF4444]/30 text-[#DC2626] dark:text-[#F87171]'
+              : 'bg-amber-400/15 border-amber-500/35 text-amber-800 dark:text-amber-300'
+          }`}
+        >
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+            {article.status === 'pending' ? (
+              <>
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>In attesa di approvazione redazionale</span>
+              </>
+            ) : article.status === 'under_review' ? (
+              <>
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Articolo segnalato · In revisione</span>
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-4 h-4 shrink-0" />
+                <span>Articolo oscurato dalla moderazione</span>
+              </>
+            )}
+          </div>
+
+          {canModerate &&
+            onModerateArticle &&
+            (article.status === 'pending' || article.status === 'under_review') && (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={Boolean(moderationBusy)}
+                  onClick={async () => {
+                    setModerationBusy('approve');
+                    try {
+                      await onModerateArticle(article.id, 'approve');
+                    } finally {
+                      setModerationBusy(null);
+                    }
+                  }}
+                  className="min-h-[34px] px-3 rounded-lg bg-[#c4f82a] text-[#111111] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {moderationBusy === 'approve' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                  )}
+                  <span>Approva</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(moderationBusy)}
+                  onClick={async () => {
+                    setModerationBusy('reject');
+                    try {
+                      await onModerateArticle(article.id, 'reject');
+                    } finally {
+                      setModerationBusy(null);
+                    }
+                  }}
+                  className="min-h-[34px] px-3 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#DC2626] dark:text-[#F87171] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {moderationBusy === 'reject' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5" strokeWidth={2.25} />
+                  )}
+                  <span>Oscura</span>
+                </button>
+              </div>
+            )}
+        </div>
+      )}
+
       {/* Editorial Header */}
       <header className="max-w-3xl space-y-4">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -240,17 +337,21 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
             </span>
           )}
 
-          {article.localTags.map((loc) => (
-            <button
-              key={loc}
-              type="button"
-              onClick={() => onSelectTag(loc)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] transition-colors cursor-pointer"
-            >
-              <MapPin className="w-3 h-3 opacity-75" strokeWidth={2.25} />
-              <span>#{loc}</span>
-            </button>
-          ))}
+          {article.localTags.map((loc) => {
+            const cleanLoc = stripHashPrefix(loc);
+            if (!cleanLoc) return null;
+            return (
+              <button
+                key={loc}
+                type="button"
+                onClick={() => onSelectTag(cleanLoc)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] transition-colors cursor-pointer"
+              >
+                <MapPin className="w-3 h-3 opacity-75" strokeWidth={2.25} />
+                <span>{cleanLoc}</span>
+              </button>
+            );
+          })}
 
           <span className="text-xs sm:text-sm font-medium text-[#666666] dark:text-[#9A9A9A] inline-flex items-center gap-1.5 tabular-nums-clean">
             <Clock className="w-3.5 h-3.5" strokeWidth={2.25} />
@@ -293,15 +394,12 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 max-w-full">
-                    <span className="truncate">{article.authorName}</span>
-                    {article.authorVerified && (
-                      <BadgeCheck
-                        className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
-                        strokeWidth={2.25}
-                      />
-                    )}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+                    <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors truncate">
+                      {article.authorName}
+                    </p>
+                    <RoleBadge role={article.authorAccountRole} size="xs" />
+                  </div>
                   <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
                     {article.authorHandle}
                   </p>
@@ -322,15 +420,12 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                       {getInitials(article.coAuthor.name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/coauthor:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 max-w-full">
-                        <span className="truncate">{article.coAuthor.name}</span>
-                        {article.coAuthor.verified && (
-                          <BadgeCheck
-                            className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
-                            strokeWidth={2.25}
-                          />
-                        )}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+                        <p className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/coauthor:underline decoration-[#84CC16] underline-offset-2 transition-colors truncate">
+                          {article.coAuthor.name}
+                        </p>
+                        <RoleBadge role={article.coAuthor.accountRole} size="xs" />
+                      </div>
                       <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
                         Co-autore · {article.coAuthor.handle}
                       </p>
@@ -424,6 +519,9 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
       <CitedMarketsSection
         quotes={citedQuotes}
         updatedAt={marketsUpdatedAt}
+        marketStatusSummary={marketsStatusSummary}
+        isLoading={marketsLoading}
+        onRefresh={refreshMarkets}
         highlightedCode={highlightedTicker}
       />
 
@@ -793,27 +891,35 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
         {/* Unified Monochrome Local & Topic Tags */}
         <div className="pt-2 flex flex-wrap items-center gap-2">
-          {article.localTags.map((loc) => (
-            <button
-              key={`bottom-loc-${loc}`}
-              type="button"
-              onClick={() => onSelectTag(loc)}
-              className="px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
-            >
-              <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />
-              <span>#{loc}</span>
-            </button>
-          ))}
-          {article.tags.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => onSelectTag(tag)}
-              className="px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
-            >
-              #{tag}
-            </button>
-          ))}
+          {article.localTags.map((loc) => {
+            const cleanLoc = stripHashPrefix(loc);
+            if (!cleanLoc) return null;
+            return (
+              <button
+                key={`bottom-loc-${loc}`}
+                type="button"
+                onClick={() => onSelectTag(cleanLoc)}
+                className="px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
+              >
+                <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />
+                <span>{cleanLoc}</span>
+              </button>
+            );
+          })}
+          {article.tags.map((tag) => {
+            const cleanTag = stripHashPrefix(tag);
+            if (!cleanTag) return null;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => onSelectTag(cleanTag)}
+                className="px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] active:scale-[0.98] transition-all duration-150 cursor-pointer"
+              >
+                {cleanTag}
+              </button>
+            );
+          })}
         </div>
 
         {/* Interactive Action Buttons — Rounded Squircle Style */}
@@ -863,6 +969,17 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
               <Share2 className="w-4 h-4" strokeWidth={2.25} />
               <span>Condividi &amp; Card Stampa</span>
             </button>
+
+            {canReport && (
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(true)}
+                className="min-h-[44px] px-3.5 rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] hover:text-[#EF4444] dark:hover:text-[#F87171] hover:border-[#EF4444]/35 inline-flex items-center gap-1.5 active:scale-[0.98] transition-all duration-150 cursor-pointer ml-auto"
+              >
+                <Flag className="w-3.5 h-3.5" strokeWidth={2.1} />
+                <span>Segnala notizia</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -873,6 +990,16 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         article={article}
         onClose={() => setShareSheetOpen(false)}
       />
+
+      {/* Discreet Article Report Modal */}
+      {canReport && onReportArticle && (
+        <ReportArticleModal
+          open={reportModalOpen}
+          article={article}
+          onSubmit={onReportArticle}
+          onClose={() => setReportModalOpen(false)}
+        />
+      )}
     </article>
   );
 };

@@ -22,6 +22,7 @@ import {
   UserAccount,
 } from '../types';
 import { getInitials } from '../utils/dateUtils';
+import { stripHashPrefix } from '../utils/tagUtils';
 
 interface PreferencesModalProps {
   open: boolean;
@@ -120,7 +121,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
     const pushIfNew = (loc: string | null | undefined) => {
       if (!loc) return;
-      const trimmed = loc.trim();
+      const trimmed = stripHashPrefix(loc);
       if (!trimmed) return;
       const key = trimmed.toLowerCase();
       if (seen.has(key)) return;
@@ -249,7 +250,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
 
           setGeoFeedback({
             type: 'success',
-            message: `Posizione rilevata: ${detectedTags.map((t) => `#${t}`).join(' · ')} — salvata nel profilo.`,
+            message: `Posizione rilevata: ${detectedTags.join(' · ')} — salvata nel profilo.`,
           });
         } catch {
           setGeoFeedback({
@@ -308,7 +309,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
     setManualLocationInput('');
     setGeoFeedback({
       type: 'success',
-      message: `Territorio #${formatted} aggiunto e salvato nel tuo profilo.`,
+      message: `Territorio ${formatted} aggiunto e salvato nel tuo profilo.`,
     });
   };
 
@@ -458,7 +459,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               Le cronache locali dei territori che segui hanno priorità nel feed «Per Te».
             </p>
 
-            {/* Active Geographic Tags: #Italia + User's Detected/Added Locations Only */}
+            {/* Active Geographic Tags: Italia + User's Detected/Added Locations Only */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -471,13 +472,13 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 }`}
               >
                 <MapPin className="w-3 h-3" />
-                <span>#Italia</span>
+                <span>Italia</span>
                 {isItaliaFollowed && <Check className="w-3 h-3" strokeWidth={2.5} />}
               </button>
 
               {userSpecificLocations.map((loc) => {
                 const selected = preferences.followedLocations.some(
-                  (f) => f.toLowerCase() === loc.toLowerCase()
+                  (f) => stripHashPrefix(f).toLowerCase() === loc.toLowerCase()
                 );
                 return (
                   <button
@@ -485,7 +486,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     type="button"
                     onClick={() => onToggleLocation(loc)}
                     aria-pressed={selected}
-                    title={selected ? `Rimuovi #${loc} dai territori seguiti` : `Segui #${loc}`}
+                    title={selected ? `Rimuovi ${loc} dai territori seguiti` : `Segui ${loc}`}
                     className={`min-h-[38px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                       selected
                         ? 'bg-[#BEF264] text-[#111111] shadow-sm'
@@ -493,7 +494,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     }`}
                   >
                     <MapPin className="w-3 h-3" />
-                    <span>#{loc}</span>
+                    <span>{loc}</span>
                     {selected && <X className="w-3 h-3 opacity-70" strokeWidth={2.5} />}
                   </button>
                 );
@@ -527,7 +528,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                         ) : (
                           <Bell className="w-3 h-3" strokeWidth={2.25} />
                         )}
-                        <span>#{loc}</span>
+                        <span>{stripHashPrefix(loc)}</span>
                       </button>
                     );
                   })}
@@ -560,12 +561,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                 }`}
               >
                 {preferences.homeLocation === null && <Check className="w-3.5 h-3.5" />}
-                <span>Solo Nazionale (#Italia)</span>
+                <span>Solo Nazionale (Italia)</span>
               </button>
 
               {userSpecificLocations.map((city) => {
                 const isHome =
-                  preferences.homeLocation?.toLowerCase() === city.toLowerCase();
+                  stripHashPrefix(preferences.homeLocation).toLowerCase() === city.toLowerCase();
                 return (
                   <button
                     key={`home-${city}`}
@@ -579,7 +580,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     }`}
                   >
                     {isHome && <Check className="w-3.5 h-3.5" />}
-                    <span>#{city}</span>
+                    <span>{city}</span>
                   </button>
                 );
               })}
@@ -620,7 +621,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
                     }`}
                   >
                     {selected && <Check className="w-3.5 h-3.5" />}
-                    <span>#{topic}</span>
+                    <span>{topic}</span>
                   </button>
                 );
               })}

@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import {
-  BadgeCheck,
   Bell,
   BellRing,
   Bookmark,
@@ -21,6 +20,8 @@ import {
   formatRelativeTime,
   getInitials,
 } from '../utils/dateUtils';
+import { stripHashPrefix } from '../utils/tagUtils';
+import { RoleBadge } from './RoleBadge';
 import { SwissImage } from './SwissImage';
 import { PWAInstallCard } from './PWAInstallButton';
 import { EconomiaMarketStrip } from './MarketWidgets';
@@ -67,7 +68,7 @@ function buildUnifiedCardTags(
   const seen = new Set<string>();
 
   const pushTag = (label: string, isLocal: boolean) => {
-    const clean = label.trim();
+    const clean = stripHashPrefix(label);
     if (!clean) return;
     const key = clean.toLowerCase();
     if (seen.has(key) || result.length >= maxTotal) return;
@@ -125,7 +126,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
     const seen = new Set<string>();
 
     const pushPill = (label: string, isLocal: boolean) => {
-      const clean = label.trim();
+      const clean = stripHashPrefix(label);
       if (!clean) return;
       const key = clean.toLowerCase();
       if (seen.has(key)) return;
@@ -134,15 +135,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
     };
 
     const specificLocations: string[] = [];
-    if (
-      preferences.homeLocation &&
-      preferences.homeLocation.trim() &&
-      preferences.homeLocation.trim().toLowerCase() !== 'italia'
-    ) {
-      specificLocations.push(preferences.homeLocation.trim());
+    const cleanHome = stripHashPrefix(preferences.homeLocation);
+    if (cleanHome && cleanHome.toLowerCase() !== 'italia') {
+      specificLocations.push(cleanHome);
     }
     preferences.followedLocations.forEach((loc) => {
-      const clean = loc.trim();
+      const clean = stripHashPrefix(loc);
       if (!clean || clean.toLowerCase() === 'italia') return;
       if (!specificLocations.some((s) => s.toLowerCase() === clean.toLowerCase())) {
         specificLocations.push(clean);
@@ -150,7 +148,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
     });
 
     const isItaliaFollowed = preferences.followedLocations.some(
-      (loc) => loc.trim().toLowerCase() === 'italia'
+      (loc) => stripHashPrefix(loc).toLowerCase() === 'italia'
     );
 
     if (specificLocations.length > 0) {
@@ -184,8 +182,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
     activeTerritory,
   ]);
 
+  const publishedArticles = useMemo(
+    () => articles.filter((article) => article.status === 'published'),
+    [articles]
+  );
+
   const rankedArticles = useMemo<RankedArticle[]>(() => {
-    const filtered = articles.filter((article) => {
+    const filtered = publishedArticles.filter((article) => {
       if (activeTag !== 'TUTTI') {
         const needle = activeTag.toLowerCase();
         const matchesTopic = article.tags.some((t) => t.toLowerCase() === needle);
@@ -221,10 +224,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
       if (hasHomeMatch && preferences.homeLocation) {
         score += 60;
-        reasonBadge = `Per te · #${preferences.homeLocation}`;
+        reasonBadge = `Per te · ${stripHashPrefix(preferences.homeLocation)}`;
       } else if (matchedFollowedCity) {
         score += 45;
-        reasonBadge = `Per te · #${matchedFollowedCity}`;
+        reasonBadge = `Per te · ${stripHashPrefix(matchedFollowedCity)}`;
       } else if (specificLocals.length > 0 && !hasNationalTag) {
         score -= 45;
       } else if (hasNationalTag && followedLocLower.has('italia')) {
@@ -242,7 +245,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       if (matchedTopics.length > 0) {
         score += matchedTopics.length * 20;
         if (!reasonBadge) {
-          reasonBadge = `Per te · #${matchedTopics[0]}`;
+          reasonBadge = `Per te · ${stripHashPrefix(matchedTopics[0])}`;
         }
       }
 
@@ -252,7 +255,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
     return scored.sort(
       (a, b) => b.score - a.score || b.article.publishedAt - a.article.publishedAt
     );
-  }, [articles, activeTag, feedSort, preferences]);
+  }, [publishedArticles, activeTag, feedSort, preferences]);
 
   const [heroItem, ...streamItems] = rankedArticles;
 
@@ -394,14 +397,14 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     strokeWidth={1.85}
                   />
                 )}
-                <span>#{label}</span>
+                <span>{label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Live Market Ticker Strip revealed when #Economia is selected */}
+      {/* Live Market Ticker Strip revealed when Economia is selected */}
       {activeTag.toLowerCase() === 'economia' && <EconomiaMarketStrip />}
 
       {/* Territory Email Alert Strip when a City/Region Tag is Selected */}
@@ -410,7 +413,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
           <div className="flex items-center gap-2 min-w-0 text-xs">
             <MapPin className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#BEF264] shrink-0" strokeWidth={2.25} />
             <span className="font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-              Cronaca #{activeTerritory}
+              Cronaca {stripHashPrefix(activeTerritory)}
             </span>
             <span className="hidden sm:inline text-[#666666] dark:text-[#9A9A9A] truncate">
               · Digest pulito quando escono nuovi articoli locali
@@ -443,7 +446,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
       )}
 
       {/* Loading & Empty States */}
-      {articlesLoading && articles.length === 0 ? (
+      {articlesLoading && publishedArticles.length === 0 ? (
         <div className="space-y-4" aria-busy="true" aria-label="Caricamento articoli">
           <div className="rounded-3xl liquid-glass p-5 sm:p-6 animate-pulse space-y-4">
             <div className="h-48 sm:h-60 rounded-2xl bg-black/[0.06] dark:bg-white/[0.07]" />
@@ -466,7 +469,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             ))}
           </div>
         </div>
-      ) : articles.length === 0 ? (
+      ) : publishedArticles.length === 0 ? (
         <div className="rounded-3xl liquid-glass p-8 sm:p-14 text-center space-y-4">
           <div className="mx-auto w-12 h-12 rounded-2xl bg-[#BEF264] text-[#111111] flex items-center justify-center shadow-sm">
             <PenSquare className="w-5 h-5" strokeWidth={2.25} />
@@ -496,7 +499,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             Nessun articolo in questa sezione
           </h2>
           <p className="text-sm text-[#666666] dark:text-[#9A9A9A] max-w-md mx-auto">
-            Prova a rimuovere il filtro attivo oppure pubblica tu il primo aggiornamento su #{activeTag}.
+            Prova a rimuovere il filtro attivo oppure pubblica tu il primo aggiornamento su {stripHashPrefix(activeTag)}.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
@@ -594,7 +597,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/8 text-xs font-medium text-[#111111] dark:text-[#F5F5F5] hover:bg-[#BEF264] hover:text-[#111111] inline-flex items-center gap-1 active:scale-[0.98] transition-all duration-150 cursor-pointer"
                         >
                           {isLocal && <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />}
-                          <span>#{label}</span>
+                          <span>{label}</span>
                         </button>
                       ))}
                     </div>
@@ -631,20 +634,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate max-w-full">
-                            <span className="truncate">
+                          <div className="flex items-center gap-1.5 max-w-full">
+                            <p className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors truncate">
                               {heroItem.article.authorName}
                               {heroItem.article.coAuthor
                                 ? ` & ${heroItem.article.coAuthor.name}`
                                 : ''}
-                            </span>
-                            {heroItem.article.authorVerified && (
-                              <BadgeCheck
-                                className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
-                                strokeWidth={2.25}
-                              />
-                            )}
-                          </p>
+                            </p>
+                            <RoleBadge role={heroItem.article.authorAccountRole} size="xs" />
+                          </div>
                           <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A] truncate">
                             {heroItem.article.coAuthor
                               ? `${heroItem.article.authorHandle} · ${heroItem.article.coAuthor.handle}`
@@ -728,7 +726,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                               {isLocal && (
                                 <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
                               )}
-                              <span>#{label}</span>
+                              <span>{label}</span>
                             </button>
                           ))}
                         </div>
@@ -774,18 +772,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors inline-flex items-center gap-1 truncate">
-                          <span className="truncate">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] group-hover/author:underline decoration-[#84CC16] underline-offset-2 transition-colors truncate">
                             {article.authorName}
                             {article.coAuthor ? ` & ${article.coAuthor.name}` : ''}
                           </span>
-                          {article.authorVerified && (
-                            <BadgeCheck
-                              className="w-3.5 h-3.5 text-[#84CC16] dark:text-[#A3E635] shrink-0"
-                              strokeWidth={2.25}
-                            />
-                          )}
-                        </span>
+                          <RoleBadge role={article.authorAccountRole} size="xs" />
+                        </div>
                       </button>
 
                       <div className="flex items-center gap-1.5 shrink-0">

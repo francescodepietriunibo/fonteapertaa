@@ -168,7 +168,7 @@ export function useAuthStore() {
             name: cleanName,
             full_name: cleanName,
             handle,
-            role: cleanRole,
+            bio: cleanRole,
           },
         },
       });
@@ -197,6 +197,8 @@ export function useAuthStore() {
         name: cleanName,
         handle,
         role: cleanRole,
+        accountRole: 'reader',
+        verifiedArticlesCount: 0,
         email: cleanEmail,
         password: '',
         verified: false,
@@ -307,6 +309,21 @@ export function useAuthStore() {
     [currentUser]
   );
 
+  const refreshCurrentUserProfile = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+      const profile = await ensureProfileForAuthUser(user);
+      setCurrentUser(profile);
+      setUsers((prev) => [profile, ...prev.filter((u) => u.id !== profile.id)]);
+    } catch {
+      // Keep existing profile on transient failure
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     if (supabase) {
       try {
@@ -330,6 +347,7 @@ export function useAuthStore() {
     login,
     updateCurrentUserProfile,
     syncCurrentUserLocations,
+    refreshCurrentUserProfile,
     logout,
   };
 }

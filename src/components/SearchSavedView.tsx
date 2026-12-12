@@ -1,19 +1,31 @@
 import React, { useMemo } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
-  BadgeCheck,
   Bell,
   Bookmark,
+  Clock,
   Edit3,
+  EyeOff,
   FileText,
   Loader2,
   LogOut,
   Plus,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { Article, ReaderPreferences, UserAccount } from '../types';
+import {
+  Article,
+  ArticleStatus,
+  ModerationQueueItem,
+  ReaderPreferences,
+  UserAccount,
+} from '../types';
 import { formatFullTimestamp } from '../utils/dateUtils';
+import { stripHashPrefix } from '../utils/tagUtils';
+import { RoleBadge, isModeratorRole } from './RoleBadge';
+import { ModerationQueueSection } from './ModerationQueueSection';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 import { PWAInstallCard } from './PWAInstallButton';
@@ -23,6 +35,8 @@ interface SearchSavedViewProps {
   articles: Article[];
   myArticles: Article[];
   myArticlesLoading?: boolean;
+  moderationQueue: ModerationQueueItem[];
+  moderationLoading?: boolean;
   savedIds: string[];
   currentUser: UserAccount;
   preferences: ReaderPreferences;
@@ -33,6 +47,8 @@ interface SearchSavedViewProps {
   onSelectTagInFeed: (tag: string) => void;
   onRequestEditArticle?: (article: Article) => void;
   onRequestDeleteArticle?: (article: Article) => void;
+  onRefreshModeration?: () => void;
+  onModerateArticle?: (articleId: string, decision: 'approve' | 'reject') => Promise<ArticleStatus>;
   onLogout: () => void;
   onRequestWrite: () => void;
   onGoHome: () => void;
@@ -42,6 +58,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   articles,
   myArticles,
   myArticlesLoading = false,
+  moderationQueue,
+  moderationLoading = false,
   savedIds,
   currentUser,
   preferences,
@@ -52,6 +70,8 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   onSelectTagInFeed,
   onRequestEditArticle,
   onRequestDeleteArticle,
+  onRefreshModeration,
+  onModerateArticle,
   onLogout,
   onRequestWrite,
   onGoHome,
@@ -92,7 +112,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
     const result: string[] = [];
 
     const addIfValid = (raw?: string | null) => {
-      const clean = (raw ?? '').replace(/^#/, '').trim();
+      const clean = stripHashPrefix(raw);
       if (!clean) return;
       const key = clean.toLowerCase();
       if (seen.has(key)) return;
@@ -108,10 +128,45 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   const activeEmailAlertsCount =
     preferences.emailAlertAuthorIds.length + preferences.emailAlertLocations.length;
 
+  const canModerate = isModeratorRole(currentUser.accountRole);
+  const verifiedCount = Math.max(0, currentUser.verifiedArticlesCount ?? 0);
+  const roleProgression = useMemo(() => {
+    if (currentUser.accountRole === 'reader') {
+      const target = 3;
+      const pct = Math.min(100, Math.round((verifiedCount / target) * 100));
+      return {
+        kind: 'progress' as const,
+        current: verifiedCount,
+        target,
+        pct,
+        label: `${verifiedCount}/${target} articoli approvati per Autore Verificato`,
+      };
+    }
+    if (currentUser.accountRole === 'contributor') {
+      const target = 10;
+      const pct = Math.min(100, Math.round((verifiedCount / target) * 100));
+      return {
+        kind: 'progress' as const,
+        current: verifiedCount,
+        target,
+        pct,
+        label: `${verifiedCount}/${target} per Editor`,
+      };
+    }
+    return {
+      kind: 'staff' as const,
+      current: verifiedCount,
+      label:
+        currentUser.accountRole === 'admin'
+          ? 'Amministratore · Pubblicazione diretta e moderazione attiva'
+          : 'Editor · Pubblicazione diretta e moderazione attiva',
+    };
+  }, [currentUser.accountRole, verifiedCount]);
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-28 space-y-6">
       {/* 1. Profile Header Card (Essential actions only: Modifica profilo & Esci) */}
-      <section className="rounded-2xl bg-white dark:bg-[#141414] border border-black/10 dark:border-[#262626] p-5 sm:p-6">
+      <section className="rounded-2xl bg-white dark:bg-[#141414] border border-black/10 dark:border-[#262626] p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="flex items-center gap-4 min-w-0">
             <UserAvatar
@@ -123,15 +178,12 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
               roundedClassName="rounded-2xl"
             />
             <div className="space-y-1 min-w-0">
-              <h1 className="text-2xl sm:text-[26px] font-bold tracking-[-0.02em] leading-tight text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5 max-w-full">
-                <span className="truncate">{currentUser.name}</span>
-                {currentUser.verified && (
-                  <BadgeCheck
-                    className="w-5 h-5 text-[#65A30D] dark:text-[#c4f82a] shrink-0"
-                    strokeWidth={2.25}
-                  />
-                )}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2 max-w-full">
+                <h1 className="text-2xl sm:text-[26px] font-bold tracking-[-0.02em] leading-tight text-[#111111] dark:text-[#F5F5F5] truncate">
+                  {currentUser.name}
+                </h1>
+                <RoleBadge role={currentUser.accountRole} size="sm" />
+              </div>
               <p className="text-sm text-[#666666] dark:text-[#9A9A9A] truncate">
                 {currentUser.role} · {currentUser.handle}
               </p>
@@ -158,7 +210,58 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Compact Tier Progress Bar toward next editorial role */}
+        <div className="pt-3.5 border-t border-black/8 dark:border-[#262626]">
+          {roleProgression.kind === 'progress' ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#111111] dark:text-[#E5E5E5] tabular-nums-clean">
+                  {roleProgression.label}
+                </span>
+                <span className="font-bold text-[#4D7C0F] dark:text-[#c4f82a] tabular-nums-clean shrink-0">
+                  {roleProgression.pct}%
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label={roleProgression.label}
+                aria-valuemin={0}
+                aria-valuemax={roleProgression.target}
+                aria-valuenow={Math.min(roleProgression.current, roleProgression.target)}
+                className="h-2 w-full rounded-full bg-black/[0.07] dark:bg-[#222222] overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full bg-[#84CC16] dark:bg-[#c4f82a] transition-all duration-500 ease-out"
+                  style={{ width: `${Math.max(roleProgression.pct > 0 ? 6 : 0, roleProgression.pct)}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#111111] dark:text-[#E5E5E5]">
+                <ShieldCheck className="w-4 h-4 text-[#65A30D] dark:text-[#c4f82a] shrink-0" strokeWidth={2.2} />
+                <span>{roleProgression.label}</span>
+              </span>
+              <span className="font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                {roleProgression.current}{' '}
+                {roleProgression.current === 1 ? 'articolo verificato' : 'articoli verificati'}
+              </span>
+            </div>
+          )}
+        </div>
       </section>
+
+      {/* Moderation Queue (Editors & Admins only) */}
+      {canModerate && onModerateArticle && onRefreshModeration && (
+        <ModerationQueueSection
+          items={moderationQueue}
+          loading={moderationLoading}
+          onRefresh={onRefreshModeration}
+          onOpenArticle={onOpenArticle}
+          onModerate={onModerateArticle}
+        />
+      )}
 
       {/* 2. Attività e Statistiche (3 real Supabase KPIs + 2 responsive charts) */}
       <ProfileActivityDashboard
@@ -249,12 +352,30 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                     )}
 
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                        {article.status === 'pending' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/18 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                            <Clock className="w-2.5 h-2.5" />
+                            <span>In attesa</span>
+                          </span>
+                        )}
+                        {article.status === 'under_review' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EF4444]/12 text-[#DC2626] dark:text-[#F87171] border border-[#EF4444]/30 text-[10px] font-bold">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            <span>In revisione</span>
+                          </span>
+                        )}
+                        {article.status === 'rejected' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EF4444]/12 text-[#DC2626] dark:text-[#F87171] border border-[#EF4444]/30 text-[10px] font-bold">
+                            <EyeOff className="w-2.5 h-2.5" />
+                            <span>Oscurato</span>
+                          </span>
+                        )}
                         <span className="font-semibold text-[#4D7C0F] dark:text-[#c4f82a]">
-                          #{primaryCategory}
+                          {stripHashPrefix(primaryCategory) || 'Attualità'}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>#{primaryLocation}</span>
+                        <span>{stripHashPrefix(primaryLocation) || 'Italia'}</span>
                         <span aria-hidden="true">·</span>
                         <span>{formatFullTimestamp(article.publishedAt)}</span>
                       </div>
@@ -416,26 +537,34 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
 
                 <div className="pt-3 border-t border-black/8 dark:border-[#262626] flex items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    {article.localTags.map((loc) => (
-                      <button
-                        key={`loc-${loc}`}
-                        type="button"
-                        onClick={() => onSelectTagInFeed(loc)}
-                        className="text-xs font-medium text-[#111111] dark:text-[#E5E5E5] hover:text-[#4D7C0F] dark:hover:text-[#c4f82a] transition-colors cursor-pointer"
-                      >
-                        #{loc}
-                      </button>
-                    ))}
-                    {article.tags.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => onSelectTagInFeed(tag)}
-                        className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#4D7C0F] dark:hover:text-[#c4f82a] transition-colors cursor-pointer"
-                      >
-                        #{tag}
-                      </button>
-                    ))}
+                    {article.localTags.map((loc) => {
+                      const cleanLoc = stripHashPrefix(loc);
+                      if (!cleanLoc) return null;
+                      return (
+                        <button
+                          key={`loc-${loc}`}
+                          type="button"
+                          onClick={() => onSelectTagInFeed(cleanLoc)}
+                          className="text-xs font-medium text-[#111111] dark:text-[#E5E5E5] hover:text-[#4D7C0F] dark:hover:text-[#c4f82a] transition-colors cursor-pointer"
+                        >
+                          {cleanLoc}
+                        </button>
+                      );
+                    })}
+                    {article.tags.map((tag) => {
+                      const cleanTag = stripHashPrefix(tag);
+                      if (!cleanTag) return null;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => onSelectTagInFeed(cleanTag)}
+                          className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#4D7C0F] dark:hover:text-[#c4f82a] transition-colors cursor-pointer"
+                        >
+                          {cleanTag}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <button
@@ -479,12 +608,12 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
                 {idx > 0 && <span aria-hidden="true">·</span>}
                 <span
                   className={
-                    preferences.homeLocation?.toLowerCase() === loc.toLowerCase()
+                    stripHashPrefix(preferences.homeLocation).toLowerCase() === loc.toLowerCase()
                       ? 'font-semibold text-[#4D7C0F] dark:text-[#c4f82a]'
                       : 'font-medium text-[#111111] dark:text-[#E5E5E5]'
                   }
                 >
-                  #{loc}
+                  {loc}
                 </span>
               </React.Fragment>
             ))}
@@ -496,7 +625,7 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
             {preferences.followedTopics.map((topic, idx) => (
               <React.Fragment key={`pref-topic-${topic}`}>
                 {idx > 0 && <span aria-hidden="true">·</span>}
-                <span>#{topic}</span>
+                <span>{stripHashPrefix(topic)}</span>
               </React.Fragment>
             ))}
           </div>

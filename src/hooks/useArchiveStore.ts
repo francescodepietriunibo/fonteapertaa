@@ -2,23 +2,30 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   deleteArticleFromSupabase,
   fetchArticlesFromSupabase,
+  fetchModerationQueueFromSupabase,
   fetchUserArticlesFromSupabase,
   fetchUserBookmarksFromSupabase,
   insertArticleToSupabase,
   isSafeHttpUrl,
   isSupabaseConfigured,
+  moderateArticleInSupabase,
   removeBookmarkInSupabase,
+  reportArticleInSupabase,
   saveBookmarkInSupabase,
   updateArticleInSupabase,
 } from '../lib/supabase';
+import { canPublishDirectly, isModeratorRole } from '../components/RoleBadge';
 import {
   Article,
+  ArticleStatus,
+  ModerationQueueItem,
   NewArticleDraft,
   ReadHistoryEntry,
   SourceVote,
   UserAccount,
 } from '../types';
 import { estimateReadingMinutes } from '../utils/dateUtils';
+import { sanitizeTagList } from '../utils/tagUtils';
 
 const UPVOTED_KEY = 'fonte_aperta_upvotes_v4';
 const SOURCE_VOTES_KEY = 'fonte_aperta_source_votes_v4';
@@ -42,6 +49,8 @@ export interface ArchiveStoreOptions {
 
 export function useArchiveStore(options?: ArchiveStoreOptions) {
   const activeUserId = options?.currentUser?.id ?? null;
+  const activeUserRole = options?.currentUser?.accountRole ?? 'reader';
+  const canModerate = isModeratorRole(activeUserRole);
 
   const [articles, setArticles] = useState<Article[]>([]);
   const [articlesLoading, setArticlesLoading] = useState<boolean>(
@@ -51,6 +60,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
   const [myArticlesLoading, setMyArticlesLoading] = useState<boolean>(
     () => isSupabaseConfigured && Boolean(activeUserId)
   );
+  const [moderationQueue, setModerationQueue] = useState<ModerationQueueItem[]>([]);
+  const [moderationLoading, setModerationLoading] = useState<boolean>(false);
 
   const [upvotedIds, setUpvotedIds] = useState<string[]>(() =>
     readStorage<string[]>(UPVOTED_KEY, [])
@@ -137,6 +148,45 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       cancelled = true;
     };
   }, [activeUserId]);
+
+  const refreshModerationQueue = useCallback(async () => {
+    if (!isSupabaseConfigured || !activeUserId || !canModerate) {
+      setModerationQueue([]);
+      setModerationLoading(false);
+      return;
+    }
+
+    setModerationLoading(true);
+    try {
+      const items = await fetchModerationQueueFromSupabase();
+      setModerationQueue(items);
+    } finally {
+      setModerationLoading(false);
+    }
+  }, [activeUserId, canModerate]);
+
+  // Load moderation queue automatically for Editors and Admins
+  useEffect(() => {
+    if (!isSupabaseConfigured || !activeUserId || !canModerate) {
+      setModerationQueue([]);
+      setModerationLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setModerationLoading(true);
+    void fetchModerationQueueFromSupabase()
+      .then((items) => {
+        if (!cancelled) setModerationQueue(items);
+      })
+      .finally(() => {
+        if (!cancelled) setModerationLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUserId, canModerate]);
 
   useEffect(() => {
     try {
@@ -342,20 +392,29 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
             }
           : undefined;
 
+      const cleanTags = sanitizeTagList(draft.tags);
+      const cleanLocalTags = sanitizeTagList(draft.localTags);
+
+      const targetStatus: ArticleStatus = canPublishDirectly(author.accountRole)
+        ? 'published'
+        : 'pending';
+
       const draftArticle: Article = {
         id: `${slugBase || 'articolo'}-${now}`,
+        status: targetStatus,
         format: hasLiveThread ? 'flash' : 'deep-dive',
         isLive: hasLiveThread,
         title: draft.title.trim(),
         summary: draft.summary.trim(),
         coverImage: draft.coverImage.trim(),
         coverCaption: draft.coverCaption.trim() || draft.title.trim(),
-        tags: draft.tags.length > 0 ? draft.tags : ['Attualità'],
-        localTags: draft.localTags.length > 0 ? draft.localTags : ['Italia'],
+        tags: cleanTags.length > 0 ? cleanTags : ['Attualità'],
+        localTags: cleanLocalTags.length > 0 ? cleanLocalTags : ['Italia'],
         authorId: author.id,
         authorName: author.name,
         authorHandle: author.handle,
         authorRole: author.role,
+        authorAccountRole: author.accountRole,
         authorVerified: author.verified,
         authorAvatarUrl: author.avatarUrl,
         coAuthor: draft.coAuthor,
@@ -386,7 +445,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
       const persisted = await insertArticleToSupabase(draftArticle, author.id);
 
-      setArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
+      if (persisted.status === 'published') {
+        setArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
+      }
       setMyArticles((prev) => [persisted, ...prev.filter((a) => a.id !== persisted.id)]);
       setUpvotedIds((prev) => [persisted.id, ...prev]);
       return persisted;
@@ -411,6 +472,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       );
       const hasLiveThread = Boolean(draft.isLive);
 
+      const cleanTags = sanitizeTagList(draft.tags);
+      const cleanLocalTags = sanitizeTagList(draft.localTags);
+
       const updatedDraft: Article = {
         ...existing,
         format: hasLiveThread ? 'flash' : 'deep-dive',
@@ -419,11 +483,15 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         summary: draft.summary.trim(),
         coverImage: draft.coverImage.trim(),
         coverCaption: draft.coverCaption.trim() || draft.title.trim(),
-        tags: draft.tags.length > 0 ? draft.tags : ['Attualità'],
-        localTags: draft.localTags.length > 0 ? draft.localTags : ['Italia'],
+        tags: cleanTags.length > 0 ? cleanTags : ['Attualità'],
+        localTags: cleanLocalTags.length > 0 ? cleanLocalTags : ['Italia'],
         readMinutes,
         facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
         sources: cleanSources,
+        marketTickers:
+          draft.marketTickers && draft.marketTickers.length > 0
+            ? Array.from(new Set(draft.marketTickers))
+            : undefined,
         sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
       };
 
@@ -451,9 +519,47 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
       setArticles((prev) => prev.filter((a) => a.id !== article.id));
       setMyArticles((prev) => prev.filter((a) => a.id !== article.id));
+      setModerationQueue((prev) => prev.filter((item) => item.article.id !== article.id));
       setSavedIds((prev) => prev.filter((id) => id !== article.id));
       setUpvotedIds((prev) => prev.filter((id) => id !== article.id));
       setReadHistory((prev) => prev.filter((entry) => entry.articleId !== article.id));
+    },
+    []
+  );
+
+  const reportArticle = useCallback(
+    async (articleId: string, reason: string, details?: string): Promise<void> => {
+      if (!activeUserId) {
+        throw new Error('Accedi al tuo account per segnalare una notizia.');
+      }
+      await reportArticleInSupabase(articleId, activeUserId, reason, details);
+      // Sync feed & moderation queue in case DB triggers move the article to under_review
+      const refreshedArticles = await fetchArticlesFromSupabase();
+      setArticles(refreshedArticles);
+      if (canModerate) {
+        void refreshModerationQueue();
+      }
+    },
+    [activeUserId, canModerate, refreshModerationQueue]
+  );
+
+  const moderateArticle = useCallback(
+    async (articleId: string, decision: 'approve' | 'reject'): Promise<ArticleStatus> => {
+      const nextStatus = await moderateArticleInSupabase(articleId, decision);
+
+      setModerationQueue((prev) => prev.filter((item) => item.article.id !== articleId));
+      setMyArticles((prev) =>
+        prev.map((a) => (a.id === articleId ? { ...a, status: nextStatus } : a))
+      );
+
+      if (nextStatus === 'published') {
+        const refreshed = await fetchArticlesFromSupabase();
+        setArticles(refreshed);
+      } else {
+        setArticles((prev) => prev.filter((a) => a.id !== articleId));
+      }
+
+      return nextStatus;
     },
     []
   );
@@ -463,6 +569,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     articlesLoading,
     myArticles,
     myArticlesLoading,
+    moderationQueue,
+    moderationLoading,
     upvotedIds,
     savedIds,
     sourceVotes,
@@ -477,5 +585,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     publishArticle,
     updateArticle,
     deleteArticle,
+    refreshModerationQueue,
+    reportArticle,
+    moderateArticle,
   };
 }

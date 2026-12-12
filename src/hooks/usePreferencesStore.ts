@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { updateUserLocationsInSupabase } from '../lib/supabase';
 import { ReaderPreferences, UserAccount } from '../types';
+import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
 
 const PREFS_KEY = 'fonte_aperta_prefs_v5';
 const LEGACY_PREFS_KEYS = [
@@ -39,7 +40,7 @@ function readPrefs(): ReaderPreferences {
       homeLocation: null,
       followedLocations: [...DEFAULT_PREFERENCES.followedLocations],
       followedTopics: Array.isArray(parsed.followedTopics)
-        ? parsed.followedTopics
+        ? sanitizeTagList(parsed.followedTopics)
         : DEFAULT_PREFERENCES.followedTopics,
       followedAuthorIds: Array.isArray(parsed.followedAuthorIds)
         ? parsed.followedAuthorIds
@@ -48,7 +49,7 @@ function readPrefs(): ReaderPreferences {
         ? parsed.emailAlertAuthorIds
         : DEFAULT_PREFERENCES.emailAlertAuthorIds,
       emailAlertLocations: Array.isArray(parsed.emailAlertLocations)
-        ? parsed.emailAlertLocations
+        ? sanitizeTagList(parsed.emailAlertLocations)
         : DEFAULT_PREFERENCES.emailAlertLocations,
     };
   } catch {
@@ -90,18 +91,20 @@ export function usePreferencesStore(
     if (hydratedUserIdRef.current === currentUser.id) return;
     hydratedUserIdRef.current = currentUser.id;
 
-    const remoteHome = currentUser.preferredLocation?.trim() || null;
+    const remoteHome = stripHashPrefix(currentUser.preferredLocation) || null;
     const remoteFollowed = Array.isArray(currentUser.followedLocations)
-      ? currentUser.followedLocations.map((l) => l.trim()).filter(Boolean)
+      ? sanitizeTagList(currentUser.followedLocations)
       : [];
 
     const mergedFollowed: string[] = [];
     const seen = new Set<string>();
     const pushUnique = (loc: string) => {
-      const key = loc.toLowerCase();
+      const clean = stripHashPrefix(loc);
+      if (!clean) return;
+      const key = clean.toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
-      mergedFollowed.push(loc);
+      mergedFollowed.push(clean);
     };
 
     if (remoteHome) {
@@ -125,44 +128,49 @@ export function usePreferencesStore(
 
   const persistLocations = useCallback(
     async (nextHome: string | null, nextLocations: string[]): Promise<boolean> => {
-      onLocationsSynced?.(nextHome, nextLocations);
+      const cleanHome = stripHashPrefix(nextHome) || null;
+      const cleanLocations = sanitizeTagList(nextLocations);
+      onLocationsSynced?.(cleanHome, cleanLocations);
       if (!currentUser?.id) return true;
-      return await updateUserLocationsInSupabase(currentUser.id, nextHome, nextLocations);
+      return await updateUserLocationsInSupabase(currentUser.id, cleanHome, cleanLocations);
     },
     [currentUser?.id, onLocationsSynced]
   );
 
   const setHomeLocation = useCallback(
     (location: string | null) => {
+      const cleanLocation = stripHashPrefix(location) || null;
       const prev = prefsRef.current;
       const nextLocations = [...prev.followedLocations];
       if (
-        location &&
-        !nextLocations.some((l) => l.toLowerCase() === location.toLowerCase())
+        cleanLocation &&
+        !nextLocations.some((l) => l.toLowerCase() === cleanLocation.toLowerCase())
       ) {
-        nextLocations.push(location);
+        nextLocations.push(cleanLocation);
       }
       const nextPrefs: ReaderPreferences = {
         ...prev,
-        homeLocation: location,
+        homeLocation: cleanLocation,
         followedLocations: nextLocations,
       };
       prefsRef.current = nextPrefs;
       setPreferences(nextPrefs);
 
-      void persistLocations(location, nextLocations);
+      void persistLocations(cleanLocation, nextLocations);
     },
     [persistLocations]
   );
 
   const toggleLocation = useCallback(
     (location: string) => {
+      const cleanLocation = stripHashPrefix(location);
+      if (!cleanLocation) return;
       const prev = prefsRef.current;
-      const lower = location.toLowerCase();
+      const lower = cleanLocation.toLowerCase();
       const exists = prev.followedLocations.some((l) => l.toLowerCase() === lower);
       const nextLocations = exists
         ? prev.followedLocations.filter((l) => l.toLowerCase() !== lower)
-        : [...prev.followedLocations, location];
+        : [...prev.followedLocations, cleanLocation];
       const nextHome =
         exists && prev.homeLocation && prev.homeLocation.toLowerCase() === lower
           ? null
@@ -185,9 +193,7 @@ export function usePreferencesStore(
       locations: string[],
       options?: { setAsHome?: string | null }
     ): Promise<boolean> => {
-      const cleaned = locations
-        .map((loc) => loc.trim().replace(/^#+/, ''))
-        .filter(Boolean);
+      const cleaned = sanitizeTagList(locations);
       if (cleaned.length === 0) return false;
 
       const prev = prefsRef.current;
@@ -227,13 +233,17 @@ export function usePreferencesStore(
   }, [persistLocations]);
 
   const toggleTopic = useCallback((topic: string) => {
+    const cleanTopic = stripHashPrefix(topic);
+    if (!cleanTopic) return;
     setPreferences((prev) => {
-      const exists = prev.followedTopics.includes(topic);
+      const exists = prev.followedTopics.some(
+        (t) => t.toLowerCase() === cleanTopic.toLowerCase()
+      );
       return {
         ...prev,
         followedTopics: exists
-          ? prev.followedTopics.filter((t) => t !== topic)
-          : [...prev.followedTopics, topic],
+          ? prev.followedTopics.filter((t) => t.toLowerCase() !== cleanTopic.toLowerCase())
+          : [...prev.followedTopics, cleanTopic],
       };
     });
   }, []);
@@ -263,13 +273,17 @@ export function usePreferencesStore(
   }, []);
 
   const toggleLocationEmailAlert = useCallback((location: string) => {
+    const cleanLoc = stripHashPrefix(location);
+    if (!cleanLoc) return;
     setPreferences((prev) => {
-      const exists = prev.emailAlertLocations.includes(location);
+      const exists = prev.emailAlertLocations.some(
+        (l) => l.toLowerCase() === cleanLoc.toLowerCase()
+      );
       return {
         ...prev,
         emailAlertLocations: exists
-          ? prev.emailAlertLocations.filter((l) => l !== location)
-          : [...prev.emailAlertLocations, location],
+          ? prev.emailAlertLocations.filter((l) => l.toLowerCase() !== cleanLoc.toLowerCase())
+          : [...prev.emailAlertLocations, cleanLoc],
       };
     });
   }, []);
