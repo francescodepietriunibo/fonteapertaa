@@ -6,6 +6,8 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Edit3,
   ExternalLink,
@@ -13,14 +15,17 @@ import {
   FileText,
   Flag,
   Heart,
+  Images,
   Loader2,
   MapPin,
+  Maximize2,
   Plus,
   Radio,
   Share2,
   Trash2,
   UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { Article, ArticleStatus, SourceVote, UserAccount } from '../types';
 import {
@@ -132,6 +137,36 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
   // Highlighted market card when an inline $TICKER pill is tapped
   const [highlightedTicker, setHighlightedTicker] = useState<string | null>(null);
+
+  // Fullscreen gallery lightbox state
+  const galleryImages = useMemo(
+    () => (article.galleryImages ?? []).filter((url) => Boolean(url && url.trim())),
+    [article.galleryImages]
+  );
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [article.id]);
+
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxIndex(null);
+      } else if (e.key === 'ArrowLeft' && galleryImages.length > 1) {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev - 1 + galleryImages.length) % galleryImages.length
+        );
+      } else if (e.key === 'ArrowRight' && galleryImages.length > 1) {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev + 1) % galleryImages.length
+        );
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxIndex, galleryImages.length]);
 
   // Real Supabase public.article_source_votes state (reliable / missing)
   const [sourceVotesState, setSourceVotesState] = useState<{
@@ -446,7 +481,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                   ) : (
                     <EyeOff className="w-3.5 h-3.5" strokeWidth={2.25} />
                   )}
-                  <span>Rifiuta / Oscura</span>
+                  <span>Rifiuta</span>
                 </Button>
               </div>
             )}
@@ -786,47 +821,106 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
 
       {/* Structured Editorial Body — Native Apple SF Pro Reading Proportions */}
       <div className="max-w-3xl space-y-8">
-        {article.sections.map((section) => (
-          <section key={section.id} className="space-y-3.5">
-            {section.heading && (
-              <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.015em] leading-snug text-[#111111] dark:text-[#F5F5F5]">
-                {section.heading}
-              </h2>
-            )}
+        {article.sections.map((section) => {
+          const sectionImageSrc = (section.imageUrl || section.image_url || '').trim();
+          return (
+            <section key={section.id} className="space-y-3.5">
+              {section.heading && (
+                <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.015em] leading-snug text-[#111111] dark:text-[#F5F5F5]">
+                  {section.heading}
+                </h2>
+              )}
 
-            {section.content && (
-              <div className="font-editorial-body space-y-4 text-[17px] leading-[1.65] tracking-[-0.005em] text-[#111111]/92 dark:text-[#F5F5F5]/92">
-                {section.content.split(/\n+/).map((paragraph, pIdx) => (
-                  <p key={pIdx}>
-                    <InlineTickerText
-                      text={paragraph}
-                      quotesMap={quotesMap}
-                      onSelectTicker={handleSelectInlineTicker}
-                    />
-                  </p>
-                ))}
-              </div>
-            )}
-
-            {section.imageUrl && (
-              <figure className="pt-2">
-                <div className="rounded-2xl overflow-hidden border border-black/5 dark:border-white/10 shadow-sm">
-                  <SwissImage
-                    src={section.imageUrl}
-                    alt={section.imageCaption || section.heading || article.title}
-                    aspectClassName="aspect-[16/10]"
-                    className="rounded-2xl"
-                  />
+              {section.content && (
+                <div className="font-editorial-body space-y-4 text-[17px] leading-[1.65] tracking-[-0.005em] text-[#111111]/92 dark:text-[#F5F5F5]/92">
+                  {section.content.split(/\n+/).map((paragraph, pIdx) => (
+                    <p key={pIdx}>
+                      <InlineTickerText
+                        text={paragraph}
+                        quotesMap={quotesMap}
+                        onSelectTicker={handleSelectInlineTicker}
+                      />
+                    </p>
+                  ))}
                 </div>
-                {section.imageCaption && (
-                  <figcaption className="mt-2 px-1 text-xs sm:text-sm text-[#6E6E73] dark:text-[#8E8E93]">
-                    {section.imageCaption}
-                  </figcaption>
-                )}
-              </figure>
-            )}
+              )}
+
+              {sectionImageSrc && (
+                <figure className="pt-2">
+                  <div className="w-full rounded-2xl overflow-hidden border border-black/8 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.03] shadow-sm">
+                    <SwissImage
+                      src={sectionImageSrc}
+                      alt={section.imageCaption || section.heading || article.title}
+                      aspectClassName="aspect-[16/10]"
+                      className="w-full rounded-2xl object-cover"
+                    />
+                  </div>
+                  {section.imageCaption && (
+                    <figcaption className="mt-2 px-1 text-xs sm:text-sm text-[#6E6E73] dark:text-[#8E8E93]">
+                      {section.imageCaption}
+                    </figcaption>
+                  )}
+                </figure>
+              )}
+            </section>
+          );
+        })}
+
+        {/* Article Secondary Photo Gallery */}
+        {galleryImages.length > 0 && (
+          <section
+            aria-label="Galleria fotografica"
+            className="rounded-[24px] liquid-glass p-4 sm:p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-black/8 dark:border-white/10">
+              <h2 className="text-sm sm:text-base font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2.5">
+                <span className="w-7 h-7 rounded-[9px] bg-[#c4f82a]/30 dark:bg-[#c4f82a]/15 flex items-center justify-center shrink-0">
+                  <Images
+                    className="w-4 h-4 text-[#111111] dark:text-[#c4f82a]"
+                    strokeWidth={2.2}
+                  />
+                </span>
+                <span>Galleria fotografica</span>
+              </h2>
+              <span className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                {galleryImages.length} {galleryImages.length === 1 ? 'foto' : 'foto'}
+              </span>
+            </div>
+
+            <div
+              className={
+                galleryImages.length === 1
+                  ? 'grid grid-cols-1'
+                  : 'grid grid-cols-2 sm:grid-cols-3 gap-2.5'
+              }
+            >
+              {galleryImages.map((imgUrl, idx) => (
+                <button
+                  key={`${imgUrl}-${idx}`}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  aria-label={`Apri foto ${idx + 1} di ${galleryImages.length} a schermo intero`}
+                  className={`group relative overflow-hidden rounded-2xl border border-black/10 dark:border-white/10 bg-black/[0.04] dark:bg-white/[0.04] text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#c4f82a] active:scale-[0.98] transition-all duration-200 ${
+                    galleryImages.length === 1 ? 'aspect-[16/9]' : 'aspect-[4/3]'
+                  }`}
+                >
+                  <img
+                    src={imgUrl}
+                    alt={`${article.title} — immagine ${idx + 1}`}
+                    loading="lazy"
+                    className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-white flex items-center justify-center opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  </span>
+                </button>
+              ))}
+            </div>
           </section>
-        ))}
+        )}
 
         {/* Noise-Free Civic Poll ("Termometro dei Lettori") */}
         {article.poll && article.poll.options.length >= 2 && (
@@ -1117,6 +1211,135 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           onSubmit={onReportArticle}
           onClose={() => setReportModalOpen(false)}
         />
+      )}
+
+      {/* Fullscreen Photo Gallery Lightbox */}
+      {lightboxIndex !== null && galleryImages[lightboxIndex] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Immagine ${lightboxIndex + 1} di ${galleryImages.length}`}
+          onClick={() => setLightboxIndex(null)}
+          className="fixed inset-0 z-[90] bg-black/92 backdrop-blur-xl flex flex-col items-center justify-between p-4 sm:p-6"
+        >
+          {/* Top Bar: Counter + Rounded-Full Close Button */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl flex items-center justify-between gap-3"
+          >
+            <span className="px-3.5 py-1.5 rounded-full bg-white/[0.08] backdrop-blur-md border border-white/12 text-xs font-semibold text-zinc-100 tabular-nums-clean">
+              {lightboxIndex + 1} / {galleryImages.length}
+            </span>
+
+            <IconButton
+              type="button"
+              variant="secondary"
+              darkSurface
+              size="md"
+              onClick={() => setLightboxIndex(null)}
+              aria-label="Chiudi galleria a schermo intero"
+              title="Chiudi"
+            >
+              <X className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+            </IconButton>
+          </div>
+
+          {/* Centered Fullscreen Image */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex-1 w-full max-w-5xl flex items-center justify-center my-4 min-h-0"
+          >
+            {galleryImages.length > 1 && (
+              <IconButton
+                type="button"
+                variant="secondary"
+                darkSurface
+                size="md"
+                onClick={() =>
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + galleryImages.length) % galleryImages.length
+                  )
+                }
+                aria-label="Immagine precedente"
+                className="hidden sm:flex absolute left-2 z-10 bg-black/55"
+              >
+                <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+              </IconButton>
+            )}
+
+            <img
+              src={galleryImages[lightboxIndex]}
+              alt={`${article.title} — immagine ${lightboxIndex + 1}`}
+              className="max-h-[74vh] max-w-full w-auto h-auto object-contain rounded-[20px] border border-white/10 shadow-2xl select-none"
+            />
+
+            {galleryImages.length > 1 && (
+              <IconButton
+                type="button"
+                variant="secondary"
+                darkSurface
+                size="md"
+                onClick={() => setLightboxIndex((lightboxIndex + 1) % galleryImages.length)}
+                aria-label="Immagine successiva"
+                className="hidden sm:flex absolute right-2 z-10 bg-black/55"
+              >
+                <ChevronRight className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+              </IconButton>
+            )}
+          </div>
+
+          {/* Mobile/Bottom Navigation Controls */}
+          {galleryImages.length > 1 ? (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center gap-3"
+            >
+              <IconButton
+                type="button"
+                variant="secondary"
+                darkSurface
+                size="md"
+                onClick={() =>
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + galleryImages.length) % galleryImages.length
+                  )
+                }
+                aria-label="Immagine precedente"
+              >
+                <ChevronLeft className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+              </IconButton>
+
+              <div className="flex items-center gap-1.5 px-2">
+                {galleryImages.map((thumbUrl, idx) => (
+                  <button
+                    key={`lb-dot-${thumbUrl}-${idx}`}
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    aria-label={`Vai alla foto ${idx + 1}`}
+                    className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                      idx === lightboxIndex
+                        ? 'w-6 bg-[#c4f82a]'
+                        : 'w-2 bg-white/35 hover:bg-white/60'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <IconButton
+                type="button"
+                variant="secondary"
+                darkSurface
+                size="md"
+                onClick={() => setLightboxIndex((lightboxIndex + 1) % galleryImages.length)}
+                aria-label="Immagine successiva"
+              >
+                <ChevronRight className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+              </IconButton>
+            </div>
+          ) : (
+            <div className="h-4" aria-hidden="true" />
+          )}
+        </div>
       )}
     </article>
   );

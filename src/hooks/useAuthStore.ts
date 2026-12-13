@@ -37,6 +37,8 @@ export interface RegisterInput {
   role: string;
   email: string;
   password: string;
+  privacyAccepted?: boolean;
+  privacyAcceptedAt?: string;
 }
 
 export interface UpdateProfilePatch {
@@ -159,12 +161,19 @@ export function useAuthStore() {
     if (cleanPassword.length < 6) {
       return { ok: false, error: 'La password deve avere almeno 6 caratteri.' };
     }
+    if (input.privacyAccepted === false) {
+      return {
+        ok: false,
+        error: 'Devi accettare i Termini di Servizio e l’Informativa sulla Privacy per registrarti.',
+      };
+    }
 
     if (!supabase) {
       return { ok: false, error: MISSING_CONFIG_ERROR };
     }
 
     const handle = `@${rawHandle}`;
+    const privacyAcceptedAt = input.privacyAcceptedAt ?? new Date().toISOString();
 
     try {
       const { data, error } = await supabase.auth.signUp({
@@ -177,6 +186,7 @@ export function useAuthStore() {
             full_name: cleanName,
             handle,
             bio: cleanRole,
+            privacy_accepted_at: privacyAcceptedAt,
           },
         },
       });
@@ -213,9 +223,21 @@ export function useAuthStore() {
         joinedAt: Date.now(),
         avatarGradient: 'cobalt',
         authProvider: 'email',
+        onboardingCompleted: false,
+        privacyAcceptedAt,
       };
 
       const savedProfile = await upsertUserProfile(draftAccount);
+      // Explicitly persist privacy_accepted_at on public.profiles if the column exists
+      try {
+        await supabase
+          .from('profiles')
+          .update({ privacy_accepted_at: privacyAcceptedAt })
+          .eq('id', data.user.id);
+      } catch {
+        // Ignore if schema omits privacy_accepted_at
+      }
+
       setJustRegistered(true);
       setCurrentUser(savedProfile);
       setAuthError(null);
@@ -357,7 +379,8 @@ export function useAuthStore() {
     (
       preferredLocation: string | null,
       followedLocations: string[],
-      followedTopics?: string[]
+      followedTopics?: string[],
+      onboardingCompleted?: boolean
     ) => {
       setCurrentUser((prev) => {
         if (!prev) return prev;
@@ -366,6 +389,7 @@ export function useAuthStore() {
           preferredLocation,
           followedLocations,
           ...(followedTopics !== undefined ? { followedTopics } : {}),
+          ...(onboardingCompleted !== undefined ? { onboardingCompleted } : {}),
         };
       });
       setUsers((prev) =>
@@ -376,6 +400,7 @@ export function useAuthStore() {
                 preferredLocation,
                 followedLocations,
                 ...(followedTopics !== undefined ? { followedTopics } : {}),
+                ...(onboardingCompleted !== undefined ? { onboardingCompleted } : {}),
               }
             : u
         )

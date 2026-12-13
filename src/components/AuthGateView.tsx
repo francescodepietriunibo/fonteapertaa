@@ -19,6 +19,7 @@ import { AuthActionResult, RegisterInput } from '../hooks/useAuthStore';
 import { BrandIcon } from './BrandMark';
 import { Button, IconButton } from './Button';
 import { LandingEditorialSpreads } from './LandingEditorialSpreads';
+import { LegalModal, LegalTab } from './LegalModal';
 
 interface AuthGateViewProps {
   isDark: boolean;
@@ -143,6 +144,9 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   const [role, setRole] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalInitialTab, setLegalInitialTab] = useState<LegalTab>('privacy');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -166,7 +170,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) {
+      if (e.key === 'Escape' && !submitting && !legalModalOpen) {
         setAuthModalOpen(false);
       }
     };
@@ -175,7 +179,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [authModalOpen, submitting]);
+  }, [authModalOpen, submitting, legalModalOpen]);
 
   // Continuous scroll-linked parallax for Hero quotes & headline
   const { scrollYProgress: heroScroll } = useScroll({
@@ -206,9 +210,17 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
 
   const switchMode = (next: 'login' | 'register') => {
     setMode(next);
+    if (next === 'register') {
+      setPrivacyAccepted(false);
+    }
     setError(null);
     setNotice(null);
     onClearExternalError();
+  };
+
+  const openLegalModal = (tab: LegalTab) => {
+    setLegalInitialTab(tab);
+    setLegalModalOpen(true);
   };
 
   const openAuthModal = (targetMode: 'login' | 'register') => {
@@ -231,6 +243,12 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (mode === 'register' && !privacyAccepted) {
+      setError(
+        'Devi accettare i Termini di Servizio e l’Informativa sulla Privacy per registrarti.'
+      );
+      return;
+    }
     setError(null);
     setNotice(null);
     onClearExternalError();
@@ -245,7 +263,15 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
         return;
       }
 
-      const res = await onRegister({ name, handle, role, email, password });
+      const res = await onRegister({
+        name,
+        handle,
+        role,
+        email,
+        password,
+        privacyAccepted: true,
+        privacyAcceptedAt: new Date().toISOString(),
+      });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -254,6 +280,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
         setNotice(res.notice);
         setMode('login');
         setPassword('');
+        setPrivacyAccepted(false);
       }
     } finally {
       setSubmitting(false);
@@ -615,7 +642,21 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <button
+              type="button"
+              onClick={() => openLegalModal('privacy')}
+              className="hover:text-[#f4f4f5] transition-colors cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegalModal('terms')}
+              className="hover:text-[#f4f4f5] transition-colors cursor-pointer"
+            >
+              Termini di Servizio
+            </button>
             <button
               type="button"
               onClick={() => scrollToSection('pilastri')}
@@ -800,6 +841,46 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                   className="w-full min-h-[48px] px-4 rounded-xl bg-[#09090b] border border-[#262626] text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:outline-none focus:border-[#c4f82a]/70 focus:ring-2 focus:ring-[#c4f82a]/25 transition-all"
                 />
 
+                {mode === 'register' && (
+                  <label className="flex items-start gap-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] px-3.5 py-3 text-xs text-[#a1a1aa] leading-relaxed cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={privacyAccepted}
+                      onChange={(e) => {
+                        setPrivacyAccepted(e.target.checked);
+                        if (error) setError(null);
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#c4f82a] cursor-pointer"
+                    />
+                    <span>
+                      Ho letto e accetto i{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalModal('terms');
+                        }}
+                        className="font-semibold text-[#c4f82a] hover:underline underline-offset-2 cursor-pointer"
+                      >
+                        Termini di Servizio
+                      </button>{' '}
+                      e l&apos;
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalModal('privacy');
+                        }}
+                        className="font-semibold text-[#c4f82a] hover:underline underline-offset-2 cursor-pointer"
+                      >
+                        Informativa sulla Privacy
+                      </button>
+                    </span>
+                  </label>
+                )}
+
                 <AnimatePresence>
                   {visibleError && (
                     <motion.div
@@ -833,7 +914,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
                   type="submit"
                   variant="primary"
                   size="xl"
-                  disabled={submitting}
+                  disabled={submitting || (mode === 'register' && !privacyAccepted)}
                   className="w-full mt-1"
                 >
                   {submitting ? (
@@ -857,6 +938,14 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* GDPR Legal Modal (Privacy Policy & Terms of Service) */}
+      <LegalModal
+        open={legalModalOpen}
+        initialTab={legalInitialTab}
+        darkSurface
+        onClose={() => setLegalModalOpen(false)}
+      />
     </div>
   );
 };

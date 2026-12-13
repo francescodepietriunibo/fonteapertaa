@@ -24,3 +24,32 @@ export function sanitizeTagList(items: readonly (string | null | undefined)[]): 
 
   return result;
 }
+
+export const LIVE_TAG = 'In diretta';
+
+export function isLiveTagLabel(label: string | null | undefined): boolean {
+  return stripHashPrefix(label).toLowerCase() === 'in diretta';
+}
+
+export function hasLiveTag(tags: readonly (string | null | undefined)[] | undefined): boolean {
+  if (!tags || tags.length === 0) return false;
+  return tags.some((tag) => isLiveTagLabel(tag));
+}
+
+export function isArticleLive(
+  article: { isLive?: boolean; tags?: readonly string[] } | null | undefined
+): boolean {
+  if (!article) return false;
+  return Boolean(article.isLive) || hasLiveTag(article.tags);
+}
+
+export function withLiveTag(tags: readonly string[]): string[] {
+  const cleaned = sanitizeTagList(tags);
+  if (hasLiveTag(cleaned)) return cleaned;
+  return [LIVE_TAG, ...cleaned];
+}
+
+export function withoutLiveTag(tags: readonly string[]): string[] {
+  return sanitizeTagList(tags).filter((tag) => !isLiveTagLabel(tag));
+}
+

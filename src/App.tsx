@@ -4,12 +4,15 @@ import { Bookmark, Check, Loader2, RefreshCw, Search } from 'lucide-react';
 import { useArchiveStore } from './hooks/useArchiveStore';
 import { useAuthStore } from './hooks/useAuthStore';
 import {
-  hasLocalOnboardingCompleted,
   markLocalOnboardingCompleted,
   usePreferencesStore,
 } from './hooks/usePreferencesStore';
 import { useTheme } from './hooks/useTheme';
-import { Article, FeedSort, NavTab, NewArticleDraft } from './types';
+import {
+  notifyModerationUpdated,
+  usePendingArticlesCount,
+} from './hooks/usePendingArticlesCount';
+import { Article, ArticleStatus, FeedSort, NavTab, NewArticleDraft } from './types';
 import { MastheadLogo } from './components/MastheadLogo';
 import { BrandIcon } from './components/BrandMark';
 import { IconButton } from './components/Button';
@@ -33,6 +36,7 @@ import { OnboardingInterestsModal } from './components/OnboardingInterestsModal'
 import { EditProfileModal } from './components/EditProfileModal';
 import { DeleteArticleModal } from './components/DeleteArticleModal';
 import { DeleteAccountModal } from './components/DeleteAccountModal';
+import { LegalModal, LegalTab } from './components/LegalModal';
 import { UserAvatar } from './components/UserAvatar';
 import { isModeratorRole } from './components/RoleBadge';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -66,7 +70,6 @@ export default function App() {
     myArticles,
     myArticlesLoading,
     moderationQueue,
-    moderationLoading,
     upvotedIds,
     savedIds,
     sourceVotes,
@@ -101,9 +104,12 @@ export default function App() {
 
   const { isDark, toggleTheme } = useTheme();
 
+  const pendingModerationCount = usePendingArticlesCount(currentUser);
+
   const [activeTab, setActiveTab] = useState<NavTab>('prima-pagina');
-  const [feedSort, setFeedSort] = useState<FeedSort>('per-te');
+  const [feedSort, setFeedSort] = useState<FeedSort>('recenti');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
+  const [openedModerationArticle, setOpenedModerationArticle] = useState<Article | null>(null);
   const [activeTag, setActiveTag] = useState<string>('TUTTI');
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -120,6 +126,8 @@ export default function App() {
   }>({ tab: 'prima-pagina', articleId: null });
   const [articleToDelete, setArticleToDelete] = useState<Article | null>(null);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalInitialTab, setLegalInitialTab] = useState<LegalTab>('privacy');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [readingProgress, setReadingProgress] = useState(0);
@@ -145,6 +153,7 @@ export default function App() {
     setPullDistance(0);
 
     try {
+      notifyModerationUpdated();
       await Promise.allSettled([
         refreshAllData(),
         refreshCurrentUserProfile(),
@@ -159,14 +168,12 @@ export default function App() {
     }
   }, [currentUser, refreshAllData, refreshCurrentUserProfile]);
 
-  // Determine whether the newly registered or first-time user must complete guided "Personalizza il tuo Per Te" first
+  // Show the 3-step onboarding tutorial automatically right after registration (onboarding_completed === false)
   const needsMandatoryOnboarding = useMemo(() => {
     if (!currentUser) return false;
-    if (justRegistered) return true;
-    const remoteTopicsEmpty =
-      !Array.isArray(currentUser.followedTopics) ||
-      currentUser.followedTopics.length === 0;
-    return remoteTopicsEmpty && !hasLocalOnboardingCompleted(currentUser.id);
+    if (currentUser.onboardingCompleted === true) return false;
+    if (currentUser.onboardingCompleted === false) return true;
+    return justRegistered;
   }, [currentUser, justRegistered]);
 
   useEffect(() => {
@@ -182,6 +189,18 @@ export default function App() {
     }, 3600);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
+
+  // Reload Moderation Queue every time an Editor/Admin opens or returns to the Profile tab
+  useEffect(() => {
+    if (
+      activeTab === 'profilo' &&
+      !selectedArticleId &&
+      currentUser &&
+      isModeratorRole(currentUser.accountRole)
+    ) {
+      void refreshModerationQueue();
+    }
+  }, [activeTab, selectedArticleId, currentUser, refreshModerationQueue]);
 
   // Global Cmd/Ctrl+K shortcut for Spotlight Search (active only when authenticated)
   useEffect(() => {
@@ -217,9 +236,12 @@ export default function App() {
     () =>
       articles.find((a) => a.id === selectedArticleId) ??
       myArticles.find((a) => a.id === selectedArticleId) ??
+      (openedModerationArticle && openedModerationArticle.id === selectedArticleId
+        ? openedModerationArticle
+        : null) ??
       moderationQueue.find((item) => item.article.id === selectedArticleId)?.article ??
       null,
-    [articles, myArticles, moderationQueue, selectedArticleId]
+    [articles, myArticles, openedModerationArticle, moderationQueue, selectedArticleId]
   );
 
   // Reading Progress Bar + Adaptive iOS 26/27 Scroll-Minimizing Dock & Reader Header Auto-Hide
@@ -297,7 +319,7 @@ export default function App() {
     );
   }
 
-  // Immediate Mandatory Guided Onboarding right after registration or first login with empty followed_topics
+  // Automatic 3-step interactive onboarding right after registration (onboarding_completed === false)
   if (needsMandatoryOnboarding) {
     return (
       <MotionConfig reducedMotion="user">
@@ -308,14 +330,18 @@ export default function App() {
           initialPreferences={preferences}
           onSave={async (input) => {
             const ok = await applyOnboardingPreferences(input);
-            if (!ok) return false;
+            if (!ok && !input.skipped) return false;
             clearJustRegistered();
             setActiveTab('prima-pagina');
             setSelectedArticleId(null);
             setActiveTag('TUTTI');
             setFeedSort('per-te');
             window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-            setToastMessage('Feed Per Te personalizzato con le tue scelte.');
+            setToastMessage(
+              input.skipped
+                ? 'Benvenuto su Fonte Aperta. Feed Per Te pronto.'
+                : 'Feed Per Te personalizzato con le tue scelte.'
+            );
             return true;
           }}
           onClose={() => {
@@ -331,6 +357,7 @@ export default function App() {
 
   const navigateToTab = (tab: NavTab) => {
     setSelectedArticleId(null);
+    setOpenedModerationArticle(null);
     setEditingArticle(null);
     setChromeHidden(false);
     setDockCondensed(false);
@@ -344,11 +371,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
-  const openArticle = (articleId: string) => {
+  const openArticle = (articleId: string, fallbackArticle?: Article) => {
     const found =
       articles.find((a) => a.id === articleId) ??
       myArticles.find((a) => a.id === articleId) ??
+      fallbackArticle ??
       moderationQueue.find((item) => item.article.id === articleId)?.article;
+    if (fallbackArticle) {
+      setOpenedModerationArticle(fallbackArticle);
+    } else {
+      setOpenedModerationArticle(null);
+    }
     if (found) {
       recordArticleRead(found);
     }
@@ -374,6 +407,7 @@ export default function App() {
     setEditingArticle(null);
     void refreshCurrentUserProfile();
     if (created.status === 'pending') {
+      notifyModerationUpdated();
       setSelectedArticleId(null);
       setActiveTab('profilo');
       if (window.location.hash) {
@@ -445,6 +479,7 @@ export default function App() {
     setPrefsModalOpen(false);
     setEditProfileOpen(false);
     setDeleteAccountModalOpen(false);
+    setLegalModalOpen(false);
     setSelectedAuthorId(null);
     await logout();
   };
@@ -455,6 +490,7 @@ export default function App() {
       throw new Error(result.error);
     }
     setDeleteAccountModalOpen(false);
+    setLegalModalOpen(false);
     setSelectedArticleId(null);
     setEditingArticle(null);
     setActiveTag('TUTTI');
@@ -510,15 +546,20 @@ export default function App() {
     followedTopics: string[];
     homeLocation: string | null;
     followedLocations: string[];
+    skipped?: boolean;
   }): Promise<boolean> => {
     const ok = await applyOnboardingPreferences(input);
-    if (!ok) return false;
+    if (!ok && !input.skipped) return false;
     clearJustRegistered();
+    setOnboardingOpen(false);
     setActiveTab('prima-pagina');
     setSelectedArticleId(null);
     setActiveTag('TUTTI');
     setFeedSort('per-te');
-    setToastMessage('Feed Per Te aggiornato.');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    setToastMessage(
+      input.skipped ? 'Feed Per Te pronto.' : 'Feed Per Te aggiornato con le tue scelte.'
+    );
     return true;
   };
 
@@ -532,9 +573,11 @@ export default function App() {
 
   const handleConfirmDeleteArticle = async (article: Article): Promise<void> => {
     await deleteArticle(article, currentUser);
+    notifyModerationUpdated();
     setArticleToDelete(null);
     if (selectedArticleId === article.id) {
       setSelectedArticleId(null);
+      setOpenedModerationArticle(null);
       setChromeHidden(false);
       if (window.location.hash.startsWith('#articolo-')) {
         window.history.replaceState(null, '', window.location.pathname);
@@ -549,6 +592,7 @@ export default function App() {
     details?: string
   ): Promise<void> => {
     await reportArticle(articleId, reason, details);
+    notifyModerationUpdated();
     setToastMessage('Segnalazione inviata alla redazione.');
   };
 
@@ -557,9 +601,11 @@ export default function App() {
     decision: 'approve' | 'reject'
   ) => {
     const nextStatus = await moderateArticle(articleId, decision);
+    notifyModerationUpdated();
     void refreshCurrentUserProfile();
     if (decision === 'reject' && selectedArticleId === articleId) {
       setSelectedArticleId(null);
+      setOpenedModerationArticle(null);
       setChromeHidden(false);
       if (window.location.hash.startsWith('#articolo-')) {
         window.history.replaceState(null, '', window.location.pathname);
@@ -573,10 +619,35 @@ export default function App() {
     return nextStatus;
   };
 
+  const handleArticleModerated = async (
+    articleId: string,
+    nextStatus: ArticleStatus
+  ) => {
+    await Promise.allSettled([refreshAllData(), refreshCurrentUserProfile()]);
+    if (nextStatus === 'rejected' && selectedArticleId === articleId) {
+      setSelectedArticleId(null);
+      setOpenedModerationArticle(null);
+      setChromeHidden(false);
+      if (window.location.hash.startsWith('#articolo-')) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    }
+    setToastMessage(
+      nextStatus === 'published'
+        ? 'Articolo pubblicato in Prima Pagina'
+        : 'Articolo rifiutato e oscurato.'
+    );
+  };
+
   const publishedFeedArticles = articles.filter((a) => a.status === 'published');
-  const pendingModerationCount = isModeratorRole(currentUser.accountRole)
-    ? moderationQueue.length
-    : 0;
+
+  const handleOpenModerationQueue = () => {
+    navigateToTab('profilo');
+    window.setTimeout(() => {
+      const target = document.getElementById('moderation-queue-heading');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  };
 
   const isHomeActive = activeTab === 'prima-pagina' && !selectedArticle;
   const isWriteActive = activeTab === 'scrivi' && !selectedArticle;
@@ -598,8 +669,14 @@ export default function App() {
     onboardingOpen ||
     editProfileOpen ||
     deleteAccountModalOpen ||
+    legalModalOpen ||
     Boolean(articleToDelete) ||
     Boolean(selectedAuthorId);
+
+  const openLegalModal = (tab: LegalTab = 'privacy') => {
+    setLegalInitialTab(tab);
+    setLegalModalOpen(true);
+  };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (anySheetOpen || isRefreshingRef.current) return;
@@ -834,6 +911,7 @@ export default function App() {
               pollVoteOptionId={pollVotes[selectedArticle.id]}
               onBack={() => {
                 setSelectedArticleId(null);
+                setOpenedModerationArticle(null);
                 setChromeHidden(false);
                 window.history.replaceState(null, '', window.location.pathname);
               }}
@@ -868,6 +946,8 @@ export default function App() {
               onToggleUseful={toggleUseful}
               onToggleSaved={toggleSaved}
               onRequestWrite={() => navigateToTab('scrivi')}
+              pendingModerationCount={pendingModerationCount}
+              onOpenModerationQueue={handleOpenModerationQueue}
             />
           ) : activeTab === 'scrivi' ? (
             <ArticleEditorView
@@ -893,8 +973,6 @@ export default function App() {
               articles={articles}
               myArticles={myArticles}
               myArticlesLoading={myArticlesLoading}
-              moderationQueue={moderationQueue}
-              moderationLoading={moderationLoading}
               savedIds={savedIds}
               currentUser={currentUser}
               preferences={preferences}
@@ -909,8 +987,8 @@ export default function App() {
               onSelectTagInFeed={handleSelectTagAndHome}
               onRequestEditArticle={handleStartEditArticle}
               onRequestDeleteArticle={setArticleToDelete}
-              onRefreshModeration={() => void refreshModerationQueue()}
-              onModerateArticle={handleModerateArticle}
+              onArticleModerated={handleArticleModerated}
+              onOpenLegal={openLegalModal}
               onLogout={() => void handleLogout()}
               onRequestDeleteAccount={() => setDeleteAccountModalOpen(true)}
               onRequestWrite={() => navigateToTab('scrivi')}
@@ -933,6 +1011,13 @@ export default function App() {
 
             <div className="flex items-center gap-4">
               <PWAInstallButton compact />
+              <button
+                type="button"
+                onClick={() => openLegalModal('privacy')}
+                className="hover:text-[#111111] dark:hover:text-[#F5F5F5] transition-colors cursor-pointer"
+              >
+                Privacy e Termini
+              </button>
               <button
                 type="button"
                 onClick={() => setPrefsModalOpen(true)}
@@ -1156,6 +1241,14 @@ export default function App() {
         userEmail={currentUser.email}
         onConfirm={handleConfirmDeleteAccount}
         onClose={() => setDeleteAccountModalOpen(false)}
+      />
+
+      {/* GDPR Legal Modal (Privacy Policy & Terms of Service) */}
+      <LegalModal
+        open={legalModalOpen}
+        initialTab={legalInitialTab}
+        onClose={() => setLegalModalOpen(false)}
+        onRequestDeleteAccount={() => setDeleteAccountModalOpen(true)}
       />
 
       {/* Liquid Glass Confirmation Toast */}

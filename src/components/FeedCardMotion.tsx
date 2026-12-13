@@ -10,6 +10,7 @@ import {
 import { Bookmark, Clock, Heart, MapPin } from 'lucide-react';
 import { Article } from '../types';
 import { formatRelativeTime, getInitials } from '../utils/dateUtils';
+import { isArticleLive, isLiveTagLabel } from '../utils/tagUtils';
 import { Button, IconButton } from './Button';
 import { RoleBadge } from './RoleBadge';
 import { SwissImage } from './SwissImage';
@@ -39,27 +40,39 @@ interface StoryMetaProps {
 }
 
 const StoryMetaBadge: React.FC<StoryMetaProps> = ({ article }) => {
-  if (article.format === 'flash' && article.isLive) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#EF4444]">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-pulse shrink-0" />
-        <span>IN DIRETTA</span>
-      </span>
-    );
-  }
-  if (article.format === 'flash') {
-    return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#EF4444]">
-        <span>ULTIMA ORA</span>
-      </span>
-    );
-  }
-  return (
+  const isLive = isArticleLive(article);
+  const readTimeNode = (
     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
       <Clock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
       <span>{article.readMinutes ?? 5} min di lettura</span>
     </span>
   );
+
+  if (isLive) {
+    return (
+      <>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[11px] font-bold tracking-wide text-red-600 dark:text-red-400">
+          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
+          </span>
+          <span>IN DIRETTA</span>
+        </span>
+        {readTimeNode}
+      </>
+    );
+  }
+  if (article.format === 'flash') {
+    return (
+      <>
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#EF4444]">
+          <span>ULTIMA ORA</span>
+        </span>
+        {readTimeNode}
+      </>
+    );
+  }
+  return readTimeNode;
 };
 
 interface AnimatedLikeButtonProps {
@@ -339,19 +352,32 @@ export const HeroArticleCard: React.FC<HeroArticleCardProps> = ({
               transition={{ duration: 0.38, delay: 0.13, ease: FEED_EASE_SILK }}
               className="flex flex-wrap items-center gap-1.5"
             >
-              {tags.map(({ label, isLocal }) => (
-                <motion.button
-                  key={`hero-tag-${label}`}
-                  type="button"
-                  whileHover={prefersReduced ? undefined : { y: -1 }}
-                  whileTap={prefersReduced ? undefined : { scale: 0.95 }}
-                  onClick={() => onSelectTag(label)}
-                  className="px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs font-medium text-[#111111] dark:text-zinc-100 hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-1 transition-colors duration-200 cursor-pointer"
-                >
-                  {isLocal && <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />}
-                  <span>{label}</span>
-                </motion.button>
-              ))}
+              {tags.map(({ label, isLocal }) => {
+                const isLiveChip = !isLocal && isLiveTagLabel(label);
+                return (
+                  <motion.button
+                    key={`hero-tag-${label}`}
+                    type="button"
+                    whileHover={prefersReduced ? undefined : { y: -1 }}
+                    whileTap={prefersReduced ? undefined : { scale: 0.95 }}
+                    onClick={() => onSelectTag(label)}
+                    className={`px-2.5 py-0.5 rounded-full border text-xs font-medium hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-1.5 transition-colors duration-200 cursor-pointer ${
+                      isLiveChip
+                        ? 'bg-red-500/12 border-red-500/30 text-red-600 dark:text-red-400 font-semibold'
+                        : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/10 dark:border-white/10 text-[#111111] dark:text-zinc-100'
+                    }`}
+                  >
+                    {isLiveChip && (
+                      <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
+                      </span>
+                    )}
+                    {isLocal && <MapPin className="w-3 h-3 opacity-70" strokeWidth={2.25} />}
+                    <span>{label}</span>
+                  </motion.button>
+                );
+              })}
             </motion.div>
 
             <motion.p
@@ -537,25 +563,36 @@ export const StreamArticleCard: React.FC<StreamArticleCardProps> = ({
 
           {/* Single Unified Tag Row Below Headline (each tag once) */}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {tags.map(({ label, isLocal }) => (
-              <motion.button
-                key={`stream-tag-${label}`}
-                type="button"
-                whileHover={prefersReduced ? undefined : { y: -1 }}
-                whileTap={prefersReduced ? undefined : { scale: 0.95 }}
-                onClick={() => onSelectTag(label)}
-                className={`px-2.5 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-[11px] font-medium hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-0.5 transition-colors duration-200 cursor-pointer ${
-                  isLocal
-                    ? 'text-[#111111] dark:text-zinc-100'
-                    : 'text-[#666666] dark:text-zinc-400'
-                }`}
-              >
-                {isLocal && (
-                  <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
-                )}
-                <span>{label}</span>
-              </motion.button>
-            ))}
+            {tags.map(({ label, isLocal }) => {
+              const isLiveChip = !isLocal && isLiveTagLabel(label);
+              return (
+                <motion.button
+                  key={`stream-tag-${label}`}
+                  type="button"
+                  whileHover={prefersReduced ? undefined : { y: -1 }}
+                  whileTap={prefersReduced ? undefined : { scale: 0.95 }}
+                  onClick={() => onSelectTag(label)}
+                  className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium hover:bg-[#c4f82a] hover:text-[#09090b] hover:border-transparent inline-flex items-center gap-1 transition-colors duration-200 cursor-pointer ${
+                    isLiveChip
+                      ? 'bg-red-500/12 border-red-500/30 text-red-600 dark:text-red-400 font-semibold'
+                      : isLocal
+                        ? 'bg-black/[0.04] dark:bg-white/[0.05] border-black/10 dark:border-white/10 text-[#111111] dark:text-zinc-100'
+                        : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/10 dark:border-white/10 text-[#666666] dark:text-zinc-400'
+                  }`}
+                >
+                  {isLiveChip && (
+                    <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
+                    </span>
+                  )}
+                  {isLocal && (
+                    <MapPin className="w-2.5 h-2.5 opacity-70" strokeWidth={2.25} />
+                  )}
+                  <span>{label}</span>
+                </motion.button>
+              );
+            })}
           </div>
         </div>
 

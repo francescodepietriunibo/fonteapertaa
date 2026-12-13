@@ -92,7 +92,8 @@ export function usePreferencesStore(
   onPreferencesSynced?: (
     preferredLocation: string | null,
     followedLocations: string[],
-    followedTopics?: string[]
+    followedTopics?: string[],
+    onboardingCompleted?: boolean
   ) => void
 ) {
   const [preferences, setPreferences] = useState<ReaderPreferences>(readPrefs);
@@ -169,18 +170,20 @@ export function usePreferencesStore(
     async (
       nextHome: string | null,
       nextLocations: string[],
-      nextTopics?: string[]
+      nextTopics?: string[],
+      onboardingCompleted?: boolean
     ): Promise<boolean> => {
       const cleanHome = stripHashPrefix(nextHome) || null;
       const cleanLocations = sanitizeTagList(nextLocations);
       const cleanTopics =
         nextTopics !== undefined ? sanitizeTagList(nextTopics) : undefined;
-      onPreferencesSynced?.(cleanHome, cleanLocations, cleanTopics);
+      onPreferencesSynced?.(cleanHome, cleanLocations, cleanTopics, onboardingCompleted);
       if (!currentUser?.id) return true;
       return await updateUserPreferencesInSupabase(currentUser.id, {
         preferredLocation: cleanHome,
         followedLocations: cleanLocations,
         followedTopics: cleanTopics,
+        onboardingCompleted,
       });
     },
     [currentUser?.id, onPreferencesSynced]
@@ -322,7 +325,8 @@ export function usePreferencesStore(
       return await persistPreferences(
         nextPrefs.homeLocation,
         nextPrefs.followedLocations,
-        nextPrefs.followedTopics
+        nextPrefs.followedTopics,
+        true
       );
     },
     [currentUser?.id, persistPreferences]

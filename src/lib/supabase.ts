@@ -15,7 +15,13 @@ import {
 } from '../types';
 import { isSystemRoleValue, normalizeUserRole } from '../components/RoleBadge';
 import { estimateReadingMinutes } from '../utils/dateUtils';
-import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
+import {
+  hasLiveTag,
+  isLiveTagLabel,
+  sanitizeTagList,
+  stripHashPrefix,
+  withLiveTag,
+} from '../utils/tagUtils';
 
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const rawSupabaseAnonKey =
@@ -45,8 +51,10 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 export const ARTICLE_COVERS_BUCKET = 'article-covers';
+export const ARTICLE_IMAGES_BUCKET = 'article-images';
 export const AVATARS_BUCKET = 'avatars';
 const MAX_COVER_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_GALLERY_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_AVATAR_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export function isSafeHttpUrl(rawUrl: string | null | undefined): boolean {
@@ -165,14 +173,16 @@ export interface ProfileRow {
   preferred_location?: string | null;
   followed_locations?: string[] | null;
   followed_topics?: string[] | null;
+  onboarding_completed?: boolean | null;
+  privacy_accepted_at?: string | null;
   created_at?: string | null;
 }
 
 export function normalizeArticleStatus(raw: unknown): ArticleStatus {
   if (typeof raw !== 'string') return 'published';
   const normalized = raw.trim().toLowerCase();
-  if (normalized === 'pending') return 'pending';
-  if (normalized === 'under_review') return 'under_review';
+  if (normalized === 'pending' || normalized === 'pending_review') return 'pending';
+  if (normalized === 'under_review' || normalized === 'in_review') return 'under_review';
   if (normalized === 'rejected') return 'rejected';
   return 'published';
 }
@@ -241,6 +251,16 @@ export function mapProfileRowToUser(
   const followedTopics = Array.isArray(row?.followed_topics)
     ? sanitizeTagList(row.followed_topics)
     : [];
+  const onboardingCompleted =
+    typeof row?.onboarding_completed === 'boolean' ? row.onboarding_completed : undefined;
+  const metaPrivacyAcceptedAt =
+    typeof meta.privacy_accepted_at === 'string' && meta.privacy_accepted_at.trim()
+      ? meta.privacy_accepted_at.trim()
+      : null;
+  const privacyAcceptedAt =
+    typeof row?.privacy_accepted_at === 'string' && row.privacy_accepted_at.trim()
+      ? row.privacy_accepted_at.trim()
+      : metaPrivacyAcceptedAt;
 
   return {
     id: row?.id || fallback.id,
@@ -259,6 +279,8 @@ export function mapProfileRowToUser(
     preferredLocation,
     followedLocations,
     followedTopics,
+    onboardingCompleted,
+    privacyAcceptedAt,
   };
 }
 
@@ -267,7 +289,7 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
 
   const safeAvatar = sanitizeImageUrl(user.avatarUrl) || null;
   // IMPORTANT: Never overwrite public.profiles.role with free-text bio strings.
-  const fullPayload = {
+  const fullPayload: Record<string, unknown> = {
     id: user.id,
     name: user.name,
     full_name: user.name,
@@ -276,6 +298,10 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
     email: user.email,
     avatar_url: safeAvatar,
     avatar_gradient: user.avatarGradient ?? 'cobalt',
+    ...(typeof user.onboardingCompleted === 'boolean'
+      ? { onboarding_completed: user.onboardingCompleted }
+      : {}),
+    ...(user.privacyAcceptedAt ? { privacy_accepted_at: user.privacyAcceptedAt } : {}),
   };
 
   try {
@@ -303,6 +329,7 @@ export async function upsertUserProfile(user: UserAccount): Promise<UserAccount>
             handle: user.handle,
             bio: user.role,
             avatar_url: safeAvatar,
+            ...(user.privacyAcceptedAt ? { privacy_accepted_at: user.privacyAcceptedAt } : {}),
           },
           { onConflict: 'id' }
         )
@@ -672,7 +699,12 @@ export async function ensureProfileForAuthUser(
 
     const rowHasName = Boolean((row.name || row.full_name || row.display_name || '').trim());
     const rowHasAvatar = Boolean((row.avatar_url || '').trim());
-    if ((!rowHasName && mapped.name) || (!rowHasAvatar && mapped.avatarUrl)) {
+    const rowHasPrivacyAccepted = Boolean((row.privacy_accepted_at || '').trim());
+    if (
+      (!rowHasName && mapped.name) ||
+      (!rowHasAvatar && mapped.avatarUrl) ||
+      (!rowHasPrivacyAccepted && mapped.privacyAcceptedAt)
+    ) {
       return await upsertUserProfile(mapped);
     }
 
@@ -688,6 +720,7 @@ export async function updateUserPreferencesInSupabase(
     preferredLocation: string | null;
     followedLocations: string[];
     followedTopics?: string[];
+    onboardingCompleted?: boolean;
   }
 ): Promise<boolean> {
   if (!supabase || !userId) return false;
@@ -702,13 +735,17 @@ export async function updateUserPreferencesInSupabase(
     const cleanFollowed = sanitizeLocationList(payload.followedLocations);
     const hasTopics = Array.isArray(payload.followedTopics);
     const cleanTopics = hasTopics ? sanitizeTagList(payload.followedTopics!) : undefined;
+    const hasOnboardingFlag = typeof payload.onboardingCompleted === 'boolean';
 
-    const fullFields: Record<string, unknown> = {
+    const currentFields: Record<string, unknown> = {
       preferred_location: cleanPreferred,
       followed_locations: cleanFollowed,
     };
     if (hasTopics) {
-      fullFields.followed_topics = cleanTopics;
+      currentFields.followed_topics = cleanTopics;
+    }
+    if (hasOnboardingFlag) {
+      currentFields.onboarding_completed = payload.onboardingCompleted;
     }
 
     const attemptSave = async (fields: Record<string, unknown>) => {
@@ -733,23 +770,35 @@ export async function updateUserPreferencesInSupabase(
       return { ok: false as const, error: updated.error };
     };
 
-    const firstTry = await attemptSave(fullFields);
-    if (firstTry.ok) return true;
+    const optionalCols = [
+      'onboarding_completed',
+      'followed_topics',
+      'followed_locations',
+      'preferred_location',
+    ];
 
-    // Fallback if followed_topics column is absent in remote profiles schema
-    if (
-      hasTopics &&
-      firstTry.error &&
-      (firstTry.error.code === 'PGRST204' || firstTry.error.code === '42703') &&
-      `${firstTry.error.message ?? ''} ${firstTry.error.details ?? ''}`
-        .toLowerCase()
-        .includes('followed_topics')
-    ) {
-      const retryLocationsOnly = await attemptSave({
-        preferred_location: cleanPreferred,
-        followed_locations: cleanFollowed,
-      });
-      return retryLocationsOnly.ok;
+    // Iteratively drop only schema-absent optional columns if remote table omits them
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      if (Object.keys(currentFields).length === 0) break;
+
+      const res = await attemptSave(currentFields);
+      if (res.ok) return true;
+
+      if (
+        res.error &&
+        (res.error.code === 'PGRST204' || res.error.code === '42703')
+      ) {
+        const errText = `${res.error.message ?? ''} ${res.error.details ?? ''}`.toLowerCase();
+        const missingCol = optionalCols.find(
+          (col) => col in currentFields && errText.includes(col)
+        );
+        if (missingCol) {
+          delete currentFields[missingCol];
+          continue;
+        }
+      }
+
+      return false;
     }
 
     return false;
@@ -795,9 +844,11 @@ interface ArticleRow {
   content?: string | null;
   category?: string | null;
   cover_url?: string | null;
+  image_url?: string | null;
   cover_image?: string | null;
   cover_image_url?: string | null;
   cover_caption?: string | null;
+  gallery_images?: string[] | null;
   tags?: string[] | null;
   local_tags?: string[] | null;
   location_tags?: string[] | null;
@@ -848,24 +899,53 @@ function formatSupabaseError(error: unknown, fallback = 'Errore sconosciuto di S
 }
 
 function normalizeSections(raw: unknown, fallbackContent?: string | null): ArticleSection[] {
-  if (Array.isArray(raw) && raw.length > 0) {
-    return raw
+  let parsedRaw: unknown = raw;
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      parsedRaw = JSON.parse(raw);
+    } catch {
+      parsedRaw = null;
+    }
+  }
+
+  if (Array.isArray(parsedRaw) && parsedRaw.length > 0) {
+    return parsedRaw
       .map((item, idx): ArticleSection | null => {
         if (!item || typeof item !== 'object') return null;
         const obj = item as Record<string, unknown>;
-        const content = typeof obj.content === 'string' ? obj.content : '';
-        const imageUrl =
-          typeof obj.imageUrl === 'string' ? sanitizeImageUrl(obj.imageUrl) : undefined;
-        if (!content.trim() && !imageUrl) return null;
+        const content =
+          typeof obj.content === 'string'
+            ? obj.content
+            : typeof obj.text === 'string'
+            ? obj.text
+            : '';
+        const rawImage =
+          typeof obj.image_url === 'string'
+            ? obj.image_url
+            : typeof obj.imageUrl === 'string'
+            ? obj.imageUrl
+            : '';
+        const imageUrl = sanitizeImageUrl(rawImage);
+        const rawHeading =
+          typeof obj.heading === 'string'
+            ? obj.heading
+            : typeof obj.title === 'string'
+            ? obj.title
+            : '';
+        const rawCaption =
+          typeof obj.image_caption === 'string'
+            ? obj.image_caption
+            : typeof obj.imageCaption === 'string'
+            ? obj.imageCaption
+            : '';
+        if (!content.trim() && !imageUrl && !rawHeading.trim()) return null;
         return {
           id: typeof obj.id === 'string' && obj.id ? obj.id : `sec-${idx + 1}`,
-          heading: typeof obj.heading === 'string' && obj.heading.trim() ? obj.heading : undefined,
+          heading: rawHeading.trim() ? rawHeading.trim() : undefined,
           content,
           imageUrl: imageUrl || undefined,
-          imageCaption:
-            typeof obj.imageCaption === 'string' && obj.imageCaption.trim()
-              ? obj.imageCaption
-              : undefined,
+          image_url: imageUrl || undefined,
+          imageCaption: rawCaption.trim() ? rawCaption.trim() : undefined,
         };
       })
       .filter((s): s is ArticleSection => Boolean(s));
@@ -997,7 +1077,9 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
     sections[0]?.content.slice(0, 180) ??
     title
   ).trim();
-  const coverImage = sanitizeImageUrl(row.cover_url || row.cover_image || row.cover_image_url);
+  const coverImage = sanitizeImageUrl(
+    row.image_url || row.cover_url || row.cover_image || row.cover_image_url
+  );
 
   const rawTime = row.published_at ?? row.created_at;
   const parsedTime =
@@ -1018,8 +1100,10 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
     ? sanitizeTagList(row.tags.filter((t): t is string => typeof t === 'string'))
     : [];
   const category = typeof row.category === 'string' ? stripHashPrefix(row.category) : '';
-  const tags =
+  const baseTags =
     rawTags.length > 0 ? rawTags : category ? [category] : ['Attualità'];
+  const isLive = Boolean(row.is_live) || hasLiveTag(baseTags);
+  const tags = isLive ? withLiveTag(baseTags) : baseTags;
 
   const mergedLocalTags = sanitizeLocationList([
     ...(row.location_tag ? [row.location_tag] : []),
@@ -1028,19 +1112,26 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   ]);
   const localTags = mergedLocalTags.length > 0 ? mergedLocalTags : ['Italia'];
 
-  const format = row.format === 'flash' || row.is_live ? 'flash' : 'deep-dive';
+  const format = row.format === 'flash' || isLive ? 'flash' : 'deep-dive';
   const sources = normalizeSources(row.verified_sources ?? row.sources);
   const status = normalizeArticleStatus(row.status);
+  const galleryImages = Array.isArray(row.gallery_images)
+    ? row.gallery_images
+        .filter((url): url is string => typeof url === 'string')
+        .map((url) => sanitizeImageUrl(url))
+        .filter(Boolean)
+    : [];
 
   return {
     id: String(row.id),
     status,
     format,
-    isLive: Boolean(row.is_live),
+    isLive,
     title,
     summary,
     coverImage,
     coverCaption: (row.cover_caption ?? title).trim(),
+    galleryImages,
     tags,
     localTags,
     authorId: row.author_id || joinedProfile?.id || 'redazione',
@@ -1285,7 +1376,22 @@ export async function uploadArticleCover(
       });
 
     if (error) {
-      return null;
+      // Fallback to article-images bucket if article-covers bucket is unavailable
+      const fallbackPath = `${safeUser}/covers/${Date.now()}-${safeSlug}.${parsed.extension}`;
+      const { error: fallbackError } = await supabase.storage
+        .from(ARTICLE_IMAGES_BUCKET)
+        .upload(fallbackPath, parsed.blob, {
+          contentType: parsed.contentType,
+          cacheControl: '3600',
+          upsert: false,
+        });
+      if (fallbackError) {
+        return null;
+      }
+      const { data: fallbackData } = supabase.storage
+        .from(ARTICLE_IMAGES_BUCKET)
+        .getPublicUrl(fallbackPath);
+      return isSafeHttpUrl(fallbackData?.publicUrl) ? fallbackData.publicUrl : null;
     }
 
     const { data } = supabase.storage.from(ARTICLE_COVERS_BUCKET).getPublicUrl(objectPath);
@@ -1293,6 +1399,282 @@ export async function uploadArticleCover(
   } catch {
     return null;
   }
+}
+
+export async function uploadArticleGalleryImageToSupabase(
+  userId: string,
+  file: File,
+  index = 0
+): Promise<string> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase non configurato. Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  if (!file.type || !file.type.startsWith('image/')) {
+    throw new Error(`Il file "${file.name}" non è un’immagine valida.`);
+  }
+
+  if (file.size > MAX_GALLERY_UPLOAD_BYTES) {
+    throw new Error(
+      `L’immagine "${file.name}" supera il limite di 8 MB (${(file.size / (1024 * 1024)).toFixed(1)} MB).`
+    );
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+
+  const resolvedUserId = user?.id || userId;
+  if (!resolvedUserId) {
+    throw new Error('Effettua l’accesso per caricare immagini aggiuntive.');
+  }
+
+  const nameExtMatch = /\.([a-zA-Z0-9]+)$/.exec(file.name.trim());
+  const rawExt = (nameExtMatch?.[1] || file.type.split('/')[1] || 'jpg').toLowerCase();
+  const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'].includes(rawExt)
+    ? rawExt === 'jpeg'
+      ? 'jpg'
+      : rawExt
+    : 'jpg';
+
+  const filePath = `${resolvedUserId}/${Date.now()}-${index}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(ARTICLE_IMAGES_BUCKET)
+    .upload(filePath, file, {
+      contentType: file.type || 'image/jpeg',
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(
+      `Upload fallito su '${ARTICLE_IMAGES_BUCKET}' per "${file.name}": ${formatSupabaseError(
+        uploadError
+      )}`
+    );
+  }
+
+  const { data } = supabase.storage.from(ARTICLE_IMAGES_BUCKET).getPublicUrl(filePath);
+  const publicUrl = data?.publicUrl?.trim() ?? '';
+  if (!isSafeHttpUrl(publicUrl)) {
+    throw new Error(
+      `Impossibile ottenere l’URL pubblico dell’immagine "${file.name}" dal bucket '${ARTICLE_IMAGES_BUCKET}'.`
+    );
+  }
+
+  return publicUrl;
+}
+
+async function resolveGalleryImagesForSupabase(
+  userId: string,
+  rawImages: string[] | undefined
+): Promise<string[]> {
+  if (!supabase || !Array.isArray(rawImages) || rawImages.length === 0) return [];
+
+  const resolved: string[] = [];
+  for (let idx = 0; idx < rawImages.length; idx += 1) {
+    const cleaned = sanitizeImageUrl(rawImages[idx]);
+    if (!cleaned) continue;
+    if (isSafeHttpUrl(cleaned)) {
+      if (!resolved.includes(cleaned)) resolved.push(cleaned);
+      continue;
+    }
+
+    const parsed = parseAllowedImageDataUrl(cleaned);
+    if (!parsed) continue;
+
+    const filePath = `${userId}/${Date.now()}-gallery-${idx}.${parsed.extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from(ARTICLE_IMAGES_BUCKET)
+      .upload(filePath, parsed.blob, {
+        contentType: parsed.contentType,
+        cacheControl: '3600',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error(
+        `Impossibile caricare l’immagine aggiuntiva #${idx + 1} su '${ARTICLE_IMAGES_BUCKET}': ${formatSupabaseError(
+          uploadError
+        )}`
+      );
+    }
+
+    const { data } = supabase.storage.from(ARTICLE_IMAGES_BUCKET).getPublicUrl(filePath);
+    if (isSafeHttpUrl(data?.publicUrl) && !resolved.includes(data.publicUrl)) {
+      resolved.push(data.publicUrl);
+    }
+  }
+
+  return resolved;
+}
+
+export async function uploadArticleSectionImageToSupabase(
+  userId: string,
+  sectionId: string,
+  file: File
+): Promise<string> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase non configurato. Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  if (!file.type || !file.type.startsWith('image/')) {
+    throw new Error(`Il file "${file.name}" non è un’immagine valida.`);
+  }
+
+  if (file.size > MAX_GALLERY_UPLOAD_BYTES) {
+    throw new Error(
+      `L’immagine "${file.name}" supera il limite di 8 MB (${(file.size / (1024 * 1024)).toFixed(1)} MB).`
+    );
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    throw new Error(formatSupabaseError(authError));
+  }
+
+  const resolvedUserId = user?.id || userId;
+  if (!resolvedUserId) {
+    throw new Error('Effettua l’accesso per caricare immagini nelle sezioni.');
+  }
+
+  const nameExtMatch = /\.([a-zA-Z0-9]+)$/.exec(file.name.trim());
+  const rawExt = (nameExtMatch?.[1] || file.type.split('/')[1] || 'jpg').toLowerCase();
+  const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'].includes(rawExt)
+    ? rawExt === 'jpeg'
+      ? 'jpg'
+      : rawExt
+    : 'jpg';
+
+  const safeSectionId = sectionId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'section';
+  const filePath = `${resolvedUserId}/sections/${Date.now()}-${safeSectionId}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(ARTICLE_IMAGES_BUCKET)
+    .upload(filePath, file, {
+      contentType: file.type || 'image/jpeg',
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(
+      `Upload immagine sezione fallito su '${ARTICLE_IMAGES_BUCKET}': ${formatSupabaseError(
+        uploadError
+      )}`
+    );
+  }
+
+  const { data } = supabase.storage.from(ARTICLE_IMAGES_BUCKET).getPublicUrl(filePath);
+  const publicUrl = data?.publicUrl?.trim() ?? '';
+  if (!isSafeHttpUrl(publicUrl)) {
+    throw new Error(
+      `Impossibile ottenere l’URL pubblico dell’immagine di sezione dal bucket '${ARTICLE_IMAGES_BUCKET}'.`
+    );
+  }
+
+  return publicUrl;
+}
+
+interface SerializedArticleSection {
+  id: string;
+  heading?: string;
+  content: string;
+  image_url?: string;
+  imageUrl?: string;
+  image_caption?: string;
+  imageCaption?: string;
+}
+
+async function resolveSectionsForSupabase(
+  userId: string,
+  rawSections: ArticleSection[]
+): Promise<{ persistedSections: SerializedArticleSection[]; normalizedSections: ArticleSection[] }> {
+  const persistedSections: SerializedArticleSection[] = [];
+  const normalizedSections: ArticleSection[] = [];
+
+  for (let idx = 0; idx < rawSections.length; idx += 1) {
+    const sec = rawSections[idx];
+    const secId = sec.id || `sec-${idx + 1}`;
+    const heading = sec.heading?.trim() || undefined;
+    const content = sec.content ?? '';
+    const caption = sec.imageCaption?.trim() || undefined;
+    const rawImg = (sec.imageUrl ?? sec.image_url ?? '').trim();
+
+    let resolvedImageUrl: string | undefined;
+
+    if (rawImg) {
+      if (rawImg.startsWith('blob:')) {
+        throw new Error(
+          `L’immagine nella sezione ${idx + 1} non ha completato il caricamento su Storage. Ricaricala prima di pubblicare.`
+        );
+      } else if (isSafeHttpUrl(rawImg)) {
+        resolvedImageUrl = rawImg;
+      } else if (supabase) {
+        const parsed = parseAllowedImageDataUrl(rawImg);
+        if (parsed) {
+          const safeSecId = secId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || `sec-${idx + 1}`;
+          const filePath = `${userId}/sections/${Date.now()}-${safeSecId}.${parsed.extension}`;
+          const { error: uploadError } = await supabase.storage
+            .from(ARTICLE_IMAGES_BUCKET)
+            .upload(filePath, parsed.blob, {
+              contentType: parsed.contentType,
+              cacheControl: '3600',
+              upsert: false,
+            });
+          if (uploadError) {
+            throw new Error(
+              `Upload immagine della sezione ${idx + 1} fallito su '${ARTICLE_IMAGES_BUCKET}': ${formatSupabaseError(
+                uploadError
+              )}`
+            );
+          }
+          const { data } = supabase.storage.from(ARTICLE_IMAGES_BUCKET).getPublicUrl(filePath);
+          if (!isSafeHttpUrl(data?.publicUrl)) {
+            throw new Error(
+              `Impossibile ottenere l’URL pubblico per l’immagine della sezione ${idx + 1}.`
+            );
+          }
+          resolvedImageUrl = data.publicUrl;
+        }
+      }
+    }
+
+    if (!content.trim() && !resolvedImageUrl && !heading) continue;
+
+    persistedSections.push({
+      id: secId,
+      ...(heading ? { heading } : {}),
+      content,
+      ...(resolvedImageUrl ? { image_url: resolvedImageUrl, imageUrl: resolvedImageUrl } : {}),
+      ...(caption ? { image_caption: caption, imageCaption: caption } : {}),
+    });
+
+    normalizedSections.push({
+      id: secId,
+      heading,
+      content,
+      imageUrl: resolvedImageUrl,
+      image_url: resolvedImageUrl,
+      imageCaption: caption,
+    });
+  }
+
+  return { persistedSections, normalizedSections };
 }
 
 export async function insertArticleToSupabase(
@@ -1347,7 +1729,11 @@ export async function insertArticleToSupabase(
     : null;
 
   const safeSources = (article.sources ?? []).filter((s) => isSafeHttpUrl(s.url));
-  const cleanedTags = sanitizeTagList(article.tags);
+  const rawCleanedTags = sanitizeTagList(article.tags);
+  const isLiveFlag = Boolean(article.isLive || hasLiveTag(rawCleanedTags));
+  const cleanedTags = isLiveFlag ? withLiveTag(rawCleanedTags) : rawCleanedTags;
+  const primaryCategory =
+    cleanedTags.find((t) => !isLiveTagLabel(t)) ?? cleanedTags[0] ?? 'Attualità';
   const cleanedLocalTags = sanitizeLocationList(article.localTags);
   const primaryLocationTag =
     cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
@@ -1356,8 +1742,17 @@ export async function insertArticleToSupabase(
   const cleanedTickers = (article.marketTickers ?? [])
     .map((t) => t.trim().replace(/^\$+/, '').toUpperCase())
     .filter(Boolean);
+  const cleanedGalleryImages = await resolveGalleryImagesForSupabase(
+    user.id,
+    article.galleryImages
+  );
+  const { persistedSections, normalizedSections } = await resolveSectionsForSupabase(
+    user.id,
+    article.sections
+  );
+  const hasSectionImages = persistedSections.some((s) => Boolean(s.image_url));
 
-  const serializedContent = article.sections
+  const serializedContent = normalizedSections
     .map((sec) => {
       const parts: string[] = [];
       if (sec.heading?.trim()) parts.push(`## ${sec.heading.trim()}`);
@@ -1367,11 +1762,32 @@ export async function insertArticleToSupabase(
     .filter(Boolean)
     .join('\n\n');
 
+  // Verify author's actual role from public.profiles so base 'reader' accounts ALWAYS insert with status: 'pending'
+  let resolvedStatus: ArticleStatus = article.status;
+  try {
+    const { data: authorProfile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const dbRole = normalizeUserRole((authorProfile as { role?: unknown } | null)?.role);
+    if (dbRole === 'reader') {
+      resolvedStatus = 'pending';
+    }
+  } catch {
+    // Keep caller-derived status if profiles read is unavailable
+  }
+
   const insertPayload: Record<string, unknown> = {
     author_id: user.id,
     title: article.title.trim(),
     cover_url: uploadedCoverUrl,
-    status: article.status,
+    image_url: uploadedCoverUrl,
+    sections: persistedSections,
+    gallery_images: cleanedGalleryImages,
+    status: resolvedStatus,
+    is_live: isLiveFlag,
   };
 
   if (article.summary.trim()) {
@@ -1381,7 +1797,7 @@ export async function insertArticleToSupabase(
     insertPayload.content = serializedContent;
   }
   if (cleanedTags.length > 0) {
-    insertPayload.category = cleanedTags[0];
+    insertPayload.category = primaryCategory;
     insertPayload.tags = cleanedTags;
   }
   if (primaryLocationTag) {
@@ -1407,8 +1823,12 @@ export async function insertArticleToSupabase(
     .select('*')
     .maybeSingle();
 
-  // Graceful retry if remote articles table omits optional columns
-  for (const optionalCol of ['market_tickers', 'status'] as const) {
+  // Graceful retry if remote articles table omits optional columns (never drop sections/gallery_images silently if user added images)
+  const optionalInsertCols: string[] = ['image_url', 'cover_url', 'is_live', 'market_tickers', 'status'];
+  if (!hasSectionImages) optionalInsertCols.unshift('sections');
+  if (cleanedGalleryImages.length === 0) optionalInsertCols.unshift('gallery_images');
+
+  for (const optionalCol of optionalInsertCols) {
     if (
       error &&
       (error.code === 'PGRST204' || error.code === '42703') &&
@@ -1437,6 +1857,13 @@ export async function insertArticleToSupabase(
   }
 
   const mapped = mapArticleRowToArticle(data as ArticleRow);
+  const resolvedSections =
+    mapped && mapped.sections.some((s) => Boolean(s.imageUrl || s.image_url))
+      ? mapped.sections
+      : normalizedSections.length > 0
+      ? normalizedSections
+      : mapped?.sections ?? article.sections;
+
   return mapped
     ? {
         ...article,
@@ -1452,6 +1879,11 @@ export async function insertArticleToSupabase(
         authorVerified: article.authorVerified,
         authorAvatarUrl: article.authorAvatarUrl,
         coverImage: mapped.coverImage || uploadedCoverUrl || '',
+        galleryImages:
+          mapped.galleryImages && mapped.galleryImages.length > 0
+            ? mapped.galleryImages
+            : cleanedGalleryImages,
+        sections: resolvedSections,
         marketTickers:
           mapped.marketTickers && mapped.marketTickers.length > 0
             ? mapped.marketTickers
@@ -1459,7 +1891,12 @@ export async function insertArticleToSupabase(
             ? Array.from(new Set(cleanedTickers))
             : undefined,
       }
-    : { ...article, coverImage: uploadedCoverUrl || '' };
+    : {
+        ...article,
+        coverImage: uploadedCoverUrl || '',
+        galleryImages: cleanedGalleryImages,
+        sections: normalizedSections.length > 0 ? normalizedSections : article.sections,
+      };
 }
 
 export async function updateArticleInSupabase(
@@ -1497,7 +1934,11 @@ export async function updateArticleInSupabase(
       )
     : null;
 
-  const cleanedTags = sanitizeTagList(article.tags);
+  const rawCleanedTags = sanitizeTagList(article.tags);
+  const isLiveFlag = Boolean(article.isLive || hasLiveTag(rawCleanedTags));
+  const cleanedTags = isLiveFlag ? withLiveTag(rawCleanedTags) : rawCleanedTags;
+  const primaryCategory =
+    cleanedTags.find((t) => !isLiveTagLabel(t)) ?? cleanedTags[0] ?? 'Attualità';
   const cleanedLocalTags = sanitizeLocationList(article.localTags);
   const primaryLocationTag =
     cleanedLocalTags.find((loc) => loc.toLowerCase() !== 'italia') ??
@@ -1506,8 +1947,17 @@ export async function updateArticleInSupabase(
   const cleanedTickers = (article.marketTickers ?? [])
     .map((t) => t.trim().replace(/^\$+/, '').toUpperCase())
     .filter(Boolean);
+  const cleanedGalleryImages = await resolveGalleryImagesForSupabase(
+    user.id,
+    article.galleryImages
+  );
+  const { persistedSections, normalizedSections } = await resolveSectionsForSupabase(
+    user.id,
+    article.sections
+  );
+  const hasSectionImages = persistedSections.some((s) => Boolean(s.image_url));
 
-  const serializedContent = article.sections
+  const serializedContent = normalizedSections
     .map((sec) => {
       const parts: string[] = [];
       if (sec.heading?.trim()) parts.push(`## ${sec.heading.trim()}`);
@@ -1521,11 +1971,15 @@ export async function updateArticleInSupabase(
     title: article.title.trim(),
     subtitle: article.summary.trim() || null,
     content: serializedContent,
-    category: cleanedTags[0] || 'Attualità',
+    sections: persistedSections,
+    category: primaryCategory,
     tags: cleanedTags.length > 0 ? cleanedTags : ['Attualità'],
     location_tag: primaryLocationTag,
     location_tags: cleanedLocalTags.length > 0 ? cleanedLocalTags : ['Italia'],
     cover_url: resolvedCoverUrl,
+    image_url: resolvedCoverUrl,
+    gallery_images: cleanedGalleryImages,
+    is_live: isLiveFlag,
   };
 
   if (cleanedTickers.length > 0) {
@@ -1548,8 +2002,18 @@ export async function updateArticleInSupabase(
 
   let { data, error } = await attemptUpdate(currentPayload);
 
-  // Gracefully omit optional columns (updated_at, market_tickers) if absent in remote schema
-  for (const optionalCol of ['updated_at', 'market_tickers'] as const) {
+  // Gracefully omit optional columns if absent in remote schema (never drop sections/gallery_images silently if user added images)
+  const optionalUpdateCols: string[] = [
+    'updated_at',
+    'image_url',
+    'cover_url',
+    'is_live',
+    'market_tickers',
+  ];
+  if (!hasSectionImages) optionalUpdateCols.unshift('sections');
+  if (cleanedGalleryImages.length === 0) optionalUpdateCols.unshift('gallery_images');
+
+  for (const optionalCol of optionalUpdateCols) {
     if (
       error &&
       (error.code === 'PGRST204' || error.code === '42703') &&
@@ -1574,6 +2038,13 @@ export async function updateArticleInSupabase(
   }
 
   const mapped = mapArticleRowToArticle(data as ArticleRow);
+  const resolvedSections =
+    mapped && mapped.sections.some((s) => Boolean(s.imageUrl || s.image_url))
+      ? mapped.sections
+      : normalizedSections.length > 0
+      ? normalizedSections
+      : mapped?.sections ?? article.sections;
+
   return mapped
     ? {
         ...article,
@@ -1585,6 +2056,8 @@ export async function updateArticleInSupabase(
         authorVerified: article.authorVerified,
         authorAvatarUrl: article.authorAvatarUrl,
         coverImage: resolvedCoverUrl ?? '',
+        galleryImages: mapped.galleryImages ?? cleanedGalleryImages,
+        sections: resolvedSections,
         marketTickers:
           mapped.marketTickers && mapped.marketTickers.length > 0
             ? mapped.marketTickers
@@ -1592,7 +2065,12 @@ export async function updateArticleInSupabase(
             ? Array.from(new Set(cleanedTickers))
             : undefined,
       }
-    : { ...article, coverImage: resolvedCoverUrl ?? '' };
+    : {
+        ...article,
+        coverImage: resolvedCoverUrl ?? '',
+        galleryImages: cleanedGalleryImages,
+        sections: normalizedSections.length > 0 ? normalizedSections : article.sections,
+      };
 }
 
 function extractArticleCoverStoragePath(coverUrl: string | null | undefined): string | null {
@@ -1953,41 +2431,35 @@ export async function reportArticleInSupabase(
   }
 }
 
-export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueueItem[]> {
-  if (!supabase) return [];
+export interface ModerationQueueFetchResult {
+  items: ModerationQueueItem[];
+  error: string | null;
+}
+
+export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueueFetchResult> {
+  if (!supabase) return { items: [], error: null };
 
   try {
-    let { data, error } = await supabase
+    // Direct query on public.articles without nested SQL joins to avoid schema/FK failures
+    const { data, error } = await supabase
       .from('articles')
-      .select('*, profiles(full_name, role)')
-      .in('status', ['pending', 'under_review'])
-      .order('created_at', { ascending: false })
-      .limit(50);
+      .select('*')
+      .in('status', ['pending', 'under_review', 'in_review', 'pending_review'])
+      .order('created_at', { ascending: false });
 
     if (error) {
-      const retryFullJoin = await supabase
-        .from('articles')
-        .select('*, profiles(*)')
-        .in('status', ['pending', 'under_review'])
-        .order('created_at', { ascending: false })
-        .limit(50);
-      data = retryFullJoin.data;
-      error = retryFullJoin.error;
+      console.error('[Fonte Aperta] Errore caricamento Coda di Moderazione:', error);
+      return {
+        items: [],
+        error: formatSupabaseError(error),
+      };
     }
 
-    if (error) {
-      const retry = await supabase
-        .from('articles')
-        .select('*')
-        .in('status', ['pending', 'under_review'])
-        .order('created_at', { ascending: false })
-        .limit(50);
-      data = retry.data;
-      error = retry.error;
+    if (!Array.isArray(data) || data.length === 0) {
+      return { items: [], error: null };
     }
 
-    if (error || !Array.isArray(data)) return [];
-
+    // Fetch matching author profiles separately via .in('id', authorIds); falls back to row.author_name if absent
     const hydratedRows = await hydrateMissingProfilesForArticleRows(data as ArticleRow[]);
 
     const queuedArticles = hydratedRows
@@ -1997,7 +2469,9 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
           a !== null && (a.status === 'pending' || a.status === 'under_review')
       );
 
-    if (queuedArticles.length === 0) return [];
+    if (queuedArticles.length === 0) {
+      return { items: [], error: null };
+    }
 
     const articleIds = queuedArticles.map((a) => a.id);
     const reportsByArticle = new Map<string, ArticleReport[]>();
@@ -2009,7 +2483,9 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
         .in('article_id', articleIds)
         .order('created_at', { ascending: false });
 
-      if (!reportsError && Array.isArray(reportsData)) {
+      if (reportsError) {
+        console.warn('[Fonte Aperta] Impossibile leggere segnalazioni collegate:', reportsError);
+      } else if (Array.isArray(reportsData)) {
         (reportsData as ArticleReportRow[]).forEach((row, idx) => {
           const aid = row.article_id ? String(row.article_id) : '';
           if (!aid) return;
@@ -2028,16 +2504,26 @@ export async function fetchModerationQueueFromSupabase(): Promise<ModerationQueu
           reportsByArticle.set(aid, list);
         });
       }
-    } catch {
-      // Proceed showing queued articles even if article_reports query fails
+    } catch (reportsErr) {
+      console.warn('[Fonte Aperta] Errore lettura article_reports:', reportsErr);
     }
 
-    return queuedArticles.map((article) => ({
-      article,
-      reports: reportsByArticle.get(article.id) ?? [],
-    }));
-  } catch {
-    return [];
+    return {
+      items: queuedArticles.map((article) => ({
+        article,
+        reports: reportsByArticle.get(article.id) ?? [],
+      })),
+      error: null,
+    };
+  } catch (err) {
+    console.error('[Fonte Aperta] Eccezione caricamento Coda di Moderazione:', err);
+    return {
+      items: [],
+      error:
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'Errore imprevisto nel caricamento della Coda di Moderazione.',
+    };
   }
 }
 
@@ -2099,6 +2585,27 @@ export async function moderateArticleInSupabase(
   }
 
   return nextArticleStatus;
+}
+
+export async function fetchPendingModerationCountFromSupabase(): Promise<number | null> {
+  if (!supabase) return null;
+
+  try {
+    const { count, error } = await supabase
+      .from('articles')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['pending', 'under_review', 'in_review', 'pending_review']);
+
+    if (error) {
+      console.error('[Fonte Aperta] Errore conteggio coda moderazione:', error);
+      return null;
+    }
+
+    return typeof count === 'number' && Number.isFinite(count) ? count : 0;
+  } catch (err) {
+    console.error('[Fonte Aperta] Eccezione conteggio coda moderazione:', err);
+    return null;
+  }
 }
 
 export type ArticleSourceVoteType = 'reliable' | 'missing';

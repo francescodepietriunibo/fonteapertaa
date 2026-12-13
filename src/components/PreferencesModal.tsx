@@ -556,7 +556,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({
               onClick={onOpenQuickSetup}
             >
               <Sparkles className="w-3.5 h-3.5 text-[#65A30D] dark:text-[#c4f82a]" />
-              <span>Personalizza il tuo feed</span>
+              <span>Rivedi guida rapida</span>
             </Button>
           ) : (
             <span />

@@ -41,6 +41,7 @@ export interface ArticleSection {
   heading?: string;
   content: string;
   imageUrl?: string;
+  image_url?: string;
   imageCaption?: string;
 }
 
@@ -82,6 +83,7 @@ export interface Article {
   summary: string;
   coverImage: string;
   coverCaption: string;
+  galleryImages?: string[];
   tags: string[];
   localTags: string[];
   authorId: string;
@@ -112,6 +114,7 @@ export interface NewArticleDraft {
   summary: string;
   coverImage: string;
   coverCaption: string;
+  galleryImages?: string[];
   tags: string[];
   localTags: string[];
   coAuthor?: CoAuthorInfo;
@@ -139,6 +142,8 @@ export interface UserAccount {
   preferredLocation?: string | null;
   followedLocations?: string[];
   followedTopics?: string[];
+  onboardingCompleted?: boolean;
+  privacyAcceptedAt?: string | null;
 }
 
 export interface AvatarGradientPreset {
@@ -207,6 +212,7 @@ export const TOPIC_TAGS = [
   'Salute',
   'Cultura',
   'Sport',
+  'Curiosità',
   'Cronaca Locale',
 ] as const;
 

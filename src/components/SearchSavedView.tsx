@@ -30,7 +30,6 @@ import {
 import {
   Article,
   ArticleStatus,
-  ModerationQueueItem,
   ReaderPreferences,
   UserAccount,
 } from '../types';
@@ -41,12 +40,13 @@ import {
   isSupabaseConfigured,
 } from '../lib/supabase';
 import { RoleBadge, getRoleMeta, isModeratorRole } from './RoleBadge';
-import { ModerationQueueSection } from './ModerationQueueSection';
+import { ModerationQueue } from './ModerationQueue';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
 import { PWAInstallCard } from './PWAInstallButton';
 import { LiquidGlass } from './LiquidGlass';
 import { Button, IconButton } from './Button';
+import type { LegalTab } from './LegalModal';
 import type { AuthActionResult } from '../hooks/useAuthStore';
 
 const EASE_SILK = [0.16, 1, 0.3, 1] as const;
@@ -55,12 +55,10 @@ interface SearchSavedViewProps {
   articles: Article[];
   myArticles: Article[];
   myArticlesLoading?: boolean;
-  moderationQueue: ModerationQueueItem[];
-  moderationLoading?: boolean;
   savedIds: string[];
   currentUser: UserAccount;
   preferences: ReaderPreferences;
-  onOpenArticle: (articleId: string) => void;
+  onOpenArticle: (articleId: string, article?: Article) => void;
   onOpenPreferences: () => void;
   onOpenOnboarding?: () => void;
   onOpenEditProfile: () => void;
@@ -68,8 +66,8 @@ interface SearchSavedViewProps {
   onSelectTagInFeed: (tag: string) => void;
   onRequestEditArticle?: (article: Article) => void;
   onRequestDeleteArticle?: (article: Article) => void;
-  onRefreshModeration?: () => void;
-  onModerateArticle?: (articleId: string, decision: 'approve' | 'reject') => Promise<ArticleStatus>;
+  onArticleModerated?: (articleId: string, nextStatus: ArticleStatus) => void | Promise<void>;
+  onOpenLegal?: (tab?: LegalTab) => void;
   onLogout: () => void;
   onRequestDeleteAccount?: () => void;
   onRequestWrite: () => void;
@@ -159,18 +157,17 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
   articles,
   myArticles,
   myArticlesLoading = false,
-  moderationQueue,
-  moderationLoading = false,
   currentUser,
   preferences,
   onOpenArticle,
   onOpenPreferences,
+  onOpenOnboarding,
   onOpenEditProfile,
   onUploadAvatar,
   onRequestEditArticle,
   onRequestDeleteArticle,
-  onRefreshModeration,
-  onModerateArticle,
+  onArticleModerated,
+  onOpenLegal,
   onLogout,
   onRequestDeleteAccount,
   onRequestWrite,
@@ -722,53 +719,67 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.26, ease: EASE_SILK }}
           aria-label="Il tuo Feed Per Te"
-          className="mt-3 rounded-[24px] bg-black/[0.035] dark:bg-white/[0.05] border border-black/8 dark:border-white/[0.08] p-4 sm:p-5 flex items-center justify-between gap-3.5"
+          className="mt-3 rounded-[24px] bg-black/[0.035] dark:bg-white/[0.05] border border-black/8 dark:border-white/[0.08] p-4 sm:p-5 space-y-3.5"
         >
-          <button
-            type="button"
-            onClick={onOpenPreferences}
-            className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer group"
-          >
-            <span className="w-12 h-12 rounded-2xl bg-[#c4f82a]/18 dark:bg-[#c4f82a]/14 border border-[#c4f82a]/30 text-[#4D7C0F] dark:text-[#c4f82a] flex items-center justify-center shrink-0">
-              <PrimaryTopicIcon className="w-5 h-5" strokeWidth={2.1} />
-            </span>
+          <div className="flex items-center justify-between gap-3.5">
+            <button
+              type="button"
+              onClick={onOpenPreferences}
+              className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer group"
+            >
+              <span className="w-12 h-12 rounded-2xl bg-[#c4f82a]/18 dark:bg-[#c4f82a]/14 border border-[#c4f82a]/30 text-[#4D7C0F] dark:text-[#c4f82a] flex items-center justify-center shrink-0">
+                <PrimaryTopicIcon className="w-5 h-5" strokeWidth={2.1} />
+              </span>
 
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <h2 className="text-[15px] sm:text-base font-semibold tracking-tight text-[#111111] dark:text-[#f4f4f5] group-hover:text-[#4D7C0F] dark:group-hover:text-[#c4f82a] transition-colors truncate">
-                Il tuo Feed Per Te
-              </h2>
-              <p className="text-[13px] text-[#666666] dark:text-[#a1a1aa] truncate">
-                {feedPreferencesSubtitle}
-              </p>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h2 className="text-[15px] sm:text-base font-semibold tracking-tight text-[#111111] dark:text-[#f4f4f5] group-hover:text-[#4D7C0F] dark:group-hover:text-[#c4f82a] transition-colors truncate">
+                  Il tuo Feed Per Te
+                </h2>
+                <p className="text-[13px] text-[#666666] dark:text-[#a1a1aa] truncate">
+                  {feedPreferencesSubtitle}
+                </p>
+              </div>
+            </button>
+
+            <IconButton
+              variant="secondary"
+              liquid
+              size="md"
+              onClick={onOpenPreferences}
+              aria-label="Modifica preferenze del feed Per Te"
+              title="Modifica preferenze"
+            >
+              <SlidersHorizontal className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+            </IconButton>
+          </div>
+
+          {onOpenOnboarding && (
+            <div className="pt-3 border-t border-black/8 dark:border-white/[0.07] flex items-center justify-between gap-3">
+              <span className="text-xs text-[#666666] dark:text-[#a1a1aa]">
+                Vuoi rivedere i passaggi iniziali?
+              </span>
+              <button
+                type="button"
+                onClick={onOpenOnboarding}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4D7C0F] dark:text-[#c4f82a] hover:underline underline-offset-4 active:scale-[0.97] transition-all cursor-pointer shrink-0"
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" strokeWidth={2.1} />
+                <span>Rivedi guida rapida</span>
+              </button>
             </div>
-          </button>
-
-          <IconButton
-            variant="secondary"
-            liquid
-            size="md"
-            onClick={onOpenPreferences}
-            aria-label="Modifica preferenze del feed Per Te"
-            title="Modifica preferenze"
-          >
-            <SlidersHorizontal className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
-          </IconButton>
+          )}
         </motion.section>
 
         {/* ================================================================
             6. OPERATIONAL SECTIONS (MODERATION QUEUE, MY ARTICLES, DANGER ZONE)
            ================================================================ */}
         <div className="mt-5 space-y-4">
-          {/* Moderation Queue (Editors & Admins only) */}
-          {canModerate && onModerateArticle && onRefreshModeration && (
-            <ModerationQueueSection
-              items={moderationQueue}
-              loading={moderationLoading}
-              onRefresh={onRefreshModeration}
-              onOpenArticle={onOpenArticle}
-              onModerate={onModerateArticle}
-            />
-          )}
+          {/* Autonomous Moderation Queue (renders only for Editors & Admins) */}
+          <ModerationQueue
+            profile={currentUser}
+            onArticleModerated={onArticleModerated}
+            onOpenArticle={onOpenArticle}
+          />
 
           {/* I miei articoli */}
           <section
@@ -966,33 +977,74 @@ export const SearchSavedView: React.FC<SearchSavedViewProps> = ({
           {/* Install PWA Prompt (only renders when installable) */}
           <PWAInstallCard sectionLabel="Installa App sul Telefono" />
 
-          {/* Discreet Permanent Account Deletion (delete_own_account) */}
-          {onRequestDeleteAccount && (
+          {/* Account, Privacy e Termini + Eliminazione autonoma account (GDPR) */}
+          {(onOpenLegal || onRequestDeleteAccount) && (
             <section
-              aria-labelledby="danger-zone-heading"
-              className="rounded-[24px] bg-red-500/[0.03] dark:bg-white/[0.03] border border-red-500/20 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              aria-labelledby="account-privacy-heading"
+              className="rounded-[24px] bg-black/[0.035] dark:bg-white/[0.05] backdrop-blur-md border border-black/8 dark:border-white/[0.08] p-5 sm:p-6 space-y-4"
             >
-              <div className="min-w-0 space-y-1">
-                <h2
-                  id="danger-zone-heading"
-                  className="text-xs font-semibold uppercase tracking-[0.12em] text-red-500/90 dark:text-red-400"
-                >
-                  Zona pericolosa
-                </h2>
-                <p className="text-xs sm:text-sm text-[#666666] dark:text-[#a1a1aa] leading-relaxed">
-                  Elimina definitivamente il tuo profilo, le preferenze e gli articoli collegati.
-                </p>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2
+                    id="account-privacy-heading"
+                    className="text-sm sm:text-base font-bold tracking-tight text-[#111111] dark:text-[#f4f4f5]"
+                  >
+                    Privacy e impostazioni account
+                  </h2>
+                  <p className="text-xs text-[#666666] dark:text-[#a1a1aa] mt-0.5">
+                    Trasparenza GDPR, termini d&apos;uso e gestione dei tuoi dati
+                  </p>
+                </div>
               </div>
 
-              <Button
-                variant="danger"
-                size="md"
-                onClick={onRequestDeleteAccount}
-                className="self-start sm:self-auto shrink-0"
-              >
-                <Trash2 className="w-4 h-4" strokeWidth={2} />
-                <span>Elimina profilo</span>
-              </Button>
+              {onOpenLegal && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('privacy')}
+                  className="w-full rounded-2xl bg-black/[0.025] dark:bg-white/[0.04] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] border border-black/8 dark:border-white/[0.08] px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer group"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-full bg-[#c4f82a]/18 border border-[#c4f82a]/35 text-[#4D7C0F] dark:text-[#c4f82a] flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-4 h-4" strokeWidth={2.1} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-[#111111] dark:text-[#f4f4f5] group-hover:text-[#4D7C0F] dark:group-hover:text-[#c4f82a] transition-colors">
+                        Privacy e Termini
+                      </span>
+                      <span className="block text-xs text-[#666666] dark:text-[#a1a1aa] truncate">
+                        Informativa Privacy GDPR e Termini di Servizio
+                      </span>
+                    </span>
+                  </span>
+                  <ArrowUpRight
+                    className="w-4 h-4 text-[#666666] dark:text-[#a1a1aa] group-hover:text-[#4D7C0F] dark:group-hover:text-[#c4f82a] shrink-0 transition-colors"
+                    strokeWidth={2}
+                  />
+                </button>
+              )}
+
+              {onRequestDeleteAccount && (
+                <div className="pt-3 border-t border-black/8 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-red-500/90 dark:text-red-400">
+                      Diritto all&apos;oblio
+                    </h3>
+                    <p className="text-xs text-[#666666] dark:text-[#a1a1aa] leading-relaxed">
+                      Elimina in modo definitivo e autonomo il tuo profilo, le preferenze e i dati collegati.
+                    </p>
+                  </div>
+
+                  <Button
+                    variant="danger"
+                    size="md"
+                    onClick={onRequestDeleteAccount}
+                    className="self-start sm:self-auto shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" strokeWidth={2} />
+                    <span>Elimina account</span>
+                  </Button>
+                </div>
+              )}
             </section>
           )}
         </div>

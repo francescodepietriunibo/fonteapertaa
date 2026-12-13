@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   BadgeCheck,
   BarChart3,
   Camera,
+  Check,
   Clock,
   FileText,
-  ImagePlus,
   Link2,
   ListChecks,
   Loader2,
@@ -42,11 +43,23 @@ import {
 } from '../types';
 import { estimateReadingMinutes } from '../utils/dateUtils';
 import { compressImageFile } from '../utils/imageUtils';
-import { sanitizeTagList, stripHashPrefix } from '../utils/tagUtils';
+import {
+  hasLiveTag,
+  isLiveTagLabel,
+  sanitizeTagList,
+  stripHashPrefix,
+  withLiveTag,
+  withoutLiveTag,
+} from '../utils/tagUtils';
 import { RoleBadge, canPublishDirectly } from './RoleBadge';
-import { Button, IconButton, getButtonClasses } from './Button';
+import { Button, IconButton } from './Button';
 import { SwissImage } from './SwissImage';
 import { UserAvatar } from './UserAvatar';
+import {
+  isSafeHttpUrl,
+  isSupabaseConfigured,
+  uploadArticleSectionImageToSupabase,
+} from '../lib/supabase';
 
 interface ArticleEditorViewProps {
   currentUser: UserAccount;
@@ -104,8 +117,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 }) => {
   const isEditMode = Boolean(editingArticle);
 
-  const [format, setFormat] = useState<ArticleFormat>(editingArticle?.format ?? 'deep-dive');
-  const [isLive, setIsLive] = useState(Boolean(editingArticle?.isLive));
+  const initialIsLive = Boolean(
+    editingArticle?.isLive || hasLiveTag(editingArticle?.tags)
+  );
+  const [format, setFormat] = useState<ArticleFormat>(
+    editingArticle?.format ?? (initialIsLive ? 'flash' : 'deep-dive')
+  );
+  const [isLive, setIsLive] = useState(initialIsLive);
   const [title, setTitle] = useState(editingArticle?.title ?? '');
   const [summary, setSummary] = useState(editingArticle?.summary ?? '');
 
@@ -118,6 +136,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const [coverMeta, setCoverMeta] = useState<string | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
+  const [coverUrlDraft, setCoverUrlDraft] = useState('');
+  const [coverError, setCoverError] = useState<string | null>(null);
+
+  const [galleryImages, setGalleryImages] = useState<string[]>(() =>
+    Array.isArray(editingArticle?.galleryImages) ? [...editingArticle.galleryImages] : []
+  );
+  const [sectionUrlDrafts, setSectionUrlDrafts] = useState<Record<string, string>>({});
 
   const [showFactsBuilder, setShowFactsBuilder] = useState(
     Boolean(editingArticle?.facts && editingArticle.facts.length > 0)
@@ -165,7 +190,14 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
   const [sections, setSections] = useState<ArticleSection[]>(
     editingArticle?.sections && editingArticle.sections.length > 0
-      ? editingArticle.sections.map((s) => ({ ...s }))
+      ? editingArticle.sections.map((s) => {
+          const resolvedImg = s.imageUrl || s.image_url || undefined;
+          return {
+            ...s,
+            imageUrl: resolvedImg,
+            image_url: resolvedImg,
+          };
+        })
       : [
           {
             id: makeId('sec'),
@@ -175,10 +207,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         ]
   );
 
-  const [sectionUploadingId, setSectionUploadingId] = useState<string | null>(null);
+  const [sectionUploadingMap, setSectionUploadingMap] = useState<Record<string, boolean>>({});
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
+  const [sectionUrlOpenMap, setSectionUrlOpenMap] = useState<Record<string, boolean>>({});
   const [tags, setTags] = useState<string[]>(() => {
     const cleaned = sanitizeTagList(editingArticle?.tags ?? []);
-    return cleaned.length > 0 ? cleaned : ['Attualità'];
+    const base = cleaned.length > 0 ? cleaned : ['Attualità'];
+    return initialIsLive ? withLiveTag(base) : base;
   });
   const [customTagInput, setCustomTagInput] = useState('');
   const [localTags, setLocalTags] = useState<string[]>(() => {
@@ -193,8 +228,11 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   useEffect(() => {
     setFormError(null);
     if (editingArticle) {
-      setFormat(editingArticle.format);
-      setIsLive(Boolean(editingArticle.isLive));
+      const editIsLive = Boolean(
+        editingArticle.isLive || hasLiveTag(editingArticle.tags)
+      );
+      setFormat(editIsLive ? 'flash' : editingArticle.format);
+      setIsLive(editIsLive);
       setTitle(editingArticle.title);
       setSummary(editingArticle.summary);
       setCoAuthor(editingArticle.coAuthor ?? null);
@@ -202,6 +240,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       setCoverCaption(editingArticle.coverCaption ?? '');
       setCoverMeta(null);
       setShowCoverUrlInput(false);
+      setCoverUrlDraft('');
+      setCoverError(null);
+      setGalleryImages(
+        Array.isArray(editingArticle.galleryImages) ? [...editingArticle.galleryImages] : []
+      );
+      setSectionUrlDrafts({});
       setShowFactsBuilder(Boolean(editingArticle.facts && editingArticle.facts.length > 0));
       setFacts(
         editingArticle.facts && editingArticle.facts.length > 0
@@ -235,12 +279,23 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       );
       setSections(
         editingArticle.sections.length > 0
-          ? editingArticle.sections.map((s) => ({ ...s }))
+          ? editingArticle.sections.map((s) => {
+              const resolvedImg = s.imageUrl || s.image_url || undefined;
+              return {
+                ...s,
+                imageUrl: resolvedImg,
+                image_url: resolvedImg,
+              };
+            })
           : [{ id: makeId('sec'), heading: '', content: '' }]
       );
+      setSectionUploadingMap({});
+      setSectionErrors({});
+      setSectionUrlOpenMap({});
       const cleanedEditTags = sanitizeTagList(editingArticle.tags);
       const cleanedEditLocal = sanitizeTagList(editingArticle.localTags);
-      setTags(cleanedEditTags.length > 0 ? cleanedEditTags : ['Attualità']);
+      const baseEditTags = cleanedEditTags.length > 0 ? cleanedEditTags : ['Attualità'];
+      setTags(editIsLive ? withLiveTag(baseEditTags) : baseEditTags);
       setLocalTags(cleanedEditLocal.length > 0 ? cleanedEditLocal : ['Italia']);
     } else {
       setFormat('deep-dive');
@@ -252,6 +307,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       setCoverCaption('');
       setCoverMeta(null);
       setShowCoverUrlInput(false);
+      setCoverUrlDraft('');
+      setCoverError(null);
+      setGalleryImages([]);
+      setSectionUrlDrafts({});
+      setSectionUploadingMap({});
+      setSectionErrors({});
+      setSectionUrlOpenMap({});
       setShowFactsBuilder(false);
       setFacts([
         { id: makeId('fact'), key: 'Luogo', value: '' },
@@ -274,6 +336,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   }, [editingArticle?.id]);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+  const sectionFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const sourcesSectionRef = useRef<HTMLElement | null>(null);
   const pollSectionRef = useRef<HTMLElement | null>(null);
   const marketSectionRef = useRef<HTMLElement | null>(null);
@@ -382,20 +445,44 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setCoverUploading(true);
+    setCoverError(null);
     setFormError(null);
     try {
       const result = await compressImageFile(file, 1000, 0.8);
       setCoverImage(result.dataUrl);
       setCoverMeta(`${result.width}×${result.height}px · ${result.kb} KB`);
+      setShowCoverUrlInput(false);
+      setCoverUrlDraft('');
     } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : 'Errore durante la compressione dell’immagine.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'Errore durante la compressione dell’immagine.';
+      setCoverError(msg);
+      setFormError(msg);
     } finally {
       setCoverUploading(false);
       if (coverFileInputRef.current) coverFileInputRef.current.value = '';
     }
   };
+
+  const handleApplyCoverUrl = () => {
+    const trimmed = coverUrlDraft.trim();
+    if (!trimmed) {
+      setCoverError('Incolla un URL immagine valido (https://...) prima di applicare.');
+      return;
+    }
+    if (!isSafeHttpUrl(trimmed)) {
+      setCoverError('Inserisci un URL completo che inizi con https:// o http://.');
+      return;
+    }
+    setCoverError(null);
+    setCoverImage(trimmed);
+    setCoverMeta(null);
+    setCoverUrlDraft('');
+    setShowCoverUrlInput(false);
+  };
+
+  const hasSectionUploading = Object.values(sectionUploadingMap).some(Boolean);
+  const isAnyImageUploading = coverUploading || hasSectionUploading;
 
   const handleSectionFileChange = async (
     sectionId: string,
@@ -403,26 +490,87 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setSectionUploadingId(sectionId);
+
+    setSectionUploadingMap((prev) => ({ ...prev, [sectionId]: true }));
+    setSectionErrors((prev) => {
+      const next = { ...prev };
+      delete next[sectionId];
+      return next;
+    });
     setFormError(null);
+
     try {
-      const result = await compressImageFile(file, 1000, 0.8);
+      let resolvedPublicUrl: string;
+      if (isSupabaseConfigured) {
+        resolvedPublicUrl = await uploadArticleSectionImageToSupabase(
+          currentUser.id,
+          sectionId,
+          file
+        );
+      } else {
+        const result = await compressImageFile(file, 1200, 0.82);
+        resolvedPublicUrl = result.dataUrl;
+      }
+
       setSections((prev) =>
         prev.map((sec) =>
           sec.id === sectionId
             ? {
                 ...sec,
-                imageUrl: result.dataUrl,
-                imageCaption: sec.imageCaption || `Foto dal campo (${result.kb} KB)`,
+                imageUrl: resolvedPublicUrl,
+                image_url: resolvedPublicUrl,
               }
             : sec
         )
       );
+      setSectionUrlOpenMap((prev) => ({ ...prev, [sectionId]: false }));
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Errore nel caricamento della foto.');
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Errore nel caricamento dell’immagine della sezione.';
+      setSectionErrors((prev) => ({ ...prev, [sectionId]: message }));
+      setFormError(message);
     } finally {
-      setSectionUploadingId(null);
+      setSectionUploadingMap((prev) => {
+        const next = { ...prev };
+        delete next[sectionId];
+        return next;
+      });
+      const inputEl = sectionFileInputRefs.current[sectionId];
+      if (inputEl) inputEl.value = '';
     }
+  };
+
+  const handleApplySectionImageUrl = (sectionId: string) => {
+    const draft = (sectionUrlDrafts[sectionId] ?? '').trim();
+    if (!draft) {
+      setSectionErrors((prev) => ({
+        ...prev,
+        [sectionId]: 'Incolla un URL immagine valido (https://...) per questa sezione.',
+      }));
+      return;
+    }
+    if (!isSafeHttpUrl(draft)) {
+      setSectionErrors((prev) => ({
+        ...prev,
+        [sectionId]: 'URL immagine non valido: deve iniziare con https:// o http://.',
+      }));
+      return;
+    }
+    setSectionErrors((prev) => {
+      const next = { ...prev };
+      delete next[sectionId];
+      return next;
+    });
+    setFormError(null);
+    updateSection(sectionId, { imageUrl: draft, image_url: draft });
+    setSectionUrlDrafts((prev) => {
+      const next = { ...prev };
+      delete next[sectionId];
+      return next;
+    });
+    setSectionUrlOpenMap((prev) => ({ ...prev, [sectionId]: false }));
   };
 
   const addFactRow = () => {
@@ -458,27 +606,6 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         content: '',
       },
     ]);
-  };
-
-  const handleToolbarAddImage = () => {
-    setSections((prev) => {
-      const last = prev[prev.length - 1];
-      if (last && last.imageUrl === undefined) {
-        return prev.map((s, idx) =>
-          idx === prev.length - 1 ? { ...s, imageUrl: '', imageCaption: '' } : s
-        );
-      }
-      return [
-        ...prev,
-        {
-          id: makeId('sec'),
-          heading: '',
-          content: '',
-          imageUrl: '',
-          imageCaption: '',
-        },
-      ];
-    });
   };
 
   const handleToolbarAddSource = () => {
@@ -587,7 +714,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     setSections((prev) => prev.filter((sec) => sec.id !== id));
   };
 
+  const handleSetLiveMode = (nextLive: boolean) => {
+    setIsLive(nextLive);
+    setFormat(nextLive ? 'flash' : 'deep-dive');
+    setTags((prev) => (nextLive ? withLiveTag(prev) : withoutLiveTag(prev)));
+  };
+
   const toggleTag = (tag: string) => {
+    if (isLiveTagLabel(tag)) {
+      handleSetLiveMode(!isLive);
+      return;
+    }
     setTags((prev) => {
       const exists = prev.some((t) => t.toLowerCase() === tag.toLowerCase());
       if (exists) {
@@ -598,12 +735,15 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   };
 
   const addCustomTag = () => {
-    const clean = customTagInput
-      .trim()
-      .replace(/^#+/, '')
-      .replace(/\s+/g, '');
+    const clean = stripHashPrefix(customTagInput).replace(/\s+/g, ' ');
     if (!clean) return;
-    const formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
+    if (isLiveTagLabel(clean)) {
+      handleSetLiveMode(true);
+      setCustomTagInput('');
+      return;
+    }
+    const compact = clean.replace(/\s+/g, '');
+    const formatted = compact.charAt(0).toUpperCase() + compact.slice(1);
     if (!tags.some((t) => t.toLowerCase() === formatted.toLowerCase())) {
       setTags((prev) => [...prev, formatted]);
     }
@@ -636,6 +776,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (publishing) return;
+    if (isAnyImageUploading) {
+      setFormError('Caricamento immagini in corso: attendi il completamento prima di pubblicare.');
+      return;
+    }
     setFormError(null);
 
     if (!title.trim()) {
@@ -648,11 +792,17 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     }
 
     const validSections = sections
-      .filter((s) => s.content.trim() || s.imageUrl?.trim())
-      .map((s) => ({
-        ...s,
-        heading: s.heading?.trim() || undefined,
-      }));
+      .filter((s) => s.content.trim() || s.imageUrl?.trim() || s.image_url?.trim())
+      .map((s) => {
+        const resolvedUrl = (s.imageUrl ?? s.image_url ?? '').trim() || undefined;
+        return {
+          ...s,
+          heading: s.heading?.trim() || undefined,
+          imageUrl: resolvedUrl,
+          image_url: resolvedUrl,
+          imageCaption: s.imageCaption?.trim() || undefined,
+        };
+      });
 
     if (validSections.length === 0) {
       setFormError('Scrivi il testo dell’articolo prima di pubblicare.');
@@ -676,14 +826,20 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           }
         : undefined;
 
+    const sanitizedTags = sanitizeTagList(tags);
+    const finalTags = isLive
+      ? withLiveTag(sanitizedTags.length > 0 ? sanitizedTags : ['Attualità'])
+      : withoutLiveTag(sanitizedTags);
+
     const draftPayload: NewArticleDraft = {
-      format,
-      isLive: format === 'flash' ? isLive : false,
+      format: isLive ? 'flash' : format,
+      isLive,
       title: title.trim(),
       summary: summary.trim(),
       coverImage: coverImage.trim(),
       coverCaption: coverCaption.trim() || title.trim(),
-      tags: tags.length > 0 ? tags : ['Attualità'],
+      galleryImages: galleryImages.filter((url) => Boolean(url && url.trim())),
+      tags: finalTags.length > 0 ? finalTags : ['Attualità'],
       localTags: localTags.length > 0 ? localTags : ['Italia'],
       facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
       sources: showSourcesBuilder
@@ -720,13 +876,25 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     }
   };
 
+  const customUserTags = useMemo(() => {
+    const standardLower = new Set(TOPIC_TAGS.map((t) => t.toLowerCase()));
+    return tags
+      .map((t) => stripHashPrefix(t))
+      .filter((t) => Boolean(t) && !isLiveTagLabel(t) && !standardLower.has(t.toLowerCase()));
+  }, [tags]);
+
+  const visibleTopicTagsCount = useMemo(
+    () => tags.filter((t) => !isLiveTagLabel(stripHashPrefix(t))).length,
+    [tags]
+  );
+
   return (
     <form
       onSubmit={handleSubmit}
-      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28 space-y-6"
+      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 pb-32 space-y-6"
     >
-      {/* Native iOS Top Action Bar: Author Identity, Live Reading Time, Annulla + Pubblica */}
-      <div className="space-y-3">
+      {/* Sticky Top Action Bar: Author Identity, Single Primary Pubblica/Salva CTA + Annulla */}
+      <div className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-[#F6F6F4]/90 dark:bg-[#09090b]/90 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/[0.08] space-y-2.5">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex items-center -space-x-2 shrink-0">
@@ -734,7 +902,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 name={currentUser.name}
                 avatarUrl={currentUser.avatarUrl}
                 avatarGradient={currentUser.avatarGradient}
-                sizeClassName="w-8 h-8 ring-2 ring-[#F6F6F4] dark:ring-[#0A0A0A]"
+                sizeClassName="w-8 h-8 ring-2 ring-[#F6F6F4] dark:ring-[#09090b]"
                 textClassName="text-xs"
               />
               {coAuthor && (
@@ -742,7 +910,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   name={coAuthor.name}
                   avatarUrl={coAuthor.avatarUrl}
                   avatarGradient={coAuthor.avatarGradient}
-                  sizeClassName="w-8 h-8 ring-2 ring-[#F6F6F4] dark:ring-[#0A0A0A]"
+                  sizeClassName="w-8 h-8 ring-2 ring-[#F6F6F4] dark:ring-[#09090b]"
                   textClassName="text-xs"
                 />
               )}
@@ -772,26 +940,59 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button variant="secondary" size="sm" onClick={onCancel}>
+            <Button variant="secondary" size="sm" disabled={publishing} onClick={onCancel}>
               Annulla
             </Button>
 
-            <Button type="submit" variant="primary" size="sm" disabled={publishing}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={publishing || isAnyImageUploading}
+            >
               {publishing ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>{isEditMode ? 'Salvataggio...' : 'Pubblicazione...'}</span>
                 </>
+              ) : isAnyImageUploading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Caricamento immagini in corso...</span>
+                </>
               ) : (
                 <span>
-                  {isEditMode ? 'Salva modifiche' : isLive ? 'Pubblica live' : 'Pubblica'}
+                  {isEditMode
+                    ? 'Salva modifiche'
+                    : !canPublishDirectly(currentUser.accountRole)
+                    ? 'Invia'
+                    : 'Pubblica'}
                 </span>
               )}
             </Button>
           </div>
         </div>
 
-        {/* Collaborative Co-Author Selector Strip */}
+        {formError && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-[#EF4444]/10 border border-[#EF4444]/25 px-3.5 py-2.5 flex items-start justify-between gap-2 text-xs sm:text-sm font-medium text-[#EF4444]"
+          >
+            <span>{formError}</span>
+            <button
+              type="button"
+              onClick={() => setFormError(null)}
+              aria-label="Chiudi errore"
+              className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer mt-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Collaborative Co-Author Selector Strip */}
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           {coAuthor ? (
             <div className="inline-flex items-center gap-2 pl-2.5 pr-2 py-1 rounded-full bg-[#c4f82a]/20 border border-[#c4f82a]/40 text-xs font-semibold text-[#111111] dark:text-zinc-100">
@@ -827,6 +1028,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   type="text"
                   value={coAuthorQuery}
                   onChange={(e) => setCoAuthorQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
                   placeholder="Cerca contributore per nome o @username..."
                   aria-label="Cerca co-autore"
                   className="w-full min-h-[38px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
@@ -915,11 +1119,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           role="switch"
           aria-checked={isLive}
           aria-label="Attiva articolo in diretta"
-          onClick={() => {
-            const next = !isLive;
-            setIsLive(next);
-            setFormat(next ? 'flash' : 'deep-dive');
-          }}
+          onClick={() => handleSetLiveMode(!isLive)}
           className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 active:scale-[0.96] cursor-pointer ${
             isLive ? 'bg-[#EF4444]' : 'bg-black/15 dark:bg-white/20'
           }`}
@@ -936,6 +1136,15 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       <div className="w-full px-1 space-y-6">
         {/* Borderless Cover Image Strip */}
         <div className="space-y-3">
+          <input
+            ref={coverFileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) => void handleCoverFileChange(e)}
+            className="hidden"
+            id="news-cover-upload"
+          />
+
           {coverImage ? (
             <div className="space-y-2">
               <div className="relative rounded-2xl overflow-hidden border border-black/8 dark:border-white/10">
@@ -945,20 +1154,44 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   aspectClassName="aspect-[16/9]"
                   className="rounded-2xl"
                 />
+                <div className="absolute top-3 left-3">
+                  <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-[#c4f82a]">
+                    Copertina
+                  </span>
+                </div>
                 <div className="absolute top-3 right-3 flex items-center gap-1.5">
                   {coverMeta && (
-                    <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md text-[11px] font-medium text-white tabular-nums-clean">
+                    <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md text-[11px] font-medium text-white tabular-nums-clean">
                       {coverMeta}
                     </span>
                   )}
                   <Button
+                    type="button"
                     variant="secondary"
+                    darkSurface
+                    size="xs"
+                    disabled={coverUploading}
+                    onClick={() => coverFileInputRef.current?.click()}
+                    aria-label="Cambia immagine di copertina"
+                    className="bg-black/65"
+                  >
+                    {coverUploading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#c4f82a]" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5 text-[#c4f82a]" />
+                    )}
+                    <span>Cambia</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
                     darkSurface
                     size="xs"
                     onClick={() => {
                       setCoverImage('');
                       setCoverCaption('');
                       setCoverMeta(null);
+                      setCoverError(null);
                     }}
                     aria-label="Rimuovi foto di copertina"
                     className="bg-black/65"
@@ -972,6 +1205,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                 type="text"
                 value={coverCaption}
                 onChange={(e) => setCoverCaption(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault();
+                }}
                 placeholder="Didascalia e credito fotografico (opzionale)..."
                 aria-label="Didascalia immagine di copertina"
                 className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#c4f82a]"
@@ -979,17 +1215,12 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={coverFileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => void handleCoverFileChange(e)}
-                className="hidden"
-                id="news-cover-upload"
-              />
-              <label
-                htmlFor="news-cover-upload"
-                className={getButtonClasses('secondary', 'xs')}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={coverUploading}
+                onClick={() => coverFileInputRef.current?.click()}
               >
                 {coverUploading ? (
                   <>
@@ -1002,12 +1233,16 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                     <span>Aggiungi copertina</span>
                   </>
                 )}
-              </label>
+              </Button>
 
               <Button
-                variant="secondary"
-                size="xs"
-                onClick={() => setShowCoverUrlInput((v) => !v)}
+                type="button"
+                variant={showCoverUrlInput ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => {
+                  setShowCoverUrlInput((v) => !v);
+                  setCoverError(null);
+                }}
               >
                 <Link2 className="w-3.5 h-3.5" />
                 <span>URL copertina</span>
@@ -1016,17 +1251,41 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           )}
 
           {showCoverUrlInput && !coverImage && (
-            <input
-              type="url"
-              value={coverImage}
-              onChange={(e) => {
-                setCoverImage(e.target.value);
-                setCoverMeta(null);
-              }}
-              placeholder="Incolla URL immagine (https://...)"
-              aria-label="URL immagine di copertina"
-              className="w-full bg-transparent border-b border-black/15 dark:border-white/15 pb-2 text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
-            />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="url"
+                value={coverUrlDraft}
+                onChange={(e) => {
+                  setCoverUrlDraft(e.target.value);
+                  if (coverError) setCoverError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleApplyCoverUrl();
+                  }
+                }}
+                placeholder="Incolla URL copertina (https://...)"
+                aria-label="URL immagine di copertina"
+                className="flex-1 min-h-[40px] px-3.5 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/70 focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+              />
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleApplyCoverUrl}
+                className="shrink-0"
+              >
+                <Check className="w-3.5 h-3.5" strokeWidth={2.4} />
+                <span>Applica URL</span>
+              </Button>
+            </div>
+          )}
+
+          {coverError && (
+            <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+              {coverError}
+            </p>
           )}
         </div>
 
@@ -1055,44 +1314,41 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
         {/* Multi-Section Borderless Article Body */}
         <section aria-label="Corpo dell'articolo" className="space-y-8">
-          {sections.map((section, idx) => (
-            <div
-              key={section.id}
-              className={`space-y-2 ${
-                idx > 0 ? 'pt-6 border-t border-black/[0.08] dark:border-white/[0.08]' : ''
-              }`}
-            >
-              {/* Subtle Section Utility Controls */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]/75 dark:text-[#9A9A9A]/75 tabular-nums-clean">
-                  Sezione {String(idx + 1).padStart(2, '0')}
-                </span>
+          {sections.map((section, idx) => {
+            const sectionImageUrl = (section.imageUrl || section.image_url || '').trim();
+            const isSectionUploading = Boolean(sectionUploadingMap[section.id]);
+            const sectionError = sectionErrors[section.id];
+            const isSectionUrlOpen = Boolean(sectionUrlOpenMap[section.id]);
 
-                <div className="flex items-center gap-1.5">
-                  <IconButton
-                    variant={section.imageUrl !== undefined ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() =>
-                      updateSection(
-                        section.id,
-                        section.imageUrl === undefined
-                          ? { imageUrl: '', imageCaption: '' }
-                          : { imageUrl: undefined, imageCaption: undefined }
-                      )
-                    }
-                    aria-label={
-                      section.imageUrl === undefined
-                        ? 'Aggiungi immagine a questa sezione'
-                        : 'Rimuovi blocco immagine'
-                    }
-                    title="Immagine della sezione"
-                  >
-                    <ImagePlus className="w-4 h-4 shrink-0" strokeWidth={2} />
-                  </IconButton>
+            return (
+              <div
+                key={section.id}
+                className={`space-y-2.5 ${
+                  idx > 0 ? 'pt-6 border-t border-black/[0.08] dark:border-white/[0.08]' : ''
+                }`}
+              >
+                {/* Dedicated, Isolated File Input per Section (never collides with Cover or other sections) */}
+                <input
+                  ref={(el) => {
+                    sectionFileInputRefs.current[section.id] = el;
+                  }}
+                  id={`section-image-upload-${section.id}`}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleSectionFileChange(section.id, e)}
+                  className="hidden"
+                />
+
+                {/* Subtle Section Utility Controls */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#666666]/75 dark:text-[#9A9A9A]/75 tabular-nums-clean">
+                    Sezione {String(idx + 1).padStart(2, '0')}
+                  </span>
 
                   {sections.length > 1 && (
-                    <>
+                    <div className="flex items-center gap-1.5">
                       <IconButton
+                        type="button"
                         variant="secondary"
                         size="sm"
                         onClick={() => moveSection(idx, -1)}
@@ -1103,6 +1359,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         <ArrowUp className="w-4 h-4 shrink-0" strokeWidth={2} />
                       </IconButton>
                       <IconButton
+                        type="button"
                         variant="secondary"
                         size="sm"
                         onClick={() => moveSection(idx, 1)}
@@ -1113,6 +1370,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                         <ArrowDown className="w-4 h-4 shrink-0" strokeWidth={2} />
                       </IconButton>
                       <IconButton
+                        type="button"
                         variant="danger"
                         size="sm"
                         onClick={() => removeSection(section.id)}
@@ -1121,169 +1379,282 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                       >
                         <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                       </IconButton>
-                    </>
+                    </div>
                   )}
                 </div>
-              </div>
 
-              {/* Borderless Typographic H2 Subheading Input */}
-              <input
-                type="text"
-                value={section.heading ?? ''}
-                onChange={(e) => updateSection(section.id, { heading: e.target.value })}
-                placeholder={
-                  idx === 0
-                    ? 'Sottotitolo di sezione H2 (opzionale)'
-                    : `Sottotitolo sezione ${idx + 1} (H2)`
-                }
-                aria-label={`Sottotitolo sezione ${idx + 1}`}
-                className="w-full text-[19px] font-bold tracking-[-0.015em] bg-transparent border-b border-black/10 dark:border-white/10 pb-2 mb-2 text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/50 dark:placeholder:text-[#9A9A9A]/50 focus:outline-none focus:border-[#84CC16] transition-colors"
-              />
+                {/* Borderless Typographic H2 Subheading Input */}
+                <input
+                  type="text"
+                  value={section.heading ?? ''}
+                  onChange={(e) => updateSection(section.id, { heading: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder={
+                    idx === 0
+                      ? 'Sottotitolo di sezione H2 (opzionale)'
+                      : `Sottotitolo sezione ${idx + 1} (H2)`
+                  }
+                  aria-label={`Sottotitolo sezione ${idx + 1}`}
+                  className="w-full text-[19px] font-bold tracking-[-0.015em] bg-transparent border-b border-black/10 dark:border-white/10 pb-2 mb-2 text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/50 dark:placeholder:text-[#9A9A9A]/50 focus:outline-none focus:border-[#84CC16] transition-colors"
+                />
 
-              {/* Full-Width Borderless Auto-Expanding Paragraph Textarea */}
-              <AutoResizeTextarea
-                value={section.content}
-                onChange={(val) => updateSection(section.id, { content: val })}
-                minHeightPx={160}
-                placeholder="Scrivi il paragrafo in modo chiaro, verificato e diretto..."
-                aria-label={`Testo del paragrafo ${idx + 1}`}
-                className="w-full min-h-[160px] text-[17px] leading-[1.65] tracking-[-0.005em] bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/50 dark:placeholder:text-[#9A9A9A]/50 resize-none overflow-hidden focus:outline-none"
-              />
+                {/* Full-Width Borderless Auto-Expanding Paragraph Textarea */}
+                <AutoResizeTextarea
+                  value={section.content}
+                  onChange={(val) => updateSection(section.id, { content: val })}
+                  minHeightPx={160}
+                  placeholder="Scrivi il paragrafo in modo chiaro, verificato e diretto..."
+                  aria-label={`Testo del paragrafo ${idx + 1}`}
+                  className="w-full min-h-[160px] text-[17px] leading-[1.65] tracking-[-0.005em] bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/50 dark:placeholder:text-[#9A9A9A]/50 resize-none overflow-hidden focus:outline-none"
+                />
 
-              {/* Optional Inline Section Image + Caption */}
-              {section.imageUrl !== undefined && (
-                <div className="pt-2 space-y-2.5">
-                  {section.imageUrl ? (
+                {/* Dedicated Per-Section Image Upload / Preview Block */}
+                <div className="pt-1 space-y-2.5">
+                  {sectionImageUrl ? (
                     <div className="space-y-2">
-                      <div className="relative rounded-2xl overflow-hidden border border-black/8 dark:border-white/10">
+                      <div className="relative rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 bg-black/[0.04] dark:bg-white/[0.04]">
                         <SwissImage
-                          src={section.imageUrl}
-                          alt={section.imageCaption || 'Immagine della sezione'}
+                          src={sectionImageUrl}
+                          alt={section.imageCaption || `Immagine sezione ${idx + 1}`}
                           aspectClassName="aspect-[16/10]"
                           className="rounded-2xl"
                         />
-                        <Button
-                          variant="secondary"
-                          darkSurface
-                          size="xs"
-                          onClick={() =>
-                            updateSection(section.id, {
-                              imageUrl: undefined,
-                              imageCaption: undefined,
-                            })
-                          }
-                          aria-label="Rimuovi immagine della sezione"
-                          className="absolute top-2.5 right-2.5 bg-black/65"
-                        >
-                          <X className="w-3.5 h-3.5" strokeWidth={2.25} />
-                          <span>Rimuovi</span>
-                        </Button>
+
+                        {isSectionUploading && (
+                          <div className="absolute inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center gap-2 text-xs font-semibold text-white">
+                            <Loader2 className="w-4 h-4 animate-spin text-[#c4f82a]" />
+                            <span>Sostituzione immagine...</span>
+                          </div>
+                        )}
+
+                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                          <IconButton
+                            type="button"
+                            variant="secondary"
+                            darkSurface
+                            size="sm"
+                            disabled={isSectionUploading}
+                            onClick={() => sectionFileInputRefs.current[section.id]?.click()}
+                            aria-label={`Sostituisci immagine della sezione ${idx + 1}`}
+                            title="Sostituisci immagine"
+                            className="bg-black/65"
+                          >
+                            {isSectionUploading ? (
+                              <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#c4f82a]" />
+                            ) : (
+                              <Camera className="w-4 h-4 shrink-0 text-[#c4f82a]" strokeWidth={2} />
+                            )}
+                          </IconButton>
+
+                          <IconButton
+                            type="button"
+                            variant="danger"
+                            darkSurface
+                            size="sm"
+                            disabled={isSectionUploading}
+                            onClick={() => {
+                              updateSection(section.id, {
+                                imageUrl: undefined,
+                                image_url: undefined,
+                                imageCaption: undefined,
+                              });
+                              setSectionErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[section.id];
+                                return next;
+                              });
+                            }}
+                            aria-label={`Rimuovi immagine della sezione ${idx + 1}`}
+                            title="Rimuovi immagine"
+                            className="bg-black/65"
+                          >
+                            <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
+                          </IconButton>
+                        </div>
                       </div>
+
                       <input
                         type="text"
                         value={section.imageCaption ?? ''}
                         onChange={(e) => updateSection(section.id, { imageCaption: e.target.value })}
-                        placeholder="Didascalia della foto..."
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.preventDefault();
+                        }}
+                        placeholder="Didascalia della foto (opzionale)..."
+                        aria-label={`Didascalia immagine sezione ${idx + 1}`}
                         className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#666666] dark:text-[#9A9A9A] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#c4f82a]"
                       />
                     </div>
                   ) : (
-                    <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-dashed border-black/15 dark:border-white/15 p-3.5 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className={getButtonClasses('secondary', 'xs')}>
-                          {sectionUploadingId === section.id ? (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          disabled={isSectionUploading}
+                          onClick={() => sectionFileInputRefs.current[section.id]?.click()}
+                        >
+                          {isSectionUploading ? (
                             <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.25} />
-                              <span>Ottimizzazione...</span>
+                              <Loader2
+                                className="w-3.5 h-3.5 animate-spin text-[#4D7C0F] dark:text-[#c4f82a]"
+                                strokeWidth={2.25}
+                              />
+                              <span>Caricamento immagine...</span>
                             </>
                           ) : (
                             <>
-                              <Camera className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.25} />
-                              <span>Carica foto sezione</span>
+                              <Camera
+                                className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]"
+                                strokeWidth={2.2}
+                              />
+                              <span>Aggiungi immagine</span>
                             </>
                           )}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => void handleSectionFileChange(section.id, e)}
-                            className="hidden"
-                          />
-                        </label>
+                        </Button>
 
                         <Button
-                          variant="danger"
+                          type="button"
+                          variant={isSectionUrlOpen ? 'primary' : 'secondary'}
                           size="xs"
+                          disabled={isSectionUploading}
                           onClick={() =>
-                            updateSection(section.id, {
-                              imageUrl: undefined,
-                              imageCaption: undefined,
-                            })
+                            setSectionUrlOpenMap((prev) => ({
+                              ...prev,
+                              [section.id]: !prev[section.id],
+                            }))
                           }
                         >
-                          Chiudi
+                          <Link2 className="w-3.5 h-3.5" strokeWidth={2.1} />
+                          <span>Da URL</span>
                         </Button>
                       </div>
 
-                      <input
-                        type="url"
-                        value={section.imageUrl}
-                        onChange={(e) => updateSection(section.id, { imageUrl: e.target.value })}
-                        placeholder="Oppure incolla URL immagine..."
-                        className="w-full bg-transparent border-b border-black/10 dark:border-white/10 pb-1.5 text-xs text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/60 focus:outline-none focus:border-[#84CC16]"
-                      />
+                      {isSectionUrlOpen && (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="url"
+                            value={sectionUrlDrafts[section.id] ?? ''}
+                            onChange={(e) => {
+                              setSectionUrlDrafts((prev) => ({
+                                ...prev,
+                                [section.id]: e.target.value,
+                              }));
+                              if (sectionErrors[section.id]) {
+                                setSectionErrors((prev) => {
+                                  const next = { ...prev };
+                                  delete next[section.id];
+                                  return next;
+                                });
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleApplySectionImageUrl(section.id);
+                              }
+                            }}
+                            placeholder="Incolla URL immagine sezione (https://...)"
+                            aria-label={`URL immagine sezione ${idx + 1}`}
+                            className="flex-1 min-w-0 h-8 px-3 rounded-full bg-white/80 dark:bg-white/[0.05] border border-black/10 dark:border-white/10 text-xs text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666]/60 focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+                          />
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => handleApplySectionImageUrl(section.id)}
+                            className="shrink-0"
+                          >
+                            Aggiungi URL
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {sectionError && (
+                    <div
+                      role="alert"
+                      className="rounded-2xl bg-red-500/10 border border-red-500/25 px-3 py-2 flex items-start justify-between gap-2 text-xs font-medium text-red-600 dark:text-red-400"
+                    >
+                      <span className="inline-flex items-start gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{sectionError}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSectionErrors((prev) => {
+                            const next = { ...prev };
+                            delete next[section.id];
+                            return next;
+                          })
+                        }
+                        aria-label="Chiudi errore immagine sezione"
+                        className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </section>
 
-        {/* Unified Pill Toolbar */}
+        {/* Clean Uniform Block Insertion Row */}
         <div className="pt-3 flex flex-wrap items-center gap-2 border-t border-black/8 dark:border-white/10">
-          <Button variant="secondary" size="md" onClick={addSection}>
-            <Plus className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.3} />
+          <Button
+            variant="secondary"
+            size="xs"
+            onClick={addSection}
+            className="h-auto text-xs px-3.5 py-2 rounded-full"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.3} />
             <span>Aggiungi Sezione</span>
-          </Button>
-
-          <Button variant="secondary" size="md" onClick={handleToolbarAddImage}>
-            <ImagePlus className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" strokeWidth={2.1} />
-            <span>Immagine</span>
           </Button>
 
           <Button
             variant={showSourcesBuilder ? 'primary' : 'secondary'}
-            size="md"
+            size="xs"
             onClick={handleToolbarAddSource}
+            className="h-auto text-xs px-3.5 py-2 rounded-full"
           >
-            <FileText className="w-4 h-4" strokeWidth={2.1} />
-            <span>Fonte</span>
+            <FileText className="w-3.5 h-3.5" strokeWidth={2.1} />
+            <span>+ Fonte</span>
           </Button>
 
           <Button
             variant={showFactsBuilder ? 'primary' : 'secondary'}
-            size="md"
+            size="xs"
             onClick={() => setShowFactsBuilder((v) => !v)}
+            className="h-auto text-xs px-3.5 py-2 rounded-full"
           >
-            <ListChecks className="w-4 h-4" strokeWidth={2.1} />
-            <span>Dati Chiave</span>
+            <ListChecks className="w-3.5 h-3.5" strokeWidth={2.1} />
+            <span>+ Dati Chiave</span>
           </Button>
 
           <Button
             variant={showPollBuilder ? 'primary' : 'secondary'}
-            size="md"
+            size="xs"
             onClick={handleToolbarTogglePoll}
+            className="h-auto text-xs px-3.5 py-2 rounded-full"
           >
-            <BarChart3 className="w-4 h-4" strokeWidth={2.1} />
-            <span>Sondaggio</span>
+            <BarChart3 className="w-3.5 h-3.5" strokeWidth={2.1} />
+            <span>+ Sondaggio</span>
           </Button>
 
           <Button
             variant={showMarketPicker || allSelectedTickers.length > 0 ? 'primary' : 'secondary'}
-            size="md"
+            size="xs"
             onClick={handleToolbarToggleMarket}
+            className="h-auto text-xs px-3.5 py-2 rounded-full"
           >
-            <TrendingUp className="w-4 h-4" strokeWidth={2.1} />
+            <TrendingUp className="w-3.5 h-3.5" strokeWidth={2.1} />
             <span>+ Titolo / Borsa</span>
             {allSelectedTickers.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-black/12 text-[10.5px] font-bold tabular-nums-clean">
@@ -1713,7 +2084,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+          <div className="flex flex-wrap items-center gap-2">
             {sanitizeTagList([
               ...LOCAL_TAGS,
               ...(currentUser.preferredLocation ? [currentUser.preferredLocation] : []),
@@ -1728,7 +2099,6 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   size="xs"
                   onClick={() => toggleLocalTag(loc)}
                   aria-pressed={selected}
-                  className="shrink-0"
                 >
                   <span>{loc}</span>
                 </Button>
@@ -1757,18 +2127,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </div>
         </div>
 
-        {/* Argomenti (Tag) */}
+        {/* Argomenti (Tag) — Wrapped Pill Grid Without Duplicate Active List */}
         <div className="pt-4 border-t border-black/8 dark:border-white/10 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
               Argomenti (Tag)
             </h2>
             <span className="text-xs text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-              {tags.length} selezionati
+              {visibleTopicTagsCount} selezionati
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap pb-0.5">
+          <div className="flex flex-wrap items-center gap-2">
             {TOPIC_TAGS.map((tag) => {
               const selected = tags.some((t) => t.toLowerCase() === tag.toLowerCase());
               return (
@@ -1778,7 +2148,6 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   size="xs"
                   onClick={() => toggleTag(tag)}
                   aria-pressed={selected}
-                  className="shrink-0"
                 >
                   {tag}
                 </Button>
@@ -1806,78 +2175,31 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             </Button>
           </div>
 
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {tags.map((tag) => {
-                const cleanTag = stripHashPrefix(tag);
-                if (!cleanTag) return null;
-                return (
-                  <Button
-                    key={tag}
-                    variant="primary"
-                    size="xs"
-                    onClick={() => toggleTag(tag)}
-                  >
-                    <span>{cleanTag}</span>
-                    <X className="w-3 h-3" />
-                  </Button>
-                );
-              })}
+          {customUserTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {customUserTags.map((cleanTag) => (
+                <Button
+                  key={cleanTag}
+                  variant="primary"
+                  size="xs"
+                  onClick={() => toggleTag(cleanTag)}
+                >
+                  <span>{cleanTag}</span>
+                  <X className="w-3 h-3 shrink-0" />
+                </Button>
+              ))}
             </div>
           )}
         </div>
       </section>
 
-      {formError && (
-        <div
-          role="alert"
-          className="rounded-2xl bg-[#EF4444]/10 border border-[#EF4444]/25 px-4 py-3 text-sm font-medium text-[#EF4444]"
-        >
-          {formError}
-        </div>
-      )}
-
-      <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-          {isEditMode
-            ? 'Le modifiche saranno salvate su Supabase.'
-            : canPublishDirectly(currentUser.accountRole)
-            ? 'L’articolo sarà pubblicato immediatamente in Prima Pagina a tuo nome.'
-            : 'Il tuo articolo verrà inviato in attesa di approvazione prima di apparire in Prima Pagina.'}
-        </p>
-
-        <div className="flex items-center justify-end gap-2.5">
-          {isEditMode && (
-            <Button
-              variant="secondary"
-              size="xl"
-              disabled={publishing}
-              onClick={onCancel}
-            >
-              Annulla
-            </Button>
-          )}
-
-          <Button type="submit" variant="primary" size="xl" disabled={publishing}>
-            {publishing ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{isEditMode ? 'Salvataggio modifiche...' : 'Invio in corso...'}</span>
-              </>
-            ) : (
-              <span>
-                {isEditMode
-                  ? 'Salva modifiche'
-                  : !canPublishDirectly(currentUser.accountRole)
-                  ? 'Invia per approvazione'
-                  : isLive
-                  ? 'Pubblica in diretta'
-                  : 'Pubblica articolo'}
-              </span>
-            )}
-          </Button>
-        </div>
-      </div>
+      <p className="text-xs text-center text-[#666666] dark:text-[#9A9A9A] px-2">
+        {isEditMode
+          ? 'Le modifiche saranno salvate su Supabase dal pulsante Salva modifiche in alto.'
+          : canPublishDirectly(currentUser.accountRole)
+          ? 'L’articolo sarà pubblicato immediatamente in Prima Pagina dal pulsante Pubblica in alto.'
+          : 'Il tuo articolo verrà inviato in revisione redazionale dal pulsante Invia in alto.'}
+      </p>
     </form>
   );
 };

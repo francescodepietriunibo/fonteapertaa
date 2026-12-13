@@ -5,6 +5,7 @@ import {
   fetchArticleLikesFromSupabase,
   fetchArticlesFromSupabase,
   fetchModerationQueueFromSupabase,
+  fetchPendingModerationCountFromSupabase,
   fetchUserArticlesFromSupabase,
   fetchUserBookmarksFromSupabase,
   insertArticleToSupabase,
@@ -15,6 +16,7 @@ import {
   removeBookmarkInSupabase,
   reportArticleInSupabase,
   saveBookmarkInSupabase,
+  supabase,
   updateArticleInSupabase,
 } from '../lib/supabase';
 import { canPublishDirectly, isModeratorRole } from '../components/RoleBadge';
@@ -28,7 +30,12 @@ import {
   UserAccount,
 } from '../types';
 import { estimateReadingMinutes } from '../utils/dateUtils';
-import { sanitizeTagList } from '../utils/tagUtils';
+import {
+  hasLiveTag,
+  sanitizeTagList,
+  withLiveTag,
+  withoutLiveTag,
+} from '../utils/tagUtils';
 
 const SOURCE_VOTES_KEY = 'fonte_aperta_source_votes_v4';
 const POLL_VOTES_KEY = 'fonte_aperta_poll_votes_v2';
@@ -66,6 +73,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
   );
   const [moderationQueue, setModerationQueue] = useState<ModerationQueueItem[]>([]);
   const [moderationLoading, setModerationLoading] = useState<boolean>(false);
+  const [moderationError, setModerationError] = useState<string | null>(null);
+  const [pendingModerationCount, setPendingModerationCount] = useState<number>(0);
 
   const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
   const upvotedIdsRef = useRef<string[]>([]);
@@ -186,44 +195,98 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     };
   }, [activeUserId]);
 
+  const refreshPendingModerationCount = useCallback(async () => {
+    if (!isSupabaseConfigured || !activeUserId || !canModerate) {
+      setPendingModerationCount(0);
+      return;
+    }
+
+    const count = await fetchPendingModerationCountFromSupabase();
+    if (count !== null) {
+      setPendingModerationCount(count);
+    }
+  }, [activeUserId, canModerate]);
+
   const refreshModerationQueue = useCallback(async () => {
     if (!isSupabaseConfigured || !activeUserId || !canModerate) {
       setModerationQueue([]);
+      setModerationError(null);
+      setPendingModerationCount(0);
       setModerationLoading(false);
       return;
     }
 
     setModerationLoading(true);
     try {
-      const items = await fetchModerationQueueFromSupabase();
+      const [{ items, error }, exactCount] = await Promise.all([
+        fetchModerationQueueFromSupabase(),
+        fetchPendingModerationCountFromSupabase(),
+      ]);
       setModerationQueue(items);
+      setModerationError(error);
+      if (exactCount !== null) {
+        setPendingModerationCount(exactCount);
+      } else if (!error) {
+        setPendingModerationCount(items.length);
+      }
     } finally {
       setModerationLoading(false);
     }
   }, [activeUserId, canModerate]);
 
-  // Load moderation queue automatically for Editors and Admins
+  // Load moderation queue + live Realtime count subscription on public.articles for Editors and Admins
   useEffect(() => {
     if (!isSupabaseConfigured || !activeUserId || !canModerate) {
       setModerationQueue([]);
+      setModerationError(null);
+      setPendingModerationCount(0);
       setModerationLoading(false);
       return;
     }
 
     let cancelled = false;
     setModerationLoading(true);
-    void fetchModerationQueueFromSupabase()
-      .then((items) => {
-        if (!cancelled) setModerationQueue(items);
+    void Promise.all([
+      fetchModerationQueueFromSupabase(),
+      fetchPendingModerationCountFromSupabase(),
+    ])
+      .then(([{ items, error }, exactCount]) => {
+        if (cancelled) return;
+        setModerationQueue(items);
+        setModerationError(error);
+        if (exactCount !== null) {
+          setPendingModerationCount(exactCount);
+        } else if (!error) {
+          setPendingModerationCount(items.length);
+        }
       })
       .finally(() => {
         if (!cancelled) setModerationLoading(false);
       });
 
+    const client = supabase;
+    const channel = client
+      ? client
+          .channel(`moderation-pending-count-${activeUserId}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'articles' },
+            () => {
+              if (cancelled) return;
+              void refreshPendingModerationCount();
+              void refreshModerationQueue();
+            }
+          )
+          .subscribe()
+      : null;
+
     return () => {
       cancelled = true;
+      if (client && channel) {
+        void client.removeChannel(channel);
+      }
     };
-  }, [activeUserId, canModerate]);
+  }, [activeUserId, canModerate, refreshPendingModerationCount, refreshModerationQueue]);
 
   // Immediately propagate currentUser avatar / name / bio updates to all loaded articles
   const currentAvatarUrl = options?.currentUser?.avatarUrl;
@@ -536,7 +599,15 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       const cleanSources = draft.sources.filter(
         (s) => s.label.trim() && isSafeHttpUrl(s.url)
       );
-      const hasLiveThread = Boolean(draft.isLive);
+      const cleanTags = sanitizeTagList(draft.tags);
+      const cleanLocalTags = sanitizeTagList(draft.localTags);
+      const hasLiveThread = Boolean(draft.isLive || hasLiveTag(cleanTags));
+      const baseTopicTags = withoutLiveTag(cleanTags);
+      const normalizedTags = hasLiveThread
+        ? withLiveTag(baseTopicTags.length > 0 ? baseTopicTags : ['Attualità'])
+        : baseTopicTags.length > 0
+          ? baseTopicTags
+          : ['Attualità'];
 
       const validPoll =
         draft.poll &&
@@ -551,9 +622,6 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
             }
           : undefined;
 
-      const cleanTags = sanitizeTagList(draft.tags);
-      const cleanLocalTags = sanitizeTagList(draft.localTags);
-
       const targetStatus: ArticleStatus = canPublishDirectly(author.accountRole)
         ? 'published'
         : 'pending';
@@ -567,7 +635,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         summary: draft.summary.trim(),
         coverImage: draft.coverImage.trim(),
         coverCaption: draft.coverCaption.trim() || draft.title.trim(),
-        tags: cleanTags.length > 0 ? cleanTags : ['Attualità'],
+        galleryImages: draft.galleryImages ?? [],
+        tags: normalizedTags,
         localTags: cleanLocalTags.length > 0 ? cleanLocalTags : ['Italia'],
         authorId: author.id,
         authorName: author.name,
@@ -599,7 +668,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
               },
             ]
           : undefined,
-        sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
+        sections: draft.sections.filter(
+          (s) => s.content.trim() || s.imageUrl?.trim() || s.image_url?.trim()
+        ),
       };
 
       const persisted = await insertArticleToSupabase(draftArticle, author.id);
@@ -635,10 +706,15 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       const cleanSources = draft.sources.filter(
         (s) => s.label.trim() && isSafeHttpUrl(s.url)
       );
-      const hasLiveThread = Boolean(draft.isLive);
-
       const cleanTags = sanitizeTagList(draft.tags);
       const cleanLocalTags = sanitizeTagList(draft.localTags);
+      const hasLiveThread = Boolean(draft.isLive || hasLiveTag(cleanTags));
+      const baseTopicTags = withoutLiveTag(cleanTags);
+      const normalizedTags = hasLiveThread
+        ? withLiveTag(baseTopicTags.length > 0 ? baseTopicTags : ['Attualità'])
+        : baseTopicTags.length > 0
+          ? baseTopicTags
+          : ['Attualità'];
 
       const updatedDraft: Article = {
         ...existing,
@@ -648,7 +724,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         summary: draft.summary.trim(),
         coverImage: draft.coverImage.trim(),
         coverCaption: draft.coverCaption.trim() || draft.title.trim(),
-        tags: cleanTags.length > 0 ? cleanTags : ['Attualità'],
+        galleryImages: draft.galleryImages ?? [],
+        tags: normalizedTags,
         localTags: cleanLocalTags.length > 0 ? cleanLocalTags : ['Italia'],
         readMinutes,
         facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
@@ -657,7 +734,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
           draft.marketTickers && draft.marketTickers.length > 0
             ? Array.from(new Set(draft.marketTickers))
             : undefined,
-        sections: draft.sections.filter((s) => s.content.trim() || s.imageUrl?.trim()),
+        sections: draft.sections.filter(
+          (s) => s.content.trim() || s.imageUrl?.trim() || s.image_url?.trim()
+        ),
       };
 
       const persisted = await updateArticleInSupabase(existing.id, updatedDraft, author.id);
@@ -685,6 +764,9 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       setArticles((prev) => prev.filter((a) => a.id !== article.id));
       setMyArticles((prev) => prev.filter((a) => a.id !== article.id));
       setModerationQueue((prev) => prev.filter((item) => item.article.id !== article.id));
+      if (article.status === 'pending' || article.status === 'under_review') {
+        setPendingModerationCount((prev) => Math.max(0, prev - 1));
+      }
       setSavedIds((prev) => prev.filter((id) => id !== article.id));
       setUpvotedIds((prev) => prev.filter((id) => id !== article.id));
       setReadHistory((prev) => prev.filter((entry) => entry.articleId !== article.id));
@@ -714,6 +796,7 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       const nextStatus = await moderateArticleInSupabase(articleId, decision);
 
       setModerationQueue((prev) => prev.filter((item) => item.article.id !== articleId));
+      setPendingModerationCount((prev) => Math.max(0, prev - 1));
       setMyArticles((prev) =>
         prev.map((a) => (a.id === articleId ? { ...a, status: nextStatus } : a))
       );
@@ -726,9 +809,10 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         setArticles((prev) => prev.filter((a) => a.id !== articleId));
       }
 
+      void refreshPendingModerationCount();
       return nextStatus;
     },
-    [activeUserId, hydrateLikesForArticles]
+    [activeUserId, hydrateLikesForArticles, refreshPendingModerationCount]
   );
 
   const refreshAllData = useCallback(async () => {
@@ -747,8 +831,17 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         if (remoteSavedIds) setSavedIds(remoteSavedIds);
       }),
       canModerate
-        ? fetchModerationQueueFromSupabase().then((items) => {
+        ? Promise.all([
+            fetchModerationQueueFromSupabase(),
+            fetchPendingModerationCountFromSupabase(),
+          ]).then(([{ items, error }, exactCount]) => {
             setModerationQueue(items);
+            setModerationError(error);
+            if (exactCount !== null) {
+              setPendingModerationCount(exactCount);
+            } else if (!error) {
+              setPendingModerationCount(items.length);
+            }
           })
         : Promise.resolve(),
     ]);
@@ -761,6 +854,8 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
     myArticlesLoading,
     moderationQueue,
     moderationLoading,
+    moderationError,
+    pendingModerationCount,
     upvotedIds,
     savedIds,
     sourceVotes,
