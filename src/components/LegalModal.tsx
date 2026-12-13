@@ -5,7 +5,6 @@ import {
   Cookie,
   Database,
   FileCheck2,
-  Mail,
   Scale,
   Server,
   ShieldAlert,
@@ -213,16 +212,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                       </h3>
                     </div>
                     <p className={`text-xs sm:text-sm leading-relaxed ${bodyText}`}>
-                      Il Titolare del trattamento dei dati personali per la piattaforma{' '}
-                      <strong className={`font-semibold ${strongText}`}>Fonte Aperta</strong> è{' '}
-                      <strong className={`font-semibold ${strongText}`}>Francesco De Pietri</strong>.
-                      Per qualsiasi richiesta relativa alla privacy puoi scrivere a{' '}
-                      <a
-                        href="mailto:frdepietri@gmail.com"
-                        className={`font-semibold underline underline-offset-2 ${accentText}`}
-                      >
-                        frdepietri@gmail.com
-                      </a>
+                      Titolare del trattamento:{' '}
+                      <strong className={`font-semibold ${strongText}`}>
+                        Redazione Fonte Aperta — Francesco De Pietri
+                      </strong>
                       .
                     </p>
                   </article>
@@ -294,17 +287,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                       </h3>
                     </div>
                     <p className={`text-xs sm:text-sm leading-relaxed ${bodyText}`}>
-                      In qualsiasi momento hai diritto di accedere ai tuoi dati, rettificarli,
-                      richiederne la portabilità o esercitare il diritto all&apos;oblio tramite la
-                      cancellazione autonoma immediata dell&apos;account dalla sezione Profilo,
-                      oppure scrivendo a{' '}
-                      <a
-                        href="mailto:frdepietri@gmail.com"
-                        className={`font-semibold underline underline-offset-2 ${accentText}`}
-                      >
-                        frdepietri@gmail.com
-                      </a>
-                      .
+                      Gli utenti possono esercitare il diritto di accesso, modifica e cancellazione
+                      autonoma e immediata dei propri dati direttamente dalle impostazioni del
+                      proprio Profilo tramite la funzione &apos;Elimina account&apos; e le opzioni
+                      di modifica profilo.
                     </p>
                     {onRequestDeleteAccount && (
                       <div className="pt-1.5">
@@ -375,22 +361,20 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
                   <article className={cardClasses}>
                     <div className="flex items-center gap-2">
-                      <Mail className={`w-4 h-4 shrink-0 ${accentText}`} strokeWidth={2.1} />
+                      <ShieldCheck className={`w-4 h-4 shrink-0 ${accentText}`} strokeWidth={2.1} />
                       <h3 className={`text-sm font-bold ${headingText}`}>
-                        Contatti e segnalazioni legali
+                        Segnalazioni e gestione dell&apos;account
                       </h3>
                     </div>
                     <p className={`text-xs sm:text-sm leading-relaxed ${bodyText}`}>
-                      Il servizio è offerto gratuitamente, senza pubblicità e senza paywall. Per
-                      segnalazioni editoriali, richieste di rettifica o comunicazioni legali è
-                      possibile contattare il titolare Francesco De Pietri all&apos;indirizzo{' '}
-                      <a
-                        href="mailto:frdepietri@gmail.com"
-                        className={`font-semibold underline underline-offset-2 ${accentText}`}
-                      >
-                        frdepietri@gmail.com
-                      </a>
-                      .
+                      Il servizio è offerto gratuitamente dalla{' '}
+                      <strong className={`font-semibold ${strongText}`}>
+                        Redazione Fonte Aperta
+                      </strong>
+                      , senza pubblicità e senza paywall. Eventuali segnalazioni su contenuti o
+                      fonti possono essere inviate direttamente dagli strumenti integrati negli
+                      articoli, mentre le impostazioni del Profilo consentono in ogni momento di
+                      aggiornare o eliminare il proprio account.
                     </p>
                   </article>
                 </div>
@@ -399,13 +383,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
             {/* Footer */}
             <div className={`px-5 sm:px-6 py-4 border-t flex items-center justify-between gap-3 shrink-0 ${dividerBorder}`}>
-              <a
-                href="mailto:frdepietri@gmail.com"
-                className={`text-xs font-medium inline-flex items-center gap-1.5 hover:underline ${bodyText}`}
-              >
-                <Mail className="w-3.5 h-3.5 shrink-0" />
-                <span>frdepietri@gmail.com</span>
-              </a>
+              <span className={`text-xs font-medium ${bodyText}`}>
+                Redazione Fonte Aperta · Conformità GDPR
+              </span>
 
               <Button variant="primary" size="md" onClick={onClose}>
                 Chiudi
