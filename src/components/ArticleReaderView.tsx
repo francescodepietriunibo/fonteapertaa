@@ -16,6 +16,7 @@ import {
   Flag,
   Heart,
   Images,
+  ListChecks,
   Loader2,
   MapPin,
   Maximize2,
@@ -23,6 +24,8 @@ import {
   Radio,
   Share2,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   UserCheck,
   UserPlus,
   X,
@@ -330,7 +333,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
   };
 
   return (
-    <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-28">
+    <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-28">
       {/* Top Distraction-Free Utility Row (Uniform 40x40px Circular IconButtons) */}
       <div className="mb-6 flex items-center justify-between gap-3">
         <IconButton
@@ -653,38 +656,118 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
         )}
       </figure>
 
-      {/* Scannable 2-Column "Dati Chiave" iOS Widget Grid Right Below Cover Image */}
-      {article.facts && article.facts.length > 0 && (
-        <section
-          aria-label="In sintesi · Dati chiave"
-          className="mb-8 max-w-3xl space-y-2.5"
-        >
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
-              In sintesi · Dati chiave
-            </h2>
-            <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
-              {article.facts.length} punti
-            </span>
-          </div>
+      {/* Tabella Dati Chiave (key_data jsonb) — Clean 2-Column Aligned Liquid Glass Table */}
+      {(() => {
+        const keyDataRows = article.keyData?.rows ?? article.facts ?? [];
+        if (keyDataRows.length === 0) return null;
+        const tableTitle = article.keyData?.title?.trim() || 'Tabella Dati Chiave';
+        return (
+          <section
+            aria-label={tableTitle}
+            className="mb-8 max-w-3xl rounded-3xl liquid-glass overflow-hidden"
+          >
+            <div className="px-4 sm:px-5 py-3.5 border-b border-black/8 dark:border-white/10 flex items-center justify-between gap-2">
+              <h2 className="text-xs sm:text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2">
+                <span className="w-6 h-6 rounded-lg bg-[#c4f82a]/30 dark:bg-[#c4f82a]/15 flex items-center justify-center shrink-0">
+                  <ListChecks
+                    className="w-3.5 h-3.5 text-[#111111] dark:text-[#c4f82a]"
+                    strokeWidth={2.25}
+                  />
+                </span>
+                <span>{tableTitle}</span>
+              </h2>
+              <span className="text-[11px] font-medium text-[#666666] dark:text-[#9A9A9A] tabular-nums-clean">
+                {keyDataRows.length} {keyDataRows.length === 1 ? 'voce' : 'voci'}
+              </span>
+            </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            {article.facts.map((fact) => (
-              <div
-                key={fact.id}
-                className="p-3 sm:p-3.5 rounded-2xl bg-black/5 dark:bg-white/[0.05] border border-black/5 dark:border-white/10 backdrop-blur-xl flex flex-col justify-between"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#111111] dark:text-[#F5F5F5] opacity-60 mb-1 truncate">
-                  {fact.key}
-                </p>
-                <p className="text-[14px] sm:text-[15px] font-bold leading-snug text-[#111111] dark:text-[#F5F5F5]">
-                  {renderHighlightedFactValue(fact.value)}
-                </p>
+            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
+              {keyDataRows.map((fact) => (
+                <div
+                  key={fact.id}
+                  className="px-4 sm:px-5 py-3 flex items-baseline justify-between gap-4 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                >
+                  <span className="text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] shrink-0 max-w-[48%]">
+                    {fact.key}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-right text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean break-words">
+                    {renderHighlightedFactValue(fact.value)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Compact Financial Ticker Pill/Card (market_ticker jsonb) */}
+      {article.marketTicker && (() => {
+        const ticker = article.marketTicker;
+        const rawChange = ticker.changePercent.trim();
+        const numericChange = Number.parseFloat(
+          rawChange.replace('%', '').replace(',', '.')
+        );
+        const isNegative =
+          rawChange.startsWith('-') || (Number.isFinite(numericChange) && numericChange < 0);
+        const isPositive =
+          rawChange.startsWith('+') || (Number.isFinite(numericChange) && numericChange > 0);
+        const formattedChange = rawChange
+          ? rawChange.includes('%')
+            ? rawChange
+            : `${isPositive && !rawChange.startsWith('+') ? '+' : ''}${rawChange}%`
+          : '';
+
+        return (
+          <section
+            aria-label={`Scheda mercato ${ticker.symbol}`}
+            className="mb-8 max-w-3xl"
+          >
+            <div className="rounded-3xl liquid-glass px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="px-3 py-1 rounded-full bg-[#09090b] dark:bg-white/10 text-[#c4f82a] font-mono text-xs sm:text-sm font-bold tracking-tight shrink-0">
+                  {ticker.symbol}
+                </span>
+                {ticker.name && ticker.name.toUpperCase() !== ticker.symbol.toUpperCase() && (
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] truncate">
+                      {ticker.name}
+                    </p>
+                    <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
+                      Scheda Titolo / Mercato
+                    </p>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+
+              <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+                {ticker.price && (
+                  <span className="text-base sm:text-lg font-extrabold text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean">
+                    {ticker.price}
+                  </span>
+                )}
+                {formattedChange && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold tabular-nums-clean ${
+                      isNegative
+                        ? 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30'
+                        : isPositive
+                        ? 'bg-[#c4f82a]/25 text-[#3F6212] dark:text-[#c4f82a] border border-[#c4f82a]/40'
+                        : 'bg-black/8 dark:bg-white/10 text-[#666666] dark:text-zinc-300 border border-black/10 dark:border-white/10'
+                    }`}
+                  >
+                    {isNegative ? (
+                      <TrendingDown className="w-3.5 h-3.5 shrink-0" strokeWidth={2.3} />
+                    ) : (
+                      <TrendingUp className="w-3.5 h-3.5 shrink-0" strokeWidth={2.3} />
+                    )}
+                    <span>{formattedChange}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Interactive "Mercati Citati" Mini-Widget Grid */}
       <CitedMarketsSection
@@ -922,23 +1005,23 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
           </section>
         )}
 
-        {/* Noise-Free Civic Poll ("Termometro dei Lettori") */}
+        {/* Interactive Readers Poll (poll jsonb) */}
         {article.poll && article.poll.options.length >= 2 && (
           <section
-            aria-label="Termometro dei Lettori"
+            aria-label="Sondaggio lettori"
             className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-black/8 dark:border-white/10">
               <div className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-[9px] bg-[#BEF264] text-[#111111] flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-[9px] bg-[#c4f82a] text-[#09090b] flex items-center justify-center shrink-0">
                   <BarChart3 className="w-4 h-4" strokeWidth={2.3} />
                 </span>
                 <div>
                   <h2 className="text-sm sm:text-base font-bold text-[#111111] dark:text-[#F5F5F5]">
-                    Termometro dei Lettori
+                    Sondaggio lettori
                   </h2>
                   <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
-                    Sondaggio civico · Senza commenti rumorosi
+                    Termometro della community · Vota un’opzione
                   </p>
                 </div>
               </div>
@@ -965,7 +1048,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => onVotePoll(article.id, opt.id)}
-                      className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10 hover:border-[#84CC16] dark:hover:border-[#BEF264] text-left text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
+                      className="w-full min-h-[46px] px-4 py-2.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/8 dark:border-white/10 hover:border-[#84CC16] dark:hover:border-[#c4f82a] text-left text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] flex items-center justify-between gap-3 active:scale-[0.99] transition-all cursor-pointer"
                     >
                       <span>{opt.label}</span>
                       <span className="w-5 h-5 rounded-full border-2 border-black/20 dark:border-white/25 shrink-0" />
@@ -981,7 +1064,7 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                     aria-pressed={isSelected}
                     className={`relative w-full min-h-[48px] px-4 py-2.5 rounded-2xl border overflow-hidden text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#84CC16] dark:border-[#BEF264] bg-black/[0.03] dark:bg-white/[0.04]'
+                        ? 'border-[#84CC16] dark:border-[#c4f82a] bg-black/[0.03] dark:bg-white/[0.04]'
                         : 'border-black/8 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.02]'
                     }`}
                   >
@@ -989,8 +1072,8 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                       aria-hidden="true"
                       className={`absolute inset-y-0 left-0 transition-all duration-500 ease-out ${
                         isSelected
-                          ? 'bg-[#BEF264]/45 dark:bg-[#BEF264]/28'
-                          : 'bg-black/[0.06] dark:bg-white/[0.08]'
+                          ? 'bg-[#c4f82a]/45 dark:bg-[#c4f82a]/28'
+                          : 'bg-[#c4f82a]/18 dark:bg-[#c4f82a]/12'
                       }`}
                       style={{ width: `${Math.max(4, pct)}%` }}
                     />
@@ -998,13 +1081,13 @@ export const ArticleReaderView: React.FC<ArticleReaderViewProps> = ({
                       <span className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-2">
                         {isSelected && (
                           <Check
-                            className="w-4 h-4 text-[#3F6212] dark:text-[#BEF264] shrink-0"
+                            className="w-4 h-4 text-[#3F6212] dark:text-[#c4f82a] shrink-0"
                             strokeWidth={2.5}
                           />
                         )}
                         <span>{opt.label}</span>
                       </span>
-                      <span className="text-sm font-bold text-[#111111] dark:text-[#BEF264] tabular-nums-clean shrink-0">
+                      <span className="text-sm font-bold text-[#3F6212] dark:text-[#c4f82a] tabular-nums-clean shrink-0">
                         {pct}%
                       </span>
                     </div>

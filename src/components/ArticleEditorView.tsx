@@ -17,6 +17,7 @@ import {
   Radio,
   Search,
   Trash2,
+  TrendingDown,
   TrendingUp,
   UserPlus,
   X,
@@ -58,6 +59,7 @@ import { UserAvatar } from './UserAvatar';
 import {
   isSafeHttpUrl,
   isSupabaseConfigured,
+  normalizeHttpUrl,
   uploadArticleSectionImageToSupabase,
 } from '../lib/supabase';
 
@@ -144,15 +146,21 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   );
   const [sectionUrlDrafts, setSectionUrlDrafts] = useState<Record<string, string>>({});
 
-  const [showFactsBuilder, setShowFactsBuilder] = useState(
-    Boolean(editingArticle?.facts && editingArticle.facts.length > 0)
-  );
+  const initialFactRows =
+    editingArticle?.keyData?.rows && editingArticle.keyData.rows.length > 0
+      ? editingArticle.keyData.rows
+      : editingArticle?.facts && editingArticle.facts.length > 0
+      ? editingArticle.facts
+      : [];
+
+  const [showFactsBuilder, setShowFactsBuilder] = useState(initialFactRows.length > 0);
+  const [keyDataTitle, setKeyDataTitle] = useState(editingArticle?.keyData?.title ?? '');
   const [facts, setFacts] = useState<FactRow[]>(
-    editingArticle?.facts && editingArticle.facts.length > 0
-      ? editingArticle.facts.map((f) => ({ ...f }))
+    initialFactRows.length > 0
+      ? initialFactRows.map((f) => ({ ...f }))
       : [
-          { id: makeId('fact'), key: 'Luogo', value: '' },
-          { id: makeId('fact'), key: 'Dato chiave', value: '' },
+          { id: makeId('fact'), key: '', value: '' },
+          { id: makeId('fact'), key: '', value: '' },
         ]
   );
 
@@ -167,9 +175,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
   const [showPollBuilder, setShowPollBuilder] = useState(Boolean(editingArticle?.poll));
   const [pollQuestion, setPollQuestion] = useState(editingArticle?.poll?.question ?? '');
-  const [pollOptions, setPollOptions] = useState<{ id: string; label: string }[]>(
+  const [pollOptions, setPollOptions] = useState<{ id: string; label: string; votes?: number }[]>(
     editingArticle?.poll && editingArticle.poll.options.length >= 2
-      ? editingArticle.poll.options.map((o) => ({ id: o.id, label: o.label }))
+      ? editingArticle.poll.options.slice(0, 4).map((o) => ({
+          id: o.id,
+          label: o.label,
+          votes: o.votes,
+        }))
       : [
           { id: makeId('opt'), label: '' },
           { id: makeId('opt'), label: '' },
@@ -177,7 +189,22 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   );
 
   const [showMarketPicker, setShowMarketPicker] = useState(
-    Boolean(editingArticle?.marketTickers && editingArticle.marketTickers.length > 0)
+    Boolean(
+      editingArticle?.marketTicker ||
+        (editingArticle?.marketTickers && editingArticle.marketTickers.length > 0)
+    )
+  );
+  const [marketTickerSymbol, setMarketTickerSymbol] = useState(
+    editingArticle?.marketTicker?.symbol ?? ''
+  );
+  const [marketTickerName, setMarketTickerName] = useState(
+    editingArticle?.marketTicker?.name ?? ''
+  );
+  const [marketTickerPrice, setMarketTickerPrice] = useState(
+    editingArticle?.marketTicker?.price ?? ''
+  );
+  const [marketTickerChange, setMarketTickerChange] = useState(
+    editingArticle?.marketTicker?.changePercent ?? ''
   );
   const [marketQuery, setMarketQuery] = useState('');
   const [marketSearchResults, setMarketSearchResults] = useState<GlobalMarketSearchResult[]>([]);
@@ -246,13 +273,20 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         Array.isArray(editingArticle.galleryImages) ? [...editingArticle.galleryImages] : []
       );
       setSectionUrlDrafts({});
-      setShowFactsBuilder(Boolean(editingArticle.facts && editingArticle.facts.length > 0));
+      const editFactRows =
+        editingArticle.keyData?.rows && editingArticle.keyData.rows.length > 0
+          ? editingArticle.keyData.rows
+          : editingArticle.facts && editingArticle.facts.length > 0
+          ? editingArticle.facts
+          : [];
+      setShowFactsBuilder(editFactRows.length > 0);
+      setKeyDataTitle(editingArticle.keyData?.title ?? '');
       setFacts(
-        editingArticle.facts && editingArticle.facts.length > 0
-          ? editingArticle.facts.map((f) => ({ ...f }))
+        editFactRows.length > 0
+          ? editFactRows.map((f) => ({ ...f }))
           : [
-              { id: makeId('fact'), key: 'Luogo', value: '' },
-              { id: makeId('fact'), key: 'Dato chiave', value: '' },
+              { id: makeId('fact'), key: '', value: '' },
+              { id: makeId('fact'), key: '', value: '' },
             ]
       );
       setShowSourcesBuilder(Boolean(editingArticle.sources && editingArticle.sources.length > 0));
@@ -265,15 +299,26 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       setPollQuestion(editingArticle.poll?.question ?? '');
       setPollOptions(
         editingArticle.poll && editingArticle.poll.options.length >= 2
-          ? editingArticle.poll.options.map((o) => ({ id: o.id, label: o.label }))
+          ? editingArticle.poll.options.slice(0, 4).map((o) => ({
+              id: o.id,
+              label: o.label,
+              votes: o.votes,
+            }))
           : [
               { id: makeId('opt'), label: '' },
               { id: makeId('opt'), label: '' },
             ]
       );
       setShowMarketPicker(
-        Boolean(editingArticle.marketTickers && editingArticle.marketTickers.length > 0)
+        Boolean(
+          editingArticle.marketTicker ||
+            (editingArticle.marketTickers && editingArticle.marketTickers.length > 0)
+        )
       );
+      setMarketTickerSymbol(editingArticle.marketTicker?.symbol ?? '');
+      setMarketTickerName(editingArticle.marketTicker?.name ?? '');
+      setMarketTickerPrice(editingArticle.marketTicker?.price ?? '');
+      setMarketTickerChange(editingArticle.marketTicker?.changePercent ?? '');
       setAttachedTickers(
         editingArticle.marketTickers ? [...editingArticle.marketTickers] : []
       );
@@ -315,9 +360,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       setSectionErrors({});
       setSectionUrlOpenMap({});
       setShowFactsBuilder(false);
+      setKeyDataTitle('');
       setFacts([
-        { id: makeId('fact'), key: 'Luogo', value: '' },
-        { id: makeId('fact'), key: 'Dato chiave', value: '' },
+        { id: makeId('fact'), key: '', value: '' },
+        { id: makeId('fact'), key: '', value: '' },
       ]);
       setShowSourcesBuilder(false);
       setSources([{ id: makeId('src'), label: '', url: '' }]);
@@ -328,6 +374,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         { id: makeId('opt'), label: '' },
       ]);
       setShowMarketPicker(false);
+      setMarketTickerSymbol('');
+      setMarketTickerName('');
+      setMarketTickerPrice('');
+      setMarketTickerChange('');
       setAttachedTickers([]);
       setSections([{ id: makeId('sec'), heading: '', content: '' }]);
       setTags(['Attualità']);
@@ -337,6 +387,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const sectionFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const factsSectionRef = useRef<HTMLElement | null>(null);
   const sourcesSectionRef = useRef<HTMLElement | null>(null);
   const pollSectionRef = useRef<HTMLElement | null>(null);
   const marketSectionRef = useRef<HTMLElement | null>(null);
@@ -611,6 +662,9 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   const handleToolbarAddSource = () => {
     if (!showSourcesBuilder) {
       setShowSourcesBuilder(true);
+      if (sources.length === 0) {
+        setSources([{ id: makeId('src'), label: '', url: '' }]);
+      }
     } else {
       addSourceRow();
     }
@@ -619,18 +673,65 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     }, 60);
   };
 
-  const handleToolbarTogglePoll = () => {
-    const next = !showPollBuilder;
-    setShowPollBuilder(next);
-    if (next) {
+  const handleToolbarToggleFacts = () => {
+    if (!showFactsBuilder) {
+      setShowFactsBuilder(true);
+      if (facts.length === 0) {
+        setFacts([
+          { id: makeId('fact'), key: '', value: '' },
+          { id: makeId('fact'), key: '', value: '' },
+        ]);
+      }
       window.setTimeout(() => {
-        pollSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        factsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 60);
+    } else {
+      factsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   };
 
+  const handleRemoveFactsTable = () => {
+    setShowFactsBuilder(false);
+    setKeyDataTitle('');
+    setFacts([
+      { id: makeId('fact'), key: '', value: '' },
+      { id: makeId('fact'), key: '', value: '' },
+    ]);
+  };
+
+  const handleRemoveSourcesBlock = () => {
+    setShowSourcesBuilder(false);
+    setSources([{ id: makeId('src'), label: '', url: '' }]);
+  };
+
+  const handleToolbarTogglePoll = () => {
+    if (!showPollBuilder) {
+      setShowPollBuilder(true);
+      if (pollOptions.length < 2) {
+        setPollOptions([
+          { id: makeId('opt'), label: '' },
+          { id: makeId('opt'), label: '' },
+        ]);
+      }
+      window.setTimeout(() => {
+        pollSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    } else {
+      pollSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  const handleRemovePoll = () => {
+    setShowPollBuilder(false);
+    setPollQuestion('');
+    setPollOptions([
+      { id: makeId('opt'), label: '' },
+      { id: makeId('opt'), label: '' },
+    ]);
+  };
+
   const addPollOption = () => {
-    if (pollOptions.length >= 3) return;
+    if (pollOptions.length >= 4) return;
     setPollOptions((prev) => [...prev, { id: makeId('opt'), label: '' }]);
   };
 
@@ -644,13 +745,24 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
   };
 
   const handleToolbarToggleMarket = () => {
-    const next = !showMarketPicker;
-    setShowMarketPicker(next);
-    if (next) {
+    if (!showMarketPicker) {
+      setShowMarketPicker(true);
       window.setTimeout(() => {
         marketSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 60);
+    } else {
+      marketSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+  };
+
+  const handleRemoveMarketCard = () => {
+    setShowMarketPicker(false);
+    setMarketTickerSymbol('');
+    setMarketTickerName('');
+    setMarketTickerPrice('');
+    setMarketTickerChange('');
+    setMarketQuery('');
+    setAttachedTickers([]);
   };
 
   const toggleAttachedTicker = (code: string) => {
@@ -665,7 +777,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
 
   const handleSelectSearchTicker = (result: GlobalMarketSearchResult) => {
     const asset = registerDynamicMarketAsset(result);
-    toggleAttachedTicker(asset.code);
+    setMarketTickerSymbol(asset.exchangeSymbol || result.symbol.toUpperCase());
+    setMarketTickerName(result.name || asset.name);
+    setAttachedTickers((prev) => (prev.includes(asset.code) ? prev : [...prev, asset.code]));
+    setMarketQuery('');
   };
 
   const handleAttachManualTicker = () => {
@@ -673,6 +788,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     if (!manualSymbol) return;
     const asset = resolveOrCreateMarketAsset(manualSymbol);
     const code = asset?.code ?? manualSymbol;
+    setMarketTickerSymbol(code);
+    if (!marketTickerName.trim()) {
+      setMarketTickerName(asset?.name ?? code);
+    }
     setAttachedTickers((prev) => (prev.includes(code) ? prev : [...prev, code]));
     setMarketQuery('');
   };
@@ -812,7 +931,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
     const cleanPollOptions = pollOptions
       .map((o) => ({ ...o, label: o.label.trim() }))
       .filter((o) => o.label.length > 0)
-      .slice(0, 3);
+      .slice(0, 4);
 
     const pollPayload =
       showPollBuilder && pollQuestion.trim() && cleanPollOptions.length >= 2
@@ -821,8 +940,57 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             options: cleanPollOptions.map((o) => ({
               id: o.id,
               label: o.label,
-              votes: 0,
+              votes: o.votes ?? 0,
             })),
+          }
+        : undefined;
+
+    const cleanFactRows = showFactsBuilder
+      ? facts
+          .map((r) => ({ ...r, key: r.key.trim(), value: r.value.trim() }))
+          .filter((r) => Boolean(r.key && r.value))
+      : [];
+
+    const keyDataPayload =
+      cleanFactRows.length > 0
+        ? {
+            ...(keyDataTitle.trim() ? { title: keyDataTitle.trim() } : {}),
+            rows: cleanFactRows,
+          }
+        : undefined;
+
+    const cleanSourcesPayload: PrimarySource[] = [];
+    if (showSourcesBuilder) {
+      for (const src of sources) {
+        const cleanLabel = src.label.trim();
+        const rawUrl = src.url.trim();
+        if (!cleanLabel && !rawUrl) continue;
+        const normalizedUrl = normalizeHttpUrl(rawUrl);
+        if (!cleanLabel || !normalizedUrl) {
+          setFormError(
+            'Controlla le fonti verificate: inserisci sia il nome dell’ente sia un URL valido (es. https://www.istat.it).'
+          );
+          return;
+        }
+        cleanSourcesPayload.push({
+          id: src.id,
+          label: cleanLabel,
+          url: normalizedUrl,
+        });
+      }
+    }
+
+    const cleanMarketSymbol = marketTickerSymbol.trim().replace(/^\$+/, '').toUpperCase();
+    const cleanMarketName = marketTickerName.trim();
+    const cleanMarketPrice = marketTickerPrice.trim();
+    const cleanMarketChange = marketTickerChange.trim();
+    const marketTickerPayload =
+      showMarketPicker && (cleanMarketSymbol || cleanMarketName || cleanMarketPrice)
+        ? {
+            symbol: cleanMarketSymbol || cleanMarketName.toUpperCase().slice(0, 10),
+            name: cleanMarketName || cleanMarketSymbol,
+            price: cleanMarketPrice,
+            changePercent: cleanMarketChange,
           }
         : undefined;
 
@@ -841,13 +1009,13 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       galleryImages: galleryImages.filter((url) => Boolean(url && url.trim())),
       tags: finalTags.length > 0 ? finalTags : ['Attualità'],
       localTags: localTags.length > 0 ? localTags : ['Italia'],
-      facts: showFactsBuilder ? facts.filter((r) => r.key.trim() && r.value.trim()) : [],
-      sources: showSourcesBuilder
-        ? sources.filter((s) => s.label.trim() && s.url.trim())
-        : [],
+      facts: cleanFactRows,
+      keyData: keyDataPayload,
+      sources: cleanSourcesPayload,
       sections: validSections,
       coAuthor: coAuthor ?? undefined,
       poll: pollPayload,
+      marketTicker: marketTickerPayload,
       marketTickers: allSelectedTickers.length > 0 ? allSelectedTickers : undefined,
     };
 
@@ -1606,9 +1774,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           })}
         </section>
 
-        {/* Clean Uniform Block Insertion Row */}
+        {/* Clean Uniform Block Insertion Row (all 5 buttons explicit type="button") */}
         <div className="pt-3 flex flex-wrap items-center gap-2 border-t border-black/8 dark:border-white/10">
           <Button
+            type="button"
             variant="secondary"
             size="xs"
             onClick={addSection}
@@ -1619,6 +1788,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </Button>
 
           <Button
+            type="button"
             variant={showSourcesBuilder ? 'primary' : 'secondary'}
             size="xs"
             onClick={handleToolbarAddSource}
@@ -1629,9 +1799,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </Button>
 
           <Button
+            type="button"
             variant={showFactsBuilder ? 'primary' : 'secondary'}
             size="xs"
-            onClick={() => setShowFactsBuilder((v) => !v)}
+            onClick={handleToolbarToggleFacts}
             className="h-auto text-xs px-3.5 py-2 rounded-full"
           >
             <ListChecks className="w-3.5 h-3.5" strokeWidth={2.1} />
@@ -1639,6 +1810,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </Button>
 
           <Button
+            type="button"
             variant={showPollBuilder ? 'primary' : 'secondary'}
             size="xs"
             onClick={handleToolbarTogglePoll}
@@ -1649,18 +1821,18 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           </Button>
 
           <Button
-            variant={showMarketPicker || allSelectedTickers.length > 0 ? 'primary' : 'secondary'}
+            type="button"
+            variant={
+              showMarketPicker || Boolean(marketTickerSymbol.trim()) || allSelectedTickers.length > 0
+                ? 'primary'
+                : 'secondary'
+            }
             size="xs"
             onClick={handleToolbarToggleMarket}
             className="h-auto text-xs px-3.5 py-2 rounded-full"
           >
             <TrendingUp className="w-3.5 h-3.5" strokeWidth={2.1} />
             <span>+ Titolo / Borsa</span>
-            {allSelectedTickers.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-black/12 text-[10.5px] font-bold tabular-nums-clean">
-                {allSelectedTickers.length}
-              </span>
-            )}
           </Button>
         </div>
 
@@ -1703,177 +1875,299 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         )}
       </div>
 
-      {/* Collapsible Dynamic Global Market Ticker Autocomplete Picker */}
-      {showMarketPicker && (
-        <section
-          ref={marketSectionRef}
-          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
-              <span>Cita titolo o indice</span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowMarketPicker(false)}
-              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer shrink-0"
-            >
-              Chiudi
-            </button>
-          </div>
+      {/* Collapsible "Scheda Titolo / Mercato" Builder (market_ticker jsonb) */}
+      {showMarketPicker && (() => {
+        const trimmedChange = marketTickerChange.trim();
+        const numericChange = Number.parseFloat(
+          trimmedChange.replace('%', '').replace(',', '.')
+        );
+        const isNegativeChange =
+          trimmedChange.startsWith('-') || (Number.isFinite(numericChange) && numericChange < 0);
+        const isPositiveChange =
+          trimmedChange.startsWith('+') || (Number.isFinite(numericChange) && numericChange > 0);
+        const formattedChangePreview = trimmedChange
+          ? trimmedChange.includes('%')
+            ? trimmedChange
+            : `${isPositiveChange && !trimmedChange.startsWith('+') ? '+' : ''}${trimmedChange}%`
+          : '';
 
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 flex items-center rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 focus-within:ring-2 focus-within:ring-[#84CC16]/50">
-              {marketSearching ? (
-                <Loader2 className="w-4 h-4 text-[#84CC16] dark:text-[#BEF264] ml-3 shrink-0 animate-spin" />
-              ) : (
-                <Search className="w-4 h-4 text-[#666666] ml-3 shrink-0" />
-              )}
-              <input
-                type="text"
-                value={marketQuery}
-                onChange={(e) => setMarketQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (marketSearchResults.length > 0 && !marketSearching) {
-                      handleSelectSearchTicker(marketSearchResults[0]);
-                      setMarketQuery('');
-                    } else if (normalizeCustomTickerInput(marketQuery)) {
-                      handleAttachManualTicker();
-                    }
-                  }
-                }}
-                placeholder="Cerca ticker o azienda, es. RACE.MI, NVDA..."
-                aria-label="Cerca ticker o azienda"
-                className="w-full min-h-[42px] px-2.5 text-xs sm:text-sm bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
-              />
-              {marketQuery && (
-                <button
-                  type="button"
-                  onClick={() => setMarketQuery('')}
-                  aria-label="Cancella ricerca titoli"
-                  className="mr-2.5 w-6 h-6 rounded-full bg-black/8 dark:bg-white/12 flex items-center justify-center text-[#666666] dark:text-[#F5F5F5] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {normalizeCustomTickerInput(marketQuery) && (
+        return (
+          <section
+            ref={marketSectionRef}
+            className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                  <TrendingUp className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" />
+                  <span>Scheda Titolo / Mercato</span>
+                </h2>
+                <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                  Inserisci ticker, prezzo e variazione percentuale o cerca un titolo per autocompilare.
+                </p>
+              </div>
               <Button
-                variant="primary"
-                size="md"
-                onClick={handleAttachManualTicker}
+                type="button"
+                variant="danger"
+                size="xs"
+                onClick={handleRemoveMarketCard}
                 className="shrink-0"
               >
-                Allega {normalizeCustomTickerInput(marketQuery)}
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Rimuovi</span>
               </Button>
-            )}
-          </div>
+            </div>
 
-          {/* Autocomplete Dropdown Results */}
-          {marketQuery.trim().length > 0 && (
-            <div className="rounded-2xl bg-black/[0.025] dark:bg-[#141414] border border-black/8 dark:border-[#262626] overflow-hidden">
-              {marketSearching && marketSearchResults.length === 0 ? (
-                <div className="px-4 py-5 flex items-center justify-center gap-2 text-xs text-[#666666] dark:text-[#9A9A9A]">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#84CC16] dark:text-[#BEF264]" />
-                  <span>Ricerca per «{marketQuery.trim()}»...</span>
+            {/* Direct Editable Financial Card Fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] px-1">
+                  Simbolo / Ticker
+                </label>
+                <input
+                  type="text"
+                  value={marketTickerSymbol}
+                  onChange={(e) => setMarketTickerSymbol(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="es. FTSEMIB, NVDA, BTC"
+                  aria-label="Simbolo o ticker di borsa"
+                  className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-mono font-bold text-[#111111] dark:text-[#F5F5F5] placeholder:font-sans placeholder:font-normal placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] px-1">
+                  Nome titolo
+                </label>
+                <input
+                  type="text"
+                  value={marketTickerName}
+                  onChange={(e) => setMarketTickerName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="es. FTSE MIB, NVIDIA Corp., Bitcoin"
+                  aria-label="Nome del titolo"
+                  className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] px-1">
+                  Prezzo / Valore
+                </label>
+                <input
+                  type="text"
+                  value={marketTickerPrice}
+                  onChange={(e) => setMarketTickerPrice(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="es. 34.250 pt, 138,40 $, 94.500 €"
+                  aria-label="Prezzo o valore del titolo"
+                  className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-semibold tabular-nums-clean text-[#111111] dark:text-[#F5F5F5] placeholder:font-normal placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[#666666] dark:text-[#9A9A9A] px-1">
+                  Variazione %
+                </label>
+                <input
+                  type="text"
+                  value={marketTickerChange}
+                  onChange={(e) => setMarketTickerChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="es. +2,45% oppure -1,12%"
+                  aria-label="Variazione percentuale del titolo"
+                  className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-semibold tabular-nums-clean text-[#111111] dark:text-[#F5F5F5] placeholder:font-normal placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+                />
+              </div>
+            </div>
+
+            {/* Live Compact Financial Card Preview */}
+            {(marketTickerSymbol.trim() || marketTickerName.trim() || marketTickerPrice.trim()) && (
+              <div className="rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/8 dark:border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="px-2.5 py-1 rounded-full bg-[#09090b] dark:bg-white/10 text-[#c4f82a] font-mono text-xs font-bold tracking-tight shrink-0">
+                    {marketTickerSymbol.trim() || 'TICKER'}
+                  </span>
+                  {marketTickerName.trim() && (
+                    <span className="text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                      {marketTickerName.trim()}
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <div className="divide-y divide-black/6 dark:divide-[#262626] max-h-72 overflow-y-auto">
-                  {marketSearchResults.map((item) => {
-                    const resolved = resolveOrCreateMarketAsset(item.symbol);
-                    const tickerCode = resolved?.code ?? item.symbol;
-                    const isSelected = allSelectedTickers.includes(tickerCode);
-                    return (
-                      <div
-                        key={`${item.symbol}-${item.exchange}`}
-                        className={`px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
-                          isSelected
-                            ? 'bg-[#BEF264]/20 dark:bg-[#BEF264]/10'
-                            : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectSearchTicker(item)}
-                          className="min-w-0 flex-1 text-left cursor-pointer"
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {marketTickerPrice.trim() && (
+                    <span className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] tabular-nums-clean">
+                      {marketTickerPrice.trim()}
+                    </span>
+                  )}
+                  {formattedChangePreview && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums-clean ${
+                        isNegativeChange
+                          ? 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30'
+                          : isPositiveChange
+                          ? 'bg-[#c4f82a]/25 text-[#3F6212] dark:text-[#c4f82a] border border-[#c4f82a]/40'
+                          : 'bg-black/8 dark:bg-white/10 text-[#666666] dark:text-zinc-300'
+                      }`}
+                    >
+                      {isNegativeChange ? (
+                        <TrendingDown className="w-3 h-3 shrink-0" strokeWidth={2.3} />
+                      ) : (
+                        <TrendingUp className="w-3 h-3 shrink-0" strokeWidth={2.3} />
+                      )}
+                      <span>{formattedChangePreview}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Quick Autocomplete Helper */}
+            <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 flex items-center rounded-full bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 focus-within:ring-2 focus-within:ring-[#c4f82a]/50">
+                  {marketSearching ? (
+                    <Loader2 className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a] ml-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Search className="w-3.5 h-3.5 text-[#666666] ml-3.5 shrink-0" />
+                  )}
+                  <input
+                    type="text"
+                    value={marketQuery}
+                    onChange={(e) => setMarketQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (marketSearchResults.length > 0 && !marketSearching) {
+                          handleSelectSearchTicker(marketSearchResults[0]);
+                        } else if (normalizeCustomTickerInput(marketQuery)) {
+                          handleAttachManualTicker();
+                        }
+                      }
+                    }}
+                    placeholder="Cerca ticker per autocompilare (es. RACE.MI, NVDA, BTC)..."
+                    aria-label="Cerca ticker o azienda"
+                    className="w-full min-h-[38px] px-2.5 text-xs bg-transparent text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none"
+                  />
+                  {marketQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setMarketQuery('')}
+                      aria-label="Cancella ricerca titoli"
+                      className="mr-2 w-6 h-6 rounded-full bg-black/8 dark:bg-white/12 flex items-center justify-center text-[#666666] dark:text-[#F5F5F5] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                {normalizeCustomTickerInput(marketQuery) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={handleAttachManualTicker}
+                    className="shrink-0"
+                  >
+                    Usa {normalizeCustomTickerInput(marketQuery)}
+                  </Button>
+                )}
+              </div>
+
+              {marketQuery.trim().length > 0 && (
+                <div className="rounded-2xl bg-black/[0.025] dark:bg-[#141414] border border-black/8 dark:border-[#262626] overflow-hidden">
+                  {marketSearching && marketSearchResults.length === 0 ? (
+                    <div className="px-4 py-4 flex items-center justify-center gap-2 text-xs text-[#666666] dark:text-[#9A9A9A]">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4D7C0F] dark:text-[#c4f82a]" />
+                      <span>Ricerca per «{marketQuery.trim()}»...</span>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-black/6 dark:divide-[#262626] max-h-56 overflow-y-auto">
+                      {marketSearchResults.map((item) => (
+                        <div
+                          key={`${item.symbol}-${item.exchange}`}
+                          className="px-3.5 py-2 flex items-center justify-between gap-2.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors"
                         >
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="font-mono text-xs font-bold text-[#111111] dark:text-[#c4f82a]">
-                              {item.symbol}
-                            </span>
-                            <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
-                              {item.name}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-[#666666] dark:text-[#9A9A9A]">
-                            <span className="font-semibold text-[#111111]/75 dark:text-[#D4D4D4]">
-                              {item.exchange}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{item.instrumentType}</span>
-                            {item.currency && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>{item.currency}</span>
-                              </>
-                            )}
-                          </div>
-                        </button>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Button
-                            variant={isSelected ? 'primary' : 'secondary'}
-                            size="xs"
+                          <button
+                            type="button"
                             onClick={() => handleSelectSearchTicker(item)}
+                            className="min-w-0 flex-1 text-left cursor-pointer"
                           >
-                            {isSelected ? 'Allegato' : 'Allega'}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={() => insertTickerIntoDraft(item.symbol, item)}
-                            title={`Inserisci $${item.symbol} nel testo`}
-                            className="font-mono text-[11px]"
-                          >
-                            +${item.symbol}
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="font-mono text-xs font-bold text-[#111111] dark:text-[#c4f82a]">
+                                {item.symbol}
+                              </span>
+                              <span className="text-xs font-semibold text-[#111111] dark:text-[#F5F5F5] truncate">
+                                {item.name}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#666666] dark:text-[#9A9A9A]">
+                              {item.exchange} · {item.instrumentType}
+                              {item.currency ? ` · ${item.currency}` : ''}
+                            </p>
+                          </button>
 
-                  {/* Always-available manual custom ticker fallback row */}
-                  {marketSearchSettled && normalizeCustomTickerInput(marketQuery) && (
-                    <div className="px-3.5 py-2.5 bg-black/[0.02] dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A]">
-                        {marketSearchResults.length === 0
-                          ? marketSearchUnavailable
-                            ? 'Ricerca momentaneamente non disponibile'
-                            : `Nessun risultato per «${marketQuery.trim()}»`
-                          : 'Simbolo personalizzato:'}
-                      </p>
-                      <Button
-                        variant="primary"
-                        size="xs"
-                        onClick={handleAttachManualTicker}
-                        className="shrink-0"
-                      >
-                        Allega {normalizeCustomTickerInput(marketQuery)}
-                      </Button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="xs"
+                              onClick={() => handleSelectSearchTicker(item)}
+                            >
+                              Compila
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => insertTickerIntoDraft(item.symbol, item)}
+                              title={`Inserisci $${item.symbol} nel testo`}
+                              className="font-mono text-[11px]"
+                            >
+                              +${item.symbol}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+
+                      {marketSearchSettled &&
+                        marketSearchResults.length === 0 &&
+                        normalizeCustomTickerInput(marketQuery) && (
+                          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                            <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
+                              {marketSearchUnavailable
+                                ? 'Ricerca momentaneamente non disponibile'
+                                : `Nessun risultato per «${marketQuery.trim()}»`}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="xs"
+                              onClick={handleAttachManualTicker}
+                            >
+                              Usa {normalizeCustomTickerInput(marketQuery)}
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   )}
                 </div>
               )}
             </div>
-          )}
-        </section>
-      )}
+          </section>
+        );
+      })()}
 
-      {/* Collapsible "Fonti & Documenti Primari" Builder */}
+      {/* Collapsible "Fonte verificata" Builder (sources jsonb) */}
       {showSourcesBuilder && (
         <section
           ref={sourcesSectionRef}
@@ -1882,20 +2176,23 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
-                <span>Fonti &amp; Documenti Primari</span>
+                <FileText className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" />
+                <span>Fonte verificata</span>
               </h2>
               <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-                Allega comunicati ufficiali, delibere, studi o dataset verificabili dai lettori.
+                Cita enti ufficiali, documenti o link verificabili che si aprono in una nuova scheda.
               </p>
             </div>
-            <button
+            <Button
               type="button"
-              onClick={() => setShowSourcesBuilder(false)}
-              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+              variant="danger"
+              size="xs"
+              onClick={handleRemoveSourcesBlock}
+              className="shrink-0"
             >
-              Nascondi
-            </button>
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Rimuovi</span>
+            </Button>
           </div>
 
           <div className="space-y-2.5">
@@ -1905,24 +2202,31 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   type="text"
                   value={src.label}
                   onChange={(e) => updateSourceRow(src.id, 'label', e.target.value)}
-                  placeholder="Titolo fonte (es. Bollettino RFI)"
-                  aria-label="Titolo fonte primaria"
-                  className="col-span-12 sm:col-span-5 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="Nome / Ente (es. ISTAT, Gazzetta Ufficiale)"
+                  aria-label="Nome o ente della fonte"
+                  className="col-span-12 sm:col-span-5 min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
                 />
                 <input
                   type="url"
                   value={src.url}
                   onChange={(e) => updateSourceRow(src.id, 'url', e.target.value)}
-                  placeholder="https://www.esempio.it/documento"
-                  aria-label="URL fonte primaria"
-                  className="col-span-11 sm:col-span-6 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="https://www.istat.it/..."
+                  aria-label="URL diretto della fonte"
+                  className="col-span-10 sm:col-span-6 min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
                 />
                 <IconButton
+                  type="button"
                   variant="danger"
                   size="sm"
                   onClick={() => removeSourceRow(src.id)}
                   aria-label="Rimuovi fonte"
-                  className="col-span-1 justify-self-center"
+                  className="col-span-2 sm:col-span-1 justify-self-center"
                 >
                   <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                 </IconButton>
@@ -1930,32 +2234,56 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             ))}
           </div>
 
-          <Button variant="secondary" size="sm" onClick={addSourceRow}>
-            <Plus className="w-3.5 h-3.5" />
-            <span>Aggiungi altra fonte</span>
+          <Button type="button" variant="secondary" size="sm" onClick={addSourceRow}>
+            <Plus className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" />
+            <span>Aggiungi fonte</span>
           </Button>
         </section>
       )}
 
-      {/* Optional "In Sintesi / Dati Chiave" Builder */}
+      {/* Collapsible "Tabella Dati Chiave" Builder (key_data jsonb) */}
       {showFactsBuilder && (
-        <section className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5">
+        <section
+          ref={factsSectionRef}
+          className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3.5"
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5]">
-                Riquadro In Sintesi / Dati Chiave
+              <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
+                <ListChecks className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" />
+                <span>Tabella Dati Chiave</span>
               </h2>
               <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-                Inserisci luoghi, cifre, date o punti chiave per aiutare il lettore a orientarsi.
+                Organizza cifre, date e parametri principali in una tabella chiara a due colonne.
               </p>
             </div>
-            <button
+            <Button
               type="button"
-              onClick={() => setShowFactsBuilder(false)}
-              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+              variant="danger"
+              size="xs"
+              onClick={handleRemoveFactsTable}
+              className="shrink-0"
             >
-              Nascondi
-            </button>
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Rimuovi tabella</span>
+            </Button>
+          </div>
+
+          <input
+            type="text"
+            value={keyDataTitle}
+            onChange={(e) => setKeyDataTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            }}
+            placeholder="Titolo tabella (opzionale, es. Scheda tecnica o Numeri principali)"
+            aria-label="Titolo opzionale della tabella dati chiave"
+            className="w-full min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] placeholder:font-normal placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
+          />
+
+          <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-[#666666] dark:text-[#9A9A9A]">
+            <span className="col-span-5">Etichetta / Parametro</span>
+            <span className="col-span-6">Valore</span>
           </div>
 
           <div className="space-y-2.5">
@@ -1965,24 +2293,31 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
                   type="text"
                   value={row.key}
                   onChange={(e) => updateFactRow(row.id, 'key', e.target.value)}
-                  placeholder="Etichetta (es. Luogo)"
-                  aria-label="Etichetta dato"
-                  className="col-span-5 sm:col-span-4 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#666666] dark:text-[#A1A1A6] focus:text-[#111111] dark:focus:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="Etichetta (es. Budget, Data)"
+                  aria-label="Etichetta o parametro dato chiave"
+                  className="col-span-12 sm:col-span-5 min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-medium text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
                 />
                 <input
                   type="text"
                   value={row.value}
                   onChange={(e) => updateFactRow(row.id, 'value', e.target.value)}
-                  placeholder="Valore (es. Centro storico, Sede locale)"
-                  aria-label="Valore dato"
-                  className="col-span-6 sm:col-span-7 min-h-[42px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  placeholder="Valore (es. 12,5 milioni €)"
+                  aria-label="Valore dato chiave"
+                  className="col-span-10 sm:col-span-6 min-h-[42px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] placeholder:font-normal placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
                 />
                 <IconButton
+                  type="button"
                   variant="danger"
                   size="sm"
                   onClick={() => removeFactRow(row.id)}
                   aria-label="Rimuovi riga"
-                  className="col-span-1 justify-self-center"
+                  className="col-span-2 sm:col-span-1 justify-self-center"
                 >
                   <Trash2 className="w-4 h-4 shrink-0" strokeWidth={2} />
                 </IconButton>
@@ -1990,14 +2325,14 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             ))}
           </div>
 
-          <Button variant="secondary" size="sm" onClick={addFactRow}>
-            <Plus className="w-3.5 h-3.5" />
+          <Button type="button" variant="secondary" size="sm" onClick={addFactRow}>
+            <Plus className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" />
             <span>Aggiungi riga</span>
           </Button>
         </section>
       )}
 
-      {/* Optional Civic Poll ("Termometro dei Lettori") Builder */}
+      {/* Collapsible "Sondaggio lettori" Builder (poll jsonb, 2-4 options) */}
       {showPollBuilder && (
         <section
           ref={pollSectionRef}
@@ -2006,49 +2341,65 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#111111] dark:text-[#F5F5F5] inline-flex items-center gap-1.5">
-                <BarChart3 className="w-4 h-4 text-[#84CC16] dark:text-[#A3E635]" />
-                <span>Termometro dei Lettori · Sondaggio Civico</span>
+                <BarChart3 className="w-4 h-4 text-[#4D7C0F] dark:text-[#c4f82a]" />
+                <span>Sondaggio lettori</span>
               </h2>
               <p className="text-xs text-[#666666] dark:text-[#9A9A9A]">
-                Una domanda neutra con 2 o 3 opzioni chiuse per misurare il sentiment senza rumore.
+                Inserisci una domanda con da 2 a 4 opzioni di risposta modificabili.
               </p>
             </div>
-            <button
+            <Button
               type="button"
-              onClick={() => setShowPollBuilder(false)}
-              className="text-xs font-medium text-[#666666] dark:text-[#9A9A9A] hover:text-[#EF4444] cursor-pointer"
+              variant="danger"
+              size="xs"
+              onClick={handleRemovePoll}
+              className="shrink-0"
             >
-              Nascondi
-            </button>
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Rimuovi sondaggio</span>
+            </Button>
           </div>
 
           <input
             type="text"
             value={pollQuestion}
             onChange={(e) => setPollQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            }}
             placeholder="Domanda del sondaggio (es. Questa misura migliorerà il servizio nella tua zona?)"
-            aria-label="Domanda del sondaggio civico"
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+            aria-label="Domanda del sondaggio lettori"
+            className="w-full min-h-[44px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-sm font-semibold text-[#111111] dark:text-[#F5F5F5] placeholder:font-normal placeholder:text-[#666666] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
           />
 
           <div className="space-y-2">
             {pollOptions.map((opt, idx) => (
               <div key={opt.id} className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/10 text-[11px] font-bold text-[#666666] dark:text-[#9A9A9A] flex items-center justify-center shrink-0 tabular-nums-clean">
+                <span className="w-7 h-7 rounded-full bg-black/5 dark:bg-white/10 text-[11px] font-bold text-[#666666] dark:text-[#9A9A9A] flex items-center justify-center shrink-0 tabular-nums-clean">
                   {idx + 1}
                 </span>
                 <input
                   type="text"
                   value={opt.label}
                   onChange={(e) => updatePollOption(opt.id, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
                   placeholder={`Opzione ${idx + 1} (es. ${
-                    idx === 0 ? 'Sì, passo avanti concreto' : idx === 1 ? 'No, misura insufficiente' : 'Servono più dati'
+                    idx === 0
+                      ? 'Sì, passo avanti concreto'
+                      : idx === 1
+                      ? 'No, misura insufficiente'
+                      : idx === 2
+                      ? 'Servono più dati'
+                      : 'Altro punto di vista'
                   })`}
                   aria-label={`Opzione sondaggio ${idx + 1}`}
-                  className="flex-1 min-h-[40px] px-3 rounded-xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#84CC16]/50"
+                  className="flex-1 min-h-[40px] px-3.5 rounded-2xl bg-white/85 dark:bg-[#1A1A1A] border border-black/10 dark:border-white/10 text-xs sm:text-sm text-[#111111] dark:text-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-[#c4f82a]/60"
                 />
                 {pollOptions.length > 2 && (
                   <IconButton
+                    type="button"
                     variant="danger"
                     size="sm"
                     onClick={() => removePollOption(opt.id)}
@@ -2061,10 +2412,10 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
             ))}
           </div>
 
-          {pollOptions.length < 3 && (
-            <Button variant="secondary" size="sm" onClick={addPollOption}>
-              <Plus className="w-3.5 h-3.5" />
-              <span>Aggiungi 3ª opzione</span>
+          {pollOptions.length < 4 && (
+            <Button type="button" variant="secondary" size="sm" onClick={addPollOption}>
+              <Plus className="w-3.5 h-3.5 text-[#4D7C0F] dark:text-[#c4f82a]" />
+              <span>Aggiungi opzione</span>
             </Button>
           )}
         </section>

@@ -15,10 +15,30 @@
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
     color-scheme: light;
+    overflow-x: clip;
   }
 
   html.dark {
     color-scheme: dark;
+  }
+
+  html,
+  body {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   body,
@@ -39,7 +59,7 @@
       radial-gradient(840px 500px at 94% 6%, rgba(17, 17, 17, 0.025), transparent 58%);
     background-attachment: fixed;
     color: #111111;
-    overflow-x: hidden;
+    overflow-x: clip;
     transition: background-color 200ms var(--ease-ios-sheet),
       color 200ms var(--ease-ios-sheet);
   }

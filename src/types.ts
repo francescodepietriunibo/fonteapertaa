@@ -23,6 +23,18 @@ export interface FactRow {
   value: string;
 }
 
+export interface KeyDataTable {
+  title?: string;
+  rows: FactRow[];
+}
+
+export interface MarketTickerCard {
+  symbol: string;
+  name: string;
+  price: string;
+  changePercent: string;
+}
+
 export interface PrimarySource {
   id: string;
   label: string;
@@ -98,11 +110,13 @@ export interface Article {
   readMinutes?: number;
   upvotes: number;
   facts?: FactRow[];
+  keyData?: KeyDataTable;
   sources?: PrimarySource[];
   sourceTrustCount: number;
   sourceFlagCount: number;
   liveUpdates?: LiveUpdate[];
   poll?: CivicPoll;
+  marketTicker?: MarketTickerCard;
   marketTickers?: string[];
   sections: ArticleSection[];
 }
@@ -119,8 +133,10 @@ export interface NewArticleDraft {
   localTags: string[];
   coAuthor?: CoAuthorInfo;
   facts: FactRow[];
+  keyData?: KeyDataTable;
   sources: PrimarySource[];
   poll?: CivicPoll;
+  marketTicker?: MarketTickerCard;
   marketTickers?: string[];
   sections: ArticleSection[];
 }

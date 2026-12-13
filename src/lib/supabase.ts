@@ -7,7 +7,9 @@ import {
   CivicPoll,
   CoAuthorInfo,
   FactRow,
+  KeyDataTable,
   LiveUpdate,
+  MarketTickerCard,
   ModerationQueueItem,
   PrimarySource,
   UserAccount,
@@ -67,6 +69,18 @@ export function isSafeHttpUrl(rawUrl: string | null | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+export function normalizeHttpUrl(rawUrl: string | null | undefined): string {
+  if (!rawUrl) return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (isSafeHttpUrl(trimmed)) return trimmed;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && trimmed.includes('.')) {
+    const prefixed = `https://${trimmed}`;
+    if (isSafeHttpUrl(prefixed)) return prefixed;
+  }
+  return '';
 }
 
 function sanitizeImageUrl(rawUrl: string | null | undefined): string {
@@ -865,12 +879,14 @@ interface ArticleRow {
   read_minutes?: number | null;
   upvotes?: number | null;
   facts?: FactRow[] | null;
-  sources?: PrimarySource[] | null;
+  key_data?: unknown;
+  sources?: unknown;
   verified_sources?: unknown;
   source_trust_count?: number | null;
   source_flag_count?: number | null;
   live_updates?: LiveUpdate[] | null;
-  poll?: CivicPoll | null;
+  poll?: unknown;
+  market_ticker?: unknown;
   market_tickers?: string[] | null;
   sections?: ArticleSection[] | null;
   profiles?: ProfileRow | ProfileRow[] | null;
@@ -991,13 +1007,25 @@ function normalizeSections(raw: unknown, fallbackContent?: string | null): Artic
   return [];
 }
 
+function parseJsonIfString(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw;
+  const trimmed = raw.trim();
+  if (!trimmed || (!trimmed.startsWith('[') && !trimmed.startsWith('{'))) return raw;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return raw;
+  }
+}
+
 function normalizeSources(raw: unknown): PrimarySource[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
+  const parsed = parseJsonIfString(raw);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
     .map((item, idx): PrimarySource | null => {
       if (typeof item === 'string') {
-        const url = item.trim();
-        if (!isSafeHttpUrl(url)) return null;
+        const url = normalizeHttpUrl(item);
+        if (!url) return null;
         return {
           id: `src-${idx + 1}`,
           label: url,
@@ -1006,9 +1034,18 @@ function normalizeSources(raw: unknown): PrimarySource[] {
       }
       if (!item || typeof item !== 'object') return null;
       const obj = item as Record<string, unknown>;
-      const label = typeof obj.label === 'string' ? obj.label.trim() : '';
-      const url = typeof obj.url === 'string' ? obj.url.trim() : '';
-      if (!label || !isSafeHttpUrl(url)) return null;
+      const rawLabel =
+        typeof obj.label === 'string'
+          ? obj.label
+          : typeof obj.name === 'string'
+          ? obj.name
+          : typeof obj.title === 'string'
+          ? obj.title
+          : '';
+      const rawUrl = typeof obj.url === 'string' ? obj.url : '';
+      const url = normalizeHttpUrl(rawUrl);
+      const label = rawLabel.trim();
+      if (!label || !url) return null;
       return {
         id: typeof obj.id === 'string' && obj.id ? obj.id : `src-${idx + 1}`,
         label,
@@ -1016,6 +1053,153 @@ function normalizeSources(raw: unknown): PrimarySource[] {
       };
     })
     .filter((s): s is PrimarySource => Boolean(s));
+}
+
+function normalizeKeyData(
+  rawKeyData: unknown,
+  rawFacts: unknown
+): { keyData?: KeyDataTable; facts?: FactRow[] } {
+  const parseRows = (list: unknown): FactRow[] => {
+    if (!Array.isArray(list)) return [];
+    return list
+      .map((item, idx): FactRow | null => {
+        if (!item || typeof item !== 'object') return null;
+        const obj = item as Record<string, unknown>;
+        const rawKey =
+          typeof obj.key === 'string'
+            ? obj.key
+            : typeof obj.label === 'string'
+            ? obj.label
+            : typeof obj.parameter === 'string'
+            ? obj.parameter
+            : '';
+        const rawValue =
+          typeof obj.value === 'string'
+            ? obj.value
+            : typeof obj.value === 'number'
+            ? String(obj.value)
+            : '';
+        const key = rawKey.trim();
+        const value = rawValue.trim();
+        if (!key || !value) return null;
+        return {
+          id: typeof obj.id === 'string' && obj.id ? obj.id : `fact-${idx + 1}`,
+          key,
+          value,
+        };
+      })
+      .filter((r): r is FactRow => Boolean(r));
+  };
+
+  const parsedKeyData = parseJsonIfString(rawKeyData);
+  if (parsedKeyData && typeof parsedKeyData === 'object' && !Array.isArray(parsedKeyData)) {
+    const obj = parsedKeyData as Record<string, unknown>;
+    const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined;
+    const rows = parseRows(obj.rows ?? obj.items ?? obj.data);
+    if (rows.length > 0) {
+      return {
+        keyData: { title, rows },
+        facts: rows,
+      };
+    }
+  } else if (Array.isArray(parsedKeyData)) {
+    const rows = parseRows(parsedKeyData);
+    if (rows.length > 0) {
+      return {
+        keyData: { rows },
+        facts: rows,
+      };
+    }
+  }
+
+  const parsedFacts = parseRows(parseJsonIfString(rawFacts));
+  if (parsedFacts.length > 0) {
+    return {
+      keyData: { rows: parsedFacts },
+      facts: parsedFacts,
+    };
+  }
+
+  return {};
+}
+
+function normalizePoll(raw: unknown): CivicPoll | undefined {
+  const parsed = parseJsonIfString(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const obj = parsed as Record<string, unknown>;
+  const question = typeof obj.question === 'string' ? obj.question.trim() : '';
+  if (!question || !Array.isArray(obj.options)) return undefined;
+
+  const options = obj.options
+    .map((opt, idx) => {
+      if (typeof opt === 'string') {
+        const label = opt.trim();
+        return label ? { id: `opt-${idx + 1}`, label, votes: 0 } : null;
+      }
+      if (!opt || typeof opt !== 'object') return null;
+      const o = opt as Record<string, unknown>;
+      const rawLabel =
+        typeof o.label === 'string'
+          ? o.label
+          : typeof o.text === 'string'
+          ? o.text
+          : '';
+      const label = rawLabel.trim();
+      if (!label) return null;
+      const rawVotes = typeof o.votes === 'number' && Number.isFinite(o.votes) ? o.votes : 0;
+      return {
+        id: typeof o.id === 'string' && o.id ? o.id : `opt-${idx + 1}`,
+        label,
+        votes: Math.max(0, Math.floor(rawVotes)),
+      };
+    })
+    .filter((o): o is { id: string; label: string; votes: number } => Boolean(o))
+    .slice(0, 4);
+
+  if (options.length < 2) return undefined;
+  return { question, options };
+}
+
+function normalizeMarketTicker(raw: unknown): MarketTickerCard | undefined {
+  const parsed = parseJsonIfString(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const obj = parsed as Record<string, unknown>;
+  const rawSymbol =
+    typeof obj.symbol === 'string'
+      ? obj.symbol
+      : typeof obj.ticker === 'string'
+      ? obj.ticker
+      : '';
+  const symbol = rawSymbol.trim().replace(/^\$+/, '').toUpperCase();
+  const rawName = typeof obj.name === 'string' ? obj.name.trim() : '';
+  const rawPrice =
+    typeof obj.price === 'string'
+      ? obj.price.trim()
+      : typeof obj.price === 'number'
+      ? String(obj.price)
+      : typeof obj.value === 'string'
+      ? obj.value.trim()
+      : '';
+  const rawChange =
+    typeof obj.changePercent === 'string'
+      ? obj.changePercent.trim()
+      : typeof obj.change_percent === 'string'
+      ? obj.change_percent.trim()
+      : typeof obj.change === 'string'
+      ? obj.change.trim()
+      : typeof obj.changePercent === 'number'
+      ? String(obj.changePercent)
+      : typeof obj.change_percent === 'number'
+      ? String(obj.change_percent)
+      : '';
+
+  if (!symbol && !rawName && !rawPrice) return undefined;
+  return {
+    symbol: symbol || rawName.toUpperCase().slice(0, 10),
+    name: rawName || symbol,
+    price: rawPrice,
+    changePercent: rawChange,
+  };
 }
 
 function parseReadMinutes(raw: number | string | null | undefined): number | null {
@@ -1113,7 +1297,12 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   const localTags = mergedLocalTags.length > 0 ? mergedLocalTags : ['Italia'];
 
   const format = row.format === 'flash' || isLive ? 'flash' : 'deep-dive';
-  const sources = normalizeSources(row.verified_sources ?? row.sources);
+  const primarySources = normalizeSources(row.sources);
+  const sources =
+    primarySources.length > 0 ? primarySources : normalizeSources(row.verified_sources);
+  const { keyData, facts } = normalizeKeyData(row.key_data, row.facts);
+  const poll = normalizePoll(row.poll);
+  const marketTicker = normalizeMarketTicker(row.market_ticker);
   const status = normalizeArticleStatus(row.status);
   const galleryImages = Array.isArray(row.gallery_images)
     ? row.gallery_images
@@ -1145,7 +1334,8 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
     publishedAt,
     readMinutes,
     upvotes: typeof row.upvotes === 'number' && row.upvotes >= 0 ? row.upvotes : 0,
-    facts: Array.isArray(row.facts) ? row.facts : undefined,
+    facts,
+    keyData,
     sources,
     sourceTrustCount:
       typeof row.source_trust_count === 'number' && row.source_trust_count >= 0
@@ -1158,7 +1348,8 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
         ? row.source_flag_count
         : 0,
     liveUpdates: Array.isArray(row.live_updates) ? row.live_updates : undefined,
-    poll: row.poll ?? undefined,
+    poll,
+    marketTicker,
     marketTickers: Array.isArray(row.market_tickers) ? row.market_tickers : undefined,
     sections:
       sections.length > 0
@@ -1728,7 +1919,39 @@ export async function insertArticleToSupabase(
       )
     : null;
 
-  const safeSources = (article.sources ?? []).filter((s) => isSafeHttpUrl(s.url));
+  const safeSources: PrimarySource[] = (article.sources ?? [])
+    .map((s) => ({
+      id: s.id,
+      label: s.label.trim(),
+      url: normalizeHttpUrl(s.url),
+    }))
+    .filter((s) => Boolean(s.label && s.url));
+  const cleanFactRows: FactRow[] = (article.keyData?.rows ?? article.facts ?? [])
+    .map((row) => ({
+      id: row.id,
+      key: row.key.trim(),
+      value: row.value.trim(),
+    }))
+    .filter((row) => Boolean(row.key && row.value));
+  const persistedKeyData =
+    cleanFactRows.length > 0
+      ? {
+          ...(article.keyData?.title?.trim() ? { title: article.keyData.title.trim() } : {}),
+          rows: cleanFactRows,
+        }
+      : null;
+  const persistedPoll = normalizePoll(article.poll) ?? null;
+  const normalizedTickerCard = normalizeMarketTicker(article.marketTicker);
+  const persistedMarketTicker = normalizedTickerCard
+    ? {
+        symbol: normalizedTickerCard.symbol,
+        name: normalizedTickerCard.name,
+        price: normalizedTickerCard.price,
+        changePercent: normalizedTickerCard.changePercent,
+        change_percent: normalizedTickerCard.changePercent,
+      }
+    : null;
+
   const rawCleanedTags = sanitizeTagList(article.tags);
   const isLiveFlag = Boolean(article.isLive || hasLiveTag(rawCleanedTags));
   const cleanedTags = isLiveFlag ? withLiveTag(rawCleanedTags) : rawCleanedTags;
@@ -1786,6 +2009,10 @@ export async function insertArticleToSupabase(
     image_url: uploadedCoverUrl,
     sections: persistedSections,
     gallery_images: cleanedGalleryImages,
+    key_data: persistedKeyData,
+    sources: safeSources,
+    poll: persistedPoll,
+    market_ticker: persistedMarketTicker,
     status: resolvedStatus,
     is_live: isLiveFlag,
   };
@@ -1823,29 +2050,43 @@ export async function insertArticleToSupabase(
     .select('*')
     .maybeSingle();
 
-  // Graceful retry if remote articles table omits optional columns (never drop sections/gallery_images silently if user added images)
-  const optionalInsertCols: string[] = ['image_url', 'cover_url', 'is_live', 'market_tickers', 'status'];
+  // Graceful retry if remote articles table omits schema-absent optional columns
+  const optionalInsertCols: string[] = [
+    'verified_sources',
+    'image_url',
+    'cover_url',
+    'is_live',
+    'market_tickers',
+    'market_ticker',
+    'key_data',
+    'sources',
+    'poll',
+    'status',
+  ];
   if (!hasSectionImages) optionalInsertCols.unshift('sections');
   if (cleanedGalleryImages.length === 0) optionalInsertCols.unshift('gallery_images');
 
-  for (const optionalCol of optionalInsertCols) {
-    if (
-      error &&
-      (error.code === 'PGRST204' || error.code === '42703') &&
-      optionalCol in currentInsertPayload &&
-      `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes(optionalCol)
-    ) {
-      const fallbackPayload = { ...currentInsertPayload };
-      delete fallbackPayload[optionalCol];
-      currentInsertPayload = fallbackPayload;
-      const retry = await supabase
-        .from('articles')
-        .insert(currentInsertPayload)
-        .select('*')
-        .maybeSingle();
-      data = retry.data;
-      error = retry.error;
-    }
+  for (let attempt = 0; attempt < optionalInsertCols.length; attempt += 1) {
+    if (!error || (error.code !== 'PGRST204' && error.code !== '42703')) break;
+    const errText = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
+    const missingCol = optionalInsertCols.find(
+      (col) =>
+        col in currentInsertPayload &&
+        (errText.includes(`'${col}'`) ||
+          errText.includes(`"${col}"`) ||
+          new RegExp(`\\b${col}\\b`).test(errText))
+    );
+    if (!missingCol) break;
+    const fallbackPayload = { ...currentInsertPayload };
+    delete fallbackPayload[missingCol];
+    currentInsertPayload = fallbackPayload;
+    const retry = await supabase
+      .from('articles')
+      .insert(currentInsertPayload)
+      .select('*')
+      .maybeSingle();
+    data = retry.data;
+    error = retry.error;
   }
 
   if (error) {
@@ -1884,6 +2125,11 @@ export async function insertArticleToSupabase(
             ? mapped.galleryImages
             : cleanedGalleryImages,
         sections: resolvedSections,
+        keyData: mapped.keyData ?? (persistedKeyData ?? undefined),
+        facts: mapped.facts ?? (cleanFactRows.length > 0 ? cleanFactRows : undefined),
+        sources: mapped.sources && mapped.sources.length > 0 ? mapped.sources : safeSources,
+        poll: mapped.poll ?? (persistedPoll ?? undefined),
+        marketTicker: mapped.marketTicker ?? normalizedTickerCard,
         marketTickers:
           mapped.marketTickers && mapped.marketTickers.length > 0
             ? mapped.marketTickers
@@ -1896,6 +2142,11 @@ export async function insertArticleToSupabase(
         coverImage: uploadedCoverUrl || '',
         galleryImages: cleanedGalleryImages,
         sections: normalizedSections.length > 0 ? normalizedSections : article.sections,
+        keyData: persistedKeyData ?? undefined,
+        facts: cleanFactRows.length > 0 ? cleanFactRows : undefined,
+        sources: safeSources,
+        poll: persistedPoll ?? undefined,
+        marketTicker: normalizedTickerCard,
       };
 }
 
@@ -1932,6 +2183,39 @@ export async function updateArticleInSupabase(
           .replace(/[^a-z0-9]+/g, '-')
           .slice(0, 32)
       )
+    : null;
+
+  const safeSources: PrimarySource[] = (article.sources ?? [])
+    .map((s) => ({
+      id: s.id,
+      label: s.label.trim(),
+      url: normalizeHttpUrl(s.url),
+    }))
+    .filter((s) => Boolean(s.label && s.url));
+  const cleanFactRows: FactRow[] = (article.keyData?.rows ?? article.facts ?? [])
+    .map((row) => ({
+      id: row.id,
+      key: row.key.trim(),
+      value: row.value.trim(),
+    }))
+    .filter((row) => Boolean(row.key && row.value));
+  const persistedKeyData =
+    cleanFactRows.length > 0
+      ? {
+          ...(article.keyData?.title?.trim() ? { title: article.keyData.title.trim() } : {}),
+          rows: cleanFactRows,
+        }
+      : null;
+  const persistedPoll = normalizePoll(article.poll) ?? null;
+  const normalizedTickerCard = normalizeMarketTicker(article.marketTicker);
+  const persistedMarketTicker = normalizedTickerCard
+    ? {
+        symbol: normalizedTickerCard.symbol,
+        name: normalizedTickerCard.name,
+        price: normalizedTickerCard.price,
+        changePercent: normalizedTickerCard.changePercent,
+        change_percent: normalizedTickerCard.changePercent,
+      }
     : null;
 
   const rawCleanedTags = sanitizeTagList(article.tags);
@@ -1979,12 +2263,14 @@ export async function updateArticleInSupabase(
     cover_url: resolvedCoverUrl,
     image_url: resolvedCoverUrl,
     gallery_images: cleanedGalleryImages,
+    key_data: persistedKeyData,
+    sources: safeSources,
+    verified_sources: safeSources,
+    poll: persistedPoll,
+    market_ticker: persistedMarketTicker,
+    market_tickers: cleanedTickers.length > 0 ? Array.from(new Set(cleanedTickers)) : [],
     is_live: isLiveFlag,
   };
-
-  if (cleanedTickers.length > 0) {
-    basePayload.market_tickers = Array.from(new Set(cleanedTickers));
-  }
 
   const attemptUpdate = async (payload: Record<string, unknown>) =>
     supabase
@@ -2002,31 +2288,39 @@ export async function updateArticleInSupabase(
 
   let { data, error } = await attemptUpdate(currentPayload);
 
-  // Gracefully omit optional columns if absent in remote schema (never drop sections/gallery_images silently if user added images)
+  // Gracefully omit schema-absent optional columns
   const optionalUpdateCols: string[] = [
     'updated_at',
+    'verified_sources',
     'image_url',
     'cover_url',
     'is_live',
     'market_tickers',
+    'market_ticker',
+    'key_data',
+    'sources',
+    'poll',
   ];
   if (!hasSectionImages) optionalUpdateCols.unshift('sections');
   if (cleanedGalleryImages.length === 0) optionalUpdateCols.unshift('gallery_images');
 
-  for (const optionalCol of optionalUpdateCols) {
-    if (
-      error &&
-      (error.code === 'PGRST204' || error.code === '42703') &&
-      optionalCol in currentPayload &&
-      `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase().includes(optionalCol)
-    ) {
-      const nextPayload = { ...currentPayload };
-      delete nextPayload[optionalCol];
-      currentPayload = nextPayload;
-      const retry = await attemptUpdate(currentPayload);
-      data = retry.data;
-      error = retry.error;
-    }
+  for (let attempt = 0; attempt < optionalUpdateCols.length; attempt += 1) {
+    if (!error || (error.code !== 'PGRST204' && error.code !== '42703')) break;
+    const errText = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
+    const missingCol = optionalUpdateCols.find(
+      (col) =>
+        col in currentPayload &&
+        (errText.includes(`'${col}'`) ||
+          errText.includes(`"${col}"`) ||
+          new RegExp(`\\b${col}\\b`).test(errText))
+    );
+    if (!missingCol) break;
+    const nextPayload = { ...currentPayload };
+    delete nextPayload[missingCol];
+    currentPayload = nextPayload;
+    const retry = await attemptUpdate(currentPayload);
+    data = retry.data;
+    error = retry.error;
   }
 
   if (error) {
@@ -2058,19 +2352,37 @@ export async function updateArticleInSupabase(
         coverImage: resolvedCoverUrl ?? '',
         galleryImages: mapped.galleryImages ?? cleanedGalleryImages,
         sections: resolvedSections,
+        keyData: persistedKeyData ?? undefined,
+        facts: cleanFactRows.length > 0 ? cleanFactRows : undefined,
+        sources: safeSources,
+        poll: persistedPoll ?? undefined,
+        marketTicker: normalizedTickerCard,
         marketTickers:
-          mapped.marketTickers && mapped.marketTickers.length > 0
-            ? mapped.marketTickers
-            : cleanedTickers.length > 0
-            ? Array.from(new Set(cleanedTickers))
-            : undefined,
+          cleanedTickers.length > 0 ? Array.from(new Set(cleanedTickers)) : undefined,
       }
     : {
         ...article,
         coverImage: resolvedCoverUrl ?? '',
         galleryImages: cleanedGalleryImages,
         sections: normalizedSections.length > 0 ? normalizedSections : article.sections,
+        keyData: persistedKeyData ?? undefined,
+        facts: cleanFactRows.length > 0 ? cleanFactRows : undefined,
+        sources: safeSources,
+        poll: persistedPoll ?? undefined,
+        marketTicker: normalizedTickerCard,
       };
+}
+
+export async function updateArticlePollInSupabase(
+  articleId: string,
+  poll: CivicPoll
+): Promise<void> {
+  if (!supabase || !articleId) return;
+  try {
+    await supabase.from('articles').update({ poll }).eq('id', articleId);
+  } catch {
+    // Silent fallback: poll vote remains active locally if RLS restricts updates to author
+  }
 }
 
 function extractArticleCoverStoragePath(coverUrl: string | null | undefined): string | null {

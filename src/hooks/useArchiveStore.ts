@@ -9,15 +9,16 @@ import {
   fetchUserArticlesFromSupabase,
   fetchUserBookmarksFromSupabase,
   insertArticleToSupabase,
-  isSafeHttpUrl,
   isSupabaseConfigured,
   moderateArticleInSupabase,
+  normalizeHttpUrl,
   removeArticleLikeInSupabase,
   removeBookmarkInSupabase,
   reportArticleInSupabase,
   saveBookmarkInSupabase,
   supabase,
   updateArticleInSupabase,
+  updateArticlePollInSupabase,
 } from '../lib/supabase';
 import { canPublishDirectly, isModeratorRole } from '../components/RoleBadge';
 import {
@@ -534,23 +535,41 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       const previousOptionId = prev[articleId];
       if (previousOptionId === optionId) return prev;
 
-      setArticles((list) =>
-        list.map((article) => {
-          if (article.id !== articleId || !article.poll) return article;
-          return {
-            ...article,
-            poll: {
-              ...article.poll,
-              options: article.poll.options.map((opt) => {
-                let votes = opt.votes;
-                if (opt.id === previousOptionId) votes = Math.max(0, votes - 1);
-                if (opt.id === optionId) votes += 1;
-                return { ...opt, votes };
-              }),
-            },
-          };
-        })
+      let updatedPollForPersist: Article['poll'] | null = null;
+
+      const applyVoteToArticle = (article: Article): Article => {
+        if (article.id !== articleId || !article.poll) return article;
+        const nextPoll = {
+          ...article.poll,
+          options: article.poll.options.map((opt) => {
+            let votes = opt.votes;
+            if (opt.id === previousOptionId) votes = Math.max(0, votes - 1);
+            if (opt.id === optionId) votes += 1;
+            return { ...opt, votes };
+          }),
+        };
+        updatedPollForPersist = nextPoll;
+        return {
+          ...article,
+          poll: nextPoll,
+        };
+      };
+
+      setArticles((list) => list.map(applyVoteToArticle));
+      setMyArticles((list) => list.map(applyVoteToArticle));
+      setModerationQueue((list) =>
+        list.map((entry) =>
+          entry.article.id === articleId
+            ? { ...entry, article: applyVoteToArticle(entry.article) }
+            : entry
+        )
       );
+
+      window.setTimeout(() => {
+        if (updatedPollForPersist) {
+          void updateArticlePollInSupabase(articleId, updatedPollForPersist);
+        }
+      }, 0);
 
       return { ...prev, [articleId]: optionId };
     });
@@ -596,9 +615,23 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
       const readMinutes = Math.max(1, estimateReadingMinutes(fullText));
       const now = Date.now();
 
-      const cleanSources = draft.sources.filter(
-        (s) => s.label.trim() && isSafeHttpUrl(s.url)
-      );
+      const cleanSources = draft.sources
+        .map((s) => ({
+          ...s,
+          label: s.label.trim(),
+          url: normalizeHttpUrl(s.url),
+        }))
+        .filter((s) => Boolean(s.label && s.url));
+      const cleanFacts = (draft.keyData?.rows ?? draft.facts)
+        .map((r) => ({ ...r, key: r.key.trim(), value: r.value.trim() }))
+        .filter((r) => Boolean(r.key && r.value));
+      const cleanKeyData =
+        cleanFacts.length > 0
+          ? {
+              ...(draft.keyData?.title?.trim() ? { title: draft.keyData.title.trim() } : {}),
+              rows: cleanFacts,
+            }
+          : undefined;
       const cleanTags = sanitizeTagList(draft.tags);
       const cleanLocalTags = sanitizeTagList(draft.localTags);
       const hasLiveThread = Boolean(draft.isLive || hasLiveTag(cleanTags));
@@ -617,8 +650,25 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
               question: draft.poll.question.trim(),
               options: draft.poll.options
                 .filter((o) => o.label.trim())
-                .slice(0, 3)
-                .map((o) => ({ id: o.id, label: o.label.trim(), votes: 0 })),
+                .slice(0, 4)
+                .map((o) => ({ id: o.id, label: o.label.trim(), votes: o.votes ?? 0 })),
+            }
+          : undefined;
+
+      const cleanMarketTicker =
+        draft.marketTicker &&
+        (draft.marketTicker.symbol.trim() ||
+          draft.marketTicker.name.trim() ||
+          draft.marketTicker.price.trim())
+          ? {
+              symbol:
+                draft.marketTicker.symbol.trim().replace(/^\$+/, '').toUpperCase() ||
+                draft.marketTicker.name.trim().toUpperCase().slice(0, 10),
+              name:
+                draft.marketTicker.name.trim() ||
+                draft.marketTicker.symbol.trim().replace(/^\$+/, '').toUpperCase(),
+              price: draft.marketTicker.price.trim(),
+              changePercent: draft.marketTicker.changePercent.trim(),
             }
           : undefined;
 
@@ -649,11 +699,13 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         publishedAt: now,
         readMinutes,
         upvotes: 0,
-        facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
+        facts: cleanFacts.length > 0 ? cleanFacts : undefined,
+        keyData: cleanKeyData,
         sources: cleanSources,
         sourceTrustCount: cleanSources.length > 0 ? 1 : 0,
         sourceFlagCount: 0,
         poll: validPoll,
+        marketTicker: cleanMarketTicker,
         marketTickers:
           draft.marketTickers && draft.marketTickers.length > 0
             ? Array.from(new Set(draft.marketTickers))
@@ -703,9 +755,61 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
       const fullText = [draft.summary, ...draft.sections.map((s) => s.content)].join(' ');
       const readMinutes = Math.max(1, estimateReadingMinutes(fullText));
-      const cleanSources = draft.sources.filter(
-        (s) => s.label.trim() && isSafeHttpUrl(s.url)
+      const cleanSources = draft.sources
+        .map((s) => ({
+          ...s,
+          label: s.label.trim(),
+          url: normalizeHttpUrl(s.url),
+        }))
+        .filter((s) => Boolean(s.label && s.url));
+      const cleanFacts = (draft.keyData?.rows ?? draft.facts)
+        .map((r) => ({ ...r, key: r.key.trim(), value: r.value.trim() }))
+        .filter((r) => Boolean(r.key && r.value));
+      const cleanKeyData =
+        cleanFacts.length > 0
+          ? {
+              ...(draft.keyData?.title?.trim() ? { title: draft.keyData.title.trim() } : {}),
+              rows: cleanFacts,
+            }
+          : undefined;
+
+      const existingVotesByOptionId = new Map(
+        (existing.poll?.options ?? []).map((o) => [o.id, o.votes])
       );
+      const validPoll =
+        draft.poll &&
+        draft.poll.question.trim() &&
+        draft.poll.options.filter((o) => o.label.trim()).length >= 2
+          ? {
+              question: draft.poll.question.trim(),
+              options: draft.poll.options
+                .filter((o) => o.label.trim())
+                .slice(0, 4)
+                .map((o) => ({
+                  id: o.id,
+                  label: o.label.trim(),
+                  votes: existingVotesByOptionId.get(o.id) ?? o.votes ?? 0,
+                })),
+            }
+          : undefined;
+
+      const cleanMarketTicker =
+        draft.marketTicker &&
+        (draft.marketTicker.symbol.trim() ||
+          draft.marketTicker.name.trim() ||
+          draft.marketTicker.price.trim())
+          ? {
+              symbol:
+                draft.marketTicker.symbol.trim().replace(/^\$+/, '').toUpperCase() ||
+                draft.marketTicker.name.trim().toUpperCase().slice(0, 10),
+              name:
+                draft.marketTicker.name.trim() ||
+                draft.marketTicker.symbol.trim().replace(/^\$+/, '').toUpperCase(),
+              price: draft.marketTicker.price.trim(),
+              changePercent: draft.marketTicker.changePercent.trim(),
+            }
+          : undefined;
+
       const cleanTags = sanitizeTagList(draft.tags);
       const cleanLocalTags = sanitizeTagList(draft.localTags);
       const hasLiveThread = Boolean(draft.isLive || hasLiveTag(cleanTags));
@@ -728,8 +832,11 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
         tags: normalizedTags,
         localTags: cleanLocalTags.length > 0 ? cleanLocalTags : ['Italia'],
         readMinutes,
-        facts: draft.facts.filter((r) => r.key.trim() && r.value.trim()),
+        facts: cleanFacts.length > 0 ? cleanFacts : undefined,
+        keyData: cleanKeyData,
         sources: cleanSources,
+        poll: validPoll,
+        marketTicker: cleanMarketTicker,
         marketTickers:
           draft.marketTickers && draft.marketTickers.length > 0
             ? Array.from(new Set(draft.marketTickers))
