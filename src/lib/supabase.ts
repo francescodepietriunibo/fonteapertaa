@@ -865,8 +865,10 @@ interface ArticleRow {
   gallery_images?: string[] | null;
   tags?: string[] | null;
   local_tags?: string[] | null;
+  location?: string | null;
   location_tags?: string[] | null;
   location_tag?: string | null;
+  updated_at?: string | null;
   author_id?: string | null;
   author_name?: string | null;
   author_handle?: string | null;
@@ -1290,6 +1292,7 @@ export function mapArticleRowToArticle(row: ArticleRow): Article | null {
   const tags = isLive ? withLiveTag(baseTags) : baseTags;
 
   const mergedLocalTags = sanitizeLocationList([
+    ...(row.location ? [row.location] : []),
     ...(row.location_tag ? [row.location_tag] : []),
     ...(Array.isArray(row.location_tags) ? row.location_tags : []),
     ...(Array.isArray(row.local_tags) ? row.local_tags : []),
@@ -2251,51 +2254,48 @@ export async function updateArticleInSupabase(
     .filter(Boolean)
     .join('\n\n');
 
-  const basePayload: Record<string, unknown> = {
+  const payload: Record<string, unknown> = {
     title: article.title.trim(),
     subtitle: article.summary.trim() || null,
     content: serializedContent,
-    sections: persistedSections,
+    image_url: resolvedCoverUrl,
     category: primaryCategory,
     tags: cleanedTags.length > 0 ? cleanedTags : ['Attualità'],
-    location_tag: primaryLocationTag,
-    location_tags: cleanedLocalTags.length > 0 ? cleanedLocalTags : ['Italia'],
-    cover_url: resolvedCoverUrl,
-    image_url: resolvedCoverUrl,
+    location: primaryLocationTag,
+    is_live: isLiveFlag,
+    sections: persistedSections,
     gallery_images: cleanedGalleryImages,
     key_data: persistedKeyData,
     sources: safeSources,
-    verified_sources: safeSources,
     poll: persistedPoll,
     market_ticker: persistedMarketTicker,
-    market_tickers: cleanedTickers.length > 0 ? Array.from(new Set(cleanedTickers)) : [],
-    is_live: isLiveFlag,
-  };
-
-  const attemptUpdate = async (payload: Record<string, unknown>) =>
-    supabase
-      .from('articles')
-      .update(payload)
-      .eq('id', articleId)
-      .eq('author_id', user.id)
-      .select('*')
-      .maybeSingle();
-
-  let currentPayload: Record<string, unknown> = {
-    ...basePayload,
     updated_at: new Date().toISOString(),
   };
 
+  // Ensure no nested join objects or immutable keys are ever included in update payload
+  delete payload.profiles;
+  delete payload.author;
+  delete payload.id;
+  delete payload.created_at;
+
+  const attemptUpdate = async (updateFields: Record<string, unknown>) =>
+    supabase
+      .from('articles')
+      .update(updateFields)
+      .eq('id', articleId)
+      .select()
+      .single();
+
+  let currentPayload: Record<string, unknown> = { ...payload };
   let { data, error } = await attemptUpdate(currentPayload);
 
-  // Gracefully omit schema-absent optional columns
+  // Gracefully omit schema-absent optional columns only if remote table schema lacks them
   const optionalUpdateCols: string[] = [
     'updated_at',
-    'verified_sources',
+    'location',
+    'subtitle',
     'image_url',
-    'cover_url',
     'is_live',
-    'market_tickers',
     'market_ticker',
     'key_data',
     'sources',
@@ -2324,7 +2324,7 @@ export async function updateArticleInSupabase(
   }
 
   if (error) {
-    throw new Error(formatSupabaseError(error));
+    throw new Error(error.message || formatSupabaseError(error));
   }
 
   if (!data) {
@@ -2351,6 +2351,12 @@ export async function updateArticleInSupabase(
         authorAvatarUrl: article.authorAvatarUrl,
         coverImage: resolvedCoverUrl ?? '',
         galleryImages: mapped.galleryImages ?? cleanedGalleryImages,
+        localTags:
+          mapped.localTags.length > 0
+            ? mapped.localTags
+            : cleanedLocalTags.length > 0
+            ? cleanedLocalTags
+            : ['Italia'],
         sections: resolvedSections,
         keyData: persistedKeyData ?? undefined,
         facts: cleanFactRows.length > 0 ? cleanFactRows : undefined,

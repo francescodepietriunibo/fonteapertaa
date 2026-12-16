@@ -848,13 +848,24 @@ export function useArchiveStore(options?: ArchiveStoreOptions) {
 
       const persisted = await updateArticleInSupabase(existing.id, updatedDraft, author.id);
 
-      setArticles((prev) => prev.map((a) => (a.id === persisted.id ? persisted : a)));
+      setArticles((prev) => {
+        const exists = prev.some((a) => a.id === persisted.id);
+        if (exists) {
+          return prev.map((a) => (a.id === persisted.id ? persisted : a));
+        }
+        return persisted.status === 'published' ? [persisted, ...prev] : prev;
+      });
       setMyArticles((prev) => {
         const exists = prev.some((a) => a.id === persisted.id);
         return exists
           ? prev.map((a) => (a.id === persisted.id ? persisted : a))
           : [persisted, ...prev];
       });
+      setModerationQueue((prev) =>
+        prev.map((entry) =>
+          entry.article.id === persisted.id ? { ...entry, article: persisted } : entry
+        )
+      );
       return persisted;
     },
     []

@@ -383,7 +383,7 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
       setTags(['Attualità']);
       setLocalTags(['Italia']);
     }
-  }, [editingArticle?.id]);
+  }, [editingArticle]);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const sectionFileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -1027,18 +1027,14 @@ export const ArticleEditorView: React.FC<ArticleEditorViewProps> = ({
         await onPublish(draftPayload);
       }
     } catch (err: unknown) {
-      const errObj = err as { message?: unknown; details?: unknown } | null;
+      const errObj = err as { message?: unknown } | null;
       const realMessage =
         errObj && typeof errObj.message === 'string' && errObj.message.trim()
           ? errObj.message.trim()
           : err instanceof Error && err.message.trim()
           ? err.message.trim()
           : String(err || 'Errore sconosciuto durante la pubblicazione.');
-      const realDetails =
-        errObj && typeof errObj.details === 'string' && errObj.details.trim()
-          ? errObj.details.trim()
-          : '';
-      setFormError(realDetails ? `${realMessage} — ${realDetails}` : realMessage);
+      setFormError(realMessage);
     } finally {
       setPublishing(false);
     }

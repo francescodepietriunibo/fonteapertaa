@@ -471,7 +471,7 @@ export default function App() {
     setEditingArticle(null);
     if (editReturnTarget.articleId) {
       setActiveTab(editReturnTarget.tab);
-      openArticle(updated.id);
+      openArticle(updated.id, updated);
     } else {
       setActiveTab(editReturnTarget.tab === 'profilo' ? 'profilo' : 'prima-pagina');
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -675,15 +675,6 @@ export default function App() {
   const isWriteActive = activeTab === 'scrivi' && !selectedArticle;
   const isSavedActive = activeTab === 'salvati' && !selectedArticle;
   const isProfileActive = activeTab === 'profilo' && !selectedArticle;
-  const activeDockIndex = isHomeActive
-    ? 0
-    : isWriteActive
-    ? 1
-    : isSavedActive
-    ? 2
-    : isProfileActive
-    ? 3
-    : -1;
 
   const anySheetOpen =
     searchOpen ||
@@ -1060,32 +1051,21 @@ export default function App() {
       {/* Adaptive Auto-Hide 4-Icon Floating Liquid Glass Dock (visible across all views, hides on scroll down & shows on scroll up) */}
       <nav
         aria-label="Navigazione principale"
-        className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 mb-[env(safe-area-inset-bottom)] p-1.5 rounded-full liquid-glass-dock grid grid-cols-4 gap-1 items-center transition-all duration-300 ease-out ${
+        className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 mb-[env(safe-area-inset-bottom)] flex items-center gap-2 px-2 py-1.5 rounded-full liquid-glass-dock transition-all duration-300 ease-out ${
           dockHidden
             ? 'translate-y-28 opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
       >
-        {/* Hardware-Accelerated Sliding Pastel Lime Circle (44x44px, zero neon glow) */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-11 rounded-full bg-[#c4f82a] transition-all duration-300 ios-spring-capsule ${
-            activeDockIndex >= 0 ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
-          }`}
-          style={{
-            transform: `translate3d(${Math.max(0, activeDockIndex) * 48}px, 0, 0)`,
-          }}
-        />
-
         <button
           type="button"
           onClick={() => navigateToTab('prima-pagina')}
           aria-label="Prima Pagina"
           title="Prima Pagina"
           aria-current={isHomeActive ? 'page' : undefined}
-          className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
+          className={`w-11 h-11 rounded-full flex items-center justify-center relative shrink-0 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
             isHomeActive
-              ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+              ? 'bg-[#c4f82a] text-[#09090b] [--dock-cutout:#c4f82a]'
               : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
           }`}
         >
@@ -1098,9 +1078,9 @@ export default function App() {
           aria-label="Scrivi un articolo"
           title="Scrivi"
           aria-current={isWriteActive ? 'page' : undefined}
-          className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
+          className={`w-11 h-11 rounded-full flex items-center justify-center relative shrink-0 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
             isWriteActive
-              ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+              ? 'bg-[#c4f82a] text-[#09090b] [--dock-cutout:#c4f82a]'
               : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
           }`}
         >
@@ -1113,9 +1093,9 @@ export default function App() {
           aria-label="Articoli salvati"
           title="Salvati"
           aria-current={isSavedActive ? 'page' : undefined}
-          className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
+          className={`w-11 h-11 rounded-full flex items-center justify-center relative shrink-0 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
             isSavedActive
-              ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+              ? 'bg-[#c4f82a] text-[#09090b] [--dock-cutout:#c4f82a]'
               : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
           }`}
         >
@@ -1140,9 +1120,9 @@ export default function App() {
               : 'Profilo'
           }
           aria-current={isProfileActive ? 'page' : undefined}
-          className={`relative z-10 w-11 h-11 rounded-full flex items-center justify-center active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
+          className={`w-11 h-11 rounded-full flex items-center justify-center relative shrink-0 active:scale-[0.96] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer ${
             isProfileActive
-              ? 'text-[#09090b] [--dock-cutout:#c4f82a]'
+              ? 'bg-[#c4f82a] text-[#09090b] [--dock-cutout:#c4f82a]'
               : 'text-[#111111] dark:text-zinc-100 opacity-70 hover:opacity-100'
           }`}
         >
@@ -1151,7 +1131,7 @@ export default function App() {
               name={currentUser.name}
               avatarUrl={currentUser.avatarUrl}
               avatarGradient={currentUser.avatarGradient}
-              sizeClassName={`w-[24px] h-[24px] ${
+              sizeClassName={`w-7 h-7 ${
                 isProfileActive ? 'ring-2 ring-[#09090b]' : ''
               }`}
               textClassName="text-[10px]"
@@ -1164,7 +1144,7 @@ export default function App() {
           {pendingModerationCount > 0 && (
             <span
               aria-hidden="true"
-              className={`absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-extrabold leading-none inline-flex items-center justify-center tabular-nums-clean ${
+              className={`absolute -top-1 -right-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none inline-flex items-center justify-center tabular-nums-clean ${
                 isProfileActive
                   ? 'bg-[#09090b] text-[#c4f82a] ring-1 ring-[#c4f82a]'
                   : 'bg-[#c4f82a] text-[#09090b] ring-2 ring-[#09090b]'
